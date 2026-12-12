@@ -1,0 +1,95 @@
+// All configuration comes from environment variables. Nothing secret lives in the repository.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+function env(name: string, fallback?: string): string {
+  const value = process.env[name];
+  if (value === undefined || value === '') {
+    if (fallback !== undefined) return fallback;
+    throw new Error(`Missing environment variable ${name}`);
+  }
+  return value;
+}
+
+function bool(name: string, fallback: boolean): boolean {
+  const value = process.env[name];
+  if (value === undefined || value === '') return fallback;
+  return ['1', 'true', 'yes', 'on'].includes(value.toLowerCase());
+}
+
+function list(name: string): string[] {
+  return (process.env[name] ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** The explicit environment variable, else the first candidate folder that exists (release layout first, then the repository). */
+function dir(name: string, candidates: string[]): string {
+  const explicit = process.env[name];
+  if (explicit) return path.resolve(explicit);
+  const resolved = candidates.map((c) => path.resolve(here, c));
+  return resolved.find((c) => fs.existsSync(c)) ?? (resolved[0] as string);
+}
+
+export interface Config {
+  env: 'development' | 'test' | 'production';
+  host: string;
+  port: number;
+  databaseUrl: string;
+  autoMigrate: boolean;
+  /** Public host name of the agency application, e.g. voyage.brandhub.ma. Empty = any host. */
+  agencyHost: string;
+  /** Public host name of BrandHub's own back office, e.g. voyage.brandhubos.cloud. Empty = any host (development only). */
+  consoleHost: string;
+  /** IP addresses allowed to reach the back office. Empty = no IP restriction. */
+  consoleAllowedIps: string[];
+  /** One-time code that allows creating the first back-office administrator from the browser. Empty = disabled. */
+  consoleSetupCode: string;
+  trustProxy: boolean;
+  cookieSecure: boolean;
+  sessionTtlHours: number;
+  scryptN: number;
+  migrationsDir: string;
+  webDir: string;
+  consoleDir: string;
+  dataDir: string;
+  logLevel: string;
+}
+
+let cached: Config | null = null;
+
+export function loadConfig(): Config {
+  if (cached) return cached;
+  const nodeEnv = (process.env.NODE_ENV ?? 'development') as Config['env'];
+  cached = {
+    env: nodeEnv,
+    host: env('HOST', '0.0.0.0'),
+    port: Number(env('PORT', '8080')),
+    databaseUrl: env('DATABASE_URL'),
+    autoMigrate: bool('AUTO_MIGRATE', true),
+    agencyHost: (process.env.AGENCY_HOST ?? '').toLowerCase(),
+    consoleHost: (process.env.CONSOLE_HOST ?? '').toLowerCase(),
+    consoleAllowedIps: list('CONSOLE_ALLOWED_IPS'),
+    consoleSetupCode: process.env.CONSOLE_SETUP_CODE ?? '',
+    trustProxy: bool('TRUST_PROXY', nodeEnv === 'production'),
+    cookieSecure: bool('COOKIE_SECURE', nodeEnv === 'production'),
+    sessionTtlHours: Number(env('SESSION_TTL_HOURS', '12')),
+    scryptN: Number(env('SCRYPT_N', nodeEnv === 'test' ? '1024' : '32768')),
+    // Release: next to server.js. Repository: from dist/ or from src/core/.
+    migrationsDir: dir('MIGRATIONS_DIR', ['migrations', '../../../db/migrations', '../../../../db/migrations']),
+    webDir: dir('WEB_DIR', ['web', '../../web/dist', '../../../web/dist']),
+    consoleDir: dir('CONSOLE_DIR', ['console', '../../console/dist', '../../../console/dist']),
+    dataDir: dir('DATA_DIR', ['data']),
+    logLevel: env('LOG_LEVEL', nodeEnv === 'test' ? 'silent' : 'info'),
+  };
+  return cached;
+}
+
+/** Tests change the environment between runs. */
+export function resetConfig(): void {
+  cached = null;
+}

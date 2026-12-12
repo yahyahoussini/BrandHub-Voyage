@@ -1,0 +1,47 @@
+// Process entry point: `node dist/server.js` starts the server; `node dist/server.js <command>` runs a command.
+import { buildApp } from './app';
+import { runCli } from './cli-commands';
+import { loadConfig } from './core/config';
+import { closePool } from './core/db';
+import { migrate } from './core/migrate';
+
+async function start(): Promise<void> {
+  const config = loadConfig();
+  if (config.autoMigrate) {
+    const applied = await migrate(undefined, (m) => console.log(`[migrate] ${m}`));
+    if (applied.length) console.log(`[migrate] ${applied.length} migration(s) applied`);
+  }
+  if (config.env === 'production') {
+    if (!config.consoleHost) console.warn('[config] CONSOLE_HOST is not set: the back office is reachable on every host name under /console/.');
+    if (config.consoleAllowedIps.length === 0) console.warn('[config] CONSOLE_ALLOWED_IPS is empty: the back office is not limited to your own address.');
+  }
+  const app = await buildApp();
+  await app.listen({ host: config.host, port: config.port });
+  const stop = async (signal: string) => {
+    console.log(`[server] ${signal} received, closing`);
+    await app.close();
+    await closePool();
+    process.exit(0);
+  };
+  process.on('SIGTERM', () => void stop('SIGTERM'));
+  process.on('SIGINT', () => void stop('SIGINT'));
+}
+
+const command = process.argv[2];
+if (command && command !== 'serve') {
+  runCli(process.argv.slice(2))
+    .then(async (code) => {
+      await closePool();
+      process.exit(code);
+    })
+    .catch(async (err) => {
+      console.error(err instanceof Error ? err.message : err);
+      await closePool();
+      process.exit(1);
+    });
+} else {
+  start().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

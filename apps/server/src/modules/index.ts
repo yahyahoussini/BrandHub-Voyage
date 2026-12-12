@@ -1,0 +1,32 @@
+// The list of modules the server loads. One folder per module; a module owns its routes, its logic and its tests.
+import type { FastifyInstance } from 'fastify';
+import settingsModule from './settings/index';
+import crmModule from './crm/index';
+import catalogueModule from './catalogue/index';
+import departuresModule from './departures/index';
+import bookingsModule from './bookings/index';
+import roomingModule from './rooming/index';
+import moneyModule from './money/index';
+import financeModule from './finance/index';
+import commissionsModule from './commissions/index';
+import visaModule from './visa/index';
+import qualityModule from './quality/index';
+import dashboardModule from './dashboard/index';
+import consoleModuleImpl from './console/index';
+
+export const modules: ((app: FastifyInstance) => Promise<void>)[] = [
+  settingsModule,
+  crmModule,
+  catalogueModule,
+  departuresModule,
+  bookingsModule,
+  roomingModule,
+  moneyModule,
+  financeModule,
+  commissionsModule,
+  visaModule,
+  qualityModule,
+  dashboardModule,
+];
+
+export const consoleModule = consoleModuleImpl;

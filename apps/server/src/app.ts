@@ -1,0 +1,80 @@
+// Builds the HTTP server: /api (agencies), /console-api (BrandHub back office), and the two browser apps.
+import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import fastify, { type FastifyInstance } from 'fastify';
+import { registerAuthRoutes } from './core/auth-routes';
+import { loadConfig } from './core/config';
+import { consoleGuard, registerConsoleAuthRoutes } from './core/console';
+import { withOwner } from './core/db';
+import { notFound } from './core/errors';
+import { installErrorHandler } from './core/http';
+import { installStatic } from './core/static';
+import { consoleModule, modules } from './modules';
+
+export async function buildApp(): Promise<FastifyInstance> {
+  const config = loadConfig();
+  const app = fastify({
+    logger: config.logLevel === 'silent' ? false : { level: config.logLevel, redact: ['req.headers.cookie', 'req.headers.authorization'] },
+    trustProxy: config.trustProxy,
+    bodyLimit: 2 * 1024 * 1024,
+  });
+
+  await app.register(cookie);
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        fontSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+    hsts: config.env === 'production',
+  });
+  installErrorHandler(app);
+
+  app.get('/healthz', async () => {
+    await withOwner((db) => db.query('SELECT 1'));
+    return { ok: true };
+  });
+
+  // Agencies' API. Not served on the console's host.
+  await app.register(
+    async (api) => {
+      api.addHook('onRequest', async (req) => {
+        if (config.consoleHost && req.hostname.toLowerCase() === config.consoleHost) throw notFound('Page');
+      });
+      // Answers are per user: never cached by a proxy or the browser.
+      api.addHook('onSend', async (_req, reply) => {
+        reply.header('cache-control', 'no-store');
+      });
+      registerAuthRoutes(api);
+      for (const mod of modules) await api.register(mod);
+    },
+    { prefix: '/api' },
+  );
+
+  // BrandHub's back office API. Only on the console's host and, when configured, only from allowed addresses.
+  await app.register(
+    async (capi) => {
+      capi.addHook('onRequest', async (req) => consoleGuard(req));
+      capi.addHook('onSend', async (_req, reply) => {
+        reply.header('cache-control', 'no-store');
+      });
+      registerConsoleAuthRoutes(capi);
+      await capi.register(consoleModule);
+    },
+    { prefix: '/console-api' },
+  );
+
+  installStatic(app);
+  return app;
+}

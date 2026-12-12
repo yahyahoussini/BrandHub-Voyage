@@ -1,0 +1,246 @@
+// BrandHub's own back office (the "console"). A separate door from the agencies' application:
+// its own host name, an optional IP allow-list, its own administrators, password + authenticator code.
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { assertNotThrottled, recordAttempt } from './auth';
+import { loadConfig } from './config';
+import { type Db, withOwner } from './db';
+import { AppError, badRequest, conflict, notFound, unauthorized } from './errors';
+import { assertSameSite, clientIp } from './http';
+import { hashPassword, newToken, newTotpSecret, passwordProblem, sha256, totpUri, verifyPassword, verifyTotp } from './security';
+
+export const CONSOLE_COOKIE = 'vcsid';
+
+export interface ConsoleCtx {
+  /** Owner transaction: sees every agency. Filter deliberately. */
+  db: Db;
+  admin: { id: string; email: string; full_name: string; totp_enabled: boolean };
+  ip: string;
+  audit(action: string, targetType: string | null, targetId: string | null, detail?: Record<string, unknown>): Promise<void>;
+}
+
+type AnySchema = z.ZodTypeAny;
+type Infer<S> = S extends AnySchema ? z.infer<S> : undefined;
+
+/** The console answers only on its own host and, when a list is configured, only to listed addresses. Anything else gets a plain 404. */
+export function consoleGuard(req: FastifyRequest): void {
+  const config = loadConfig();
+  if (config.consoleHost && req.hostname.toLowerCase() !== config.consoleHost) throw notFound('Page');
+  if (config.consoleAllowedIps.length > 0 && !config.consoleAllowedIps.includes(clientIp(req))) throw notFound('Page');
+}
+
+function consoleCookieOptions() {
+  const config = loadConfig();
+  return { httpOnly: true, sameSite: 'strict' as const, secure: config.cookieSecure, path: '/', maxAge: 8 * 3600 };
+}
+
+interface ConsoleSession {
+  sessionId: string;
+  totpPassed: boolean;
+  admin: ConsoleCtx['admin'];
+}
+
+async function consoleAuthenticate(req: FastifyRequest): Promise<ConsoleSession> {
+  const token = req.cookies?.[CONSOLE_COOKIE];
+  if (!token) throw unauthorized();
+  const row = await withOwner((db) =>
+    db.maybeOne(
+      `SELECT s.id AS session_id, s.totp_passed, a.id, a.email, a.full_name, a.totp_enabled
+       FROM platform_session s JOIN platform_admin a ON a.id = s.admin_id
+       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND a.is_active`,
+      [sha256(token)],
+    ),
+  );
+  if (!row) throw unauthorized();
+  return { sessionId: row.session_id, totpPassed: row.totp_passed, admin: { id: row.id, email: row.email, full_name: row.full_name, totp_enabled: row.totp_enabled } };
+}
+
+function parse<S extends AnySchema | undefined>(schema: S | undefined, value: unknown, where: string): Infer<S> {
+  if (!schema) return undefined as Infer<S>;
+  const result = schema.safeParse(value ?? {});
+  if (!result.success) throw badRequest(`Invalid ${where}`, { issues: result.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+  return result.data as Infer<S>;
+}
+
+export interface ConsoleRouteDef<B extends AnySchema | undefined, Q extends AnySchema | undefined, P extends AnySchema | undefined> {
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  /** Relative to /console-api. */
+  url: string;
+  body?: B;
+  query?: Q;
+  params?: P;
+  handler: (ctx: ConsoleCtx, input: { body: Infer<B>; query: Infer<Q>; params: Infer<P> }, raw: { req: FastifyRequest; reply: FastifyReply }) => Promise<unknown>;
+}
+
+/** Declare a back-office endpoint. The administrator must be signed in, and past the authenticator step when they have one. */
+export function consoleRoute<B extends AnySchema | undefined = undefined, Q extends AnySchema | undefined = undefined, P extends AnySchema | undefined = undefined>(
+  app: FastifyInstance,
+  def: ConsoleRouteDef<B, Q, P>,
+): void {
+  app.route({
+    method: def.method,
+    url: def.url,
+    handler: async (req, reply) => {
+      assertSameSite(req);
+      const session = await consoleAuthenticate(req);
+      if (session.admin.totp_enabled && !session.totpPassed) throw new AppError(401, 'totp_required', 'Enter your authenticator code');
+      const input = { params: parse(def.params, req.params, 'address'), query: parse(def.query, req.query, 'query'), body: parse(def.body, req.body, 'body') };
+      const ip = clientIp(req);
+      const result = await withOwner(async (db) => {
+        const ctx: ConsoleCtx = {
+          db,
+          admin: session.admin,
+          ip,
+          audit: async (action, targetType, targetId, detail) => {
+            await db.exec('INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, detail, ip) VALUES ($1, $2, $3, $4, $5, $6)', [
+              session.admin.id,
+              action,
+              targetType,
+              targetId,
+              JSON.stringify(detail ?? {}),
+              ip,
+            ]);
+          },
+        };
+        return def.handler(ctx, input, { req, reply });
+      });
+      return reply.send(result === undefined || result === null ? { ok: true } : result);
+    },
+  });
+}
+
+/** Creates a back-office administrator. Used by the command line and by the one-time browser setup. */
+export async function createPlatformAdmin(db: Db, input: { email: string; full_name: string; password: string }): Promise<string> {
+  const email = input.email.trim().toLowerCase();
+  const problem = passwordProblem(input.password);
+  if (problem) throw badRequest(problem);
+  if (await db.maybeOne('SELECT 1 FROM platform_admin WHERE email = $1', [email])) throw conflict('An administrator with this email already exists');
+  const row = await db.insert('platform_admin', { email, full_name: input.full_name, password_hash: await hashPassword(input.password) });
+  return row.id as string;
+}
+
+export function registerConsoleAuthRoutes(app: FastifyInstance): void {
+  // Whether the first administrator still has to be created (drives the first screen of the console).
+  app.get('/auth/state', async () => {
+    const config = loadConfig();
+    const count = await withOwner((db) => db.scalar<number>('SELECT count(*)::int FROM platform_admin'));
+    return { needs_setup: (count ?? 0) === 0, setup_enabled: config.consoleSetupCode !== '' };
+  });
+
+  // One-time: create the first administrator with the setup code from the server's environment file.
+  app.post('/auth/setup', async (req) => {
+    assertSameSite(req);
+    const config = loadConfig();
+    const body = parse(z.object({ setup_code: z.string().min(1), email: z.string().email(), full_name: z.string().trim().min(2).max(120), password: z.string().min(1).max(200) }), req.body, 'body');
+    const email = body.email.toLowerCase();
+    await assertNotThrottled('console', email, clientIp(req));
+    if (!config.consoleSetupCode || body.setup_code !== config.consoleSetupCode) {
+      await recordAttempt('console', email, clientIp(req), false);
+      throw new AppError(403, 'bad_setup_code', 'The setup code is not right');
+    }
+    await withOwner(async (db) => {
+      // Serialise concurrent setups, then check nobody got there first.
+      await db.exec('LOCK TABLE platform_admin IN EXCLUSIVE MODE');
+      if (((await db.scalar<number>('SELECT count(*)::int FROM platform_admin')) ?? 0) > 0) throw conflict('Setup is already done');
+      const id = await createPlatformAdmin(db, body);
+      await db.exec(`INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, ip) VALUES ($1, 'admin.setup', 'platform_admin', $1, $2)`, [id, clientIp(req)]);
+    });
+    return { ok: true };
+  });
+
+  app.post('/auth/login', async (req, reply) => {
+    assertSameSite(req);
+    const body = parse(z.object({ email: z.string().email(), password: z.string().min(1).max(200), totp: z.string().max(12).optional() }), req.body, 'body');
+    const email = body.email.trim().toLowerCase();
+    const ip = clientIp(req);
+    await assertNotThrottled('console', email, ip);
+    const admin = await withOwner((db) => db.maybeOne('SELECT id, password_hash, totp_enabled, totp_secret, is_active FROM platform_admin WHERE email = $1', [email]));
+    const ok = admin ? await verifyPassword(body.password, admin.password_hash) : false;
+    if (!admin || !ok || !admin.is_active) {
+      await recordAttempt('console', email, ip, false);
+      throw new AppError(401, 'bad_credentials', 'Email or password is not right');
+    }
+    let totpPassed = false;
+    if (admin.totp_enabled) {
+      if (!body.totp) throw new AppError(401, 'totp_required', 'Enter your authenticator code');
+      if (!verifyTotp(admin.totp_secret, body.totp)) {
+        await recordAttempt('console', email, ip, false);
+        throw new AppError(401, 'bad_totp', 'The authenticator code is not right');
+      }
+      totpPassed = true;
+    }
+    const token = newToken();
+    await withOwner(async (db) => {
+      await db.exec(`INSERT INTO platform_session (admin_id, token_hash, totp_passed, ip, user_agent, expires_at) VALUES ($1, $2, $3, $4, $5, now() + interval '8 hours')`, [
+        admin.id,
+        sha256(token),
+        totpPassed,
+        ip,
+        String(req.headers['user-agent'] ?? '').slice(0, 300),
+      ]);
+      await db.exec('UPDATE platform_admin SET last_login_at = now() WHERE id = $1', [admin.id]);
+      await db.exec(`INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, ip) VALUES ($1, 'admin.login', 'platform_admin', $1, $2)`, [admin.id, ip]);
+    });
+    await recordAttempt('console', email, ip, true);
+    reply.setCookie(CONSOLE_COOKIE, token, consoleCookieOptions());
+    return { ok: true };
+  });
+
+  app.post('/auth/logout', async (req, reply) => {
+    assertSameSite(req);
+    const token = req.cookies?.[CONSOLE_COOKIE];
+    if (token) await withOwner((db) => db.exec('UPDATE platform_session SET revoked_at = now() WHERE token_hash = $1', [sha256(token)]));
+    reply.clearCookie(CONSOLE_COOKIE, { path: '/' });
+    return { ok: true };
+  });
+
+  app.get('/auth/me', async (req) => {
+    const s = await consoleAuthenticate(req);
+    if (s.admin.totp_enabled && !s.totpPassed) throw new AppError(401, 'totp_required', 'Enter your authenticator code');
+    return { admin: s.admin };
+  });
+
+  // Start linking an authenticator app: returns the secret and the otpauth:// address to show as a QR code.
+  consoleRoute(app, {
+    method: 'POST',
+    url: '/auth/totp/start',
+    handler: async (ctx) => {
+      if (ctx.admin.totp_enabled) throw conflict('An authenticator is already linked');
+      const secret = newTotpSecret();
+      await ctx.db.exec('UPDATE platform_admin SET totp_secret = $2 WHERE id = $1', [ctx.admin.id, secret]);
+      return { secret, uri: totpUri(secret, ctx.admin.email) };
+    },
+  });
+
+  // Finish linking: the first valid code turns the second step on for this administrator.
+  consoleRoute(app, {
+    method: 'POST',
+    url: '/auth/totp/enable',
+    body: z.object({ code: z.string().min(6).max(12) }),
+    handler: async (ctx, { body }, { req }) => {
+      const admin = await ctx.db.one('SELECT totp_secret, totp_enabled FROM platform_admin WHERE id = $1', [ctx.admin.id]);
+      if (admin.totp_enabled) throw conflict('An authenticator is already linked');
+      if (!admin.totp_secret || !verifyTotp(admin.totp_secret, body.code)) throw new AppError(400, 'bad_totp', 'The authenticator code is not right');
+      await ctx.db.exec('UPDATE platform_admin SET totp_enabled = true WHERE id = $1', [ctx.admin.id]);
+      const token = req.cookies?.[CONSOLE_COOKIE];
+      if (token) await ctx.db.exec('UPDATE platform_session SET totp_passed = true WHERE token_hash = $1', [sha256(token)]);
+      await ctx.audit('admin.totp_enabled', 'platform_admin', ctx.admin.id);
+      return { ok: true };
+    },
+  });
+
+  consoleRoute(app, {
+    method: 'POST',
+    url: '/auth/change-password',
+    body: z.object({ current_password: z.string().min(1).max(200), new_password: z.string().min(1).max(200) }),
+    handler: async (ctx, { body }) => {
+      const problem = passwordProblem(body.new_password);
+      if (problem) throw badRequest(problem);
+      const admin = await ctx.db.one('SELECT password_hash FROM platform_admin WHERE id = $1', [ctx.admin.id]);
+      if (!(await verifyPassword(body.current_password, admin.password_hash))) throw new AppError(400, 'bad_credentials', 'The current password is not right');
+      await ctx.db.exec('UPDATE platform_admin SET password_hash = $2 WHERE id = $1', [ctx.admin.id, await hashPassword(body.new_password)]);
+      await ctx.audit('admin.password_changed', 'platform_admin', ctx.admin.id);
+      return { ok: true };
+    },
+  });
+}
