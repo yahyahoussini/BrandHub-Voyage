@@ -4,6 +4,7 @@ import { runCli } from './cli-commands';
 import { loadConfig } from './core/config';
 import { closePool } from './core/db';
 import { migrate } from './core/migrate';
+import { jobNames, startJobs, stopJobs } from './domain/jobs';
 
 async function start(): Promise<void> {
   const config = loadConfig();
@@ -17,8 +18,11 @@ async function start(): Promise<void> {
   }
   const app = await buildApp();
   await app.listen({ host: config.host, port: config.port });
+  startJobs((m) => console.warn(m));
+  if (jobNames().length) console.log(`[jobs] ${jobNames().join(', ')}`);
   const stop = async (signal: string) => {
     console.log(`[server] ${signal} received, closing`);
+    stopJobs();
     await app.close();
     await closePool();
     process.exit(0);

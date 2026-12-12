@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
-import type { AgencySettings, Permission } from '@voyage/shared';
+import { type AgencySettings, type Permission, resolveSettings } from '@voyage/shared';
 import { authenticate, type SessionInfo } from './auth';
 import { type Db, withTenant } from './db';
 import { AppError, badRequest, conflict, forbidden } from './errors';
@@ -41,6 +41,8 @@ export interface RouteDef<B extends AnySchema | undefined, Q extends AnySchema |
   body?: B;
   query?: Q;
   params?: P;
+  /** Largest request body in bytes, when the default (2 MB) is not right. File uploads set it. */
+  bodyLimit?: number;
   handler: (ctx: Ctx, input: { body: Infer<B>; query: Infer<Q>; params: Infer<P> }, raw: { req: FastifyRequest; reply: FastifyReply }) => Promise<unknown>;
 }
 
@@ -123,6 +125,42 @@ export function makeCtx(db: Db, session: SessionInfo, ip: string): Ctx {
   return ctx;
 }
 
+/**
+ * What a piece of work needs when it may run without a signed-in person: scheduled jobs and reactions to events.
+ * Every Ctx is a WorkCtx, so shared logic written against WorkCtx serves both requests and jobs.
+ */
+export interface WorkCtx {
+  db: Db;
+  agencyId: string;
+  /** null when the system acts by itself. */
+  userId: string | null;
+  settings: AgencySettings;
+  now: Date;
+  audit(action: string, entityType: string, entityId: string | null, summary?: string, detail?: Record<string, unknown>): Promise<void>;
+}
+
+/** The context of work the system does by itself. Use inside withTenant(agencyId, null, …). */
+export async function systemCtx(db: Db, agencyId: string): Promise<WorkCtx> {
+  const raw = await db.scalar<Record<string, unknown>>('SELECT settings FROM agency WHERE id = $1', [agencyId]);
+  return {
+    db,
+    agencyId,
+    userId: null,
+    settings: resolveSettings(raw ?? {}),
+    now: new Date(),
+    audit: async (action, entityType, entityId, summary, detail) => {
+      await db.exec(`INSERT INTO audit_log (agency_id, user_id, action, entity_type, entity_id, summary, detail) VALUES ($1, NULL, $2, $3, $4, $5, $6)`, [
+        agencyId,
+        action,
+        entityType,
+        entityId,
+        summary ?? null,
+        JSON.stringify(detail ?? {}),
+      ]);
+    },
+  };
+}
+
 function send(reply: FastifyReply, result: unknown): FastifyReply {
   if (result instanceof RawResponse) {
     reply.header('content-type', result.contentType);
@@ -140,6 +178,7 @@ export function route<B extends AnySchema | undefined = undefined, Q extends Any
   app.route({
     method: def.method,
     url: def.url,
+    ...(def.bodyLimit ? { bodyLimit: def.bodyLimit } : {}),
     handler: async (req, reply) => {
       assertSameSite(req);
       const session = await authenticate(req);

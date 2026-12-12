@@ -41,6 +41,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
   installErrorHandler(app);
 
+  // Uploaded files arrive as the raw request body. The route that accepts them sets its own size limit.
+  app.addContentTypeParser(['application/octet-stream', 'application/pdf', 'image/jpeg', 'image/png', 'image/webp'], { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
+
   app.get('/healthz', async () => {
     await withOwner((db) => db.query('SELECT 1'));
     return { ok: true };

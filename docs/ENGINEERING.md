@@ -120,7 +120,7 @@ The database's own refusals become API errors automatically: unique → 409 `dup
 
 ### Request schemas
 
-zod 3. Bodies are `.strict()` objects. Helpers in `core/http.ts`: `zId`, `zIdParams`, `zDate`, `zDateTime`, `zMoney`, `zCurrency`, `zText`, `zLongText`, `zOptText` (''/undefined → null), `zQueryBool`, `zListQuery` (`q`, `limit` ≤ 500 default 50, `offset`). Query values arrive as strings: use `z.coerce.number()` for numbers.
+zod 4 (`import { z } from 'zod'`). Bodies are strict objects (`z.strictObject({...})` or `.strict()`); `z.record` takes two arguments (`z.record(z.string(), …)`); read validation problems from `error.issues`. Helpers in `core/http.ts`: `zId`, `zIdParams`, `zDate`, `zDateTime`, `zMoney`, `zCurrency`, `zText`, `zLongText`, `zOptText` (''/undefined → null), `zQueryBool`, `zListQuery` (`q`, `limit` ≤ 500 default 50, `offset`). Query values arrive as strings: use `z.coerce.number()` for numbers.
 
 ### REST conventions
 
@@ -137,9 +137,15 @@ zod 3. Bodies are `.strict()` objects. Helpers in `core/http.ts`: `zId`, `zIdPar
 - `nextRef(ctx.db, scope, prefix)` → `"BV-2026-00042"`; `nextNumber(ctx.db, scope)`. Gapless per agency/scope/year. Scopes in use: `booking`, `receipt`, `refund`, `invoice`, `credit_note`, `contract`, `quote`, `incident`, `settlement`.
 - `recomputeBookingTotal(ctx.db, bookingId)` — the only place that defines a booking's total. Call it after any change to lines, discount, status or cancellation fee.
 - `buildDefaultSchedule(…)` / `replaceSchedule(db, bookingId, lines)` — the deposit + balance plan.
-- `onBookingEvent(moduleName, hook)` / `emitBookingEvent(ctx, bookingId, event)` (`domain/hooks.ts`) — the bookings module announces `created | updated | optioned | confirmed | traveller_cancelled | cancelled | completed`, the money module announces `payment_changed`. Other modules register a reaction at load (create document checks and visa cases, compute commissions, free rooms…). **A module never imports another module's files**; it reads other modules' tables directly through `ctx.db` and reacts through hooks.
+- `onBookingEvent(moduleName, hook)` / `emitBookingEvent(ctx, bookingId, event)` (`domain/hooks.ts`) — the bookings module announces `created | updated | optioned | confirmed | traveller_cancelled | cancelled | completed`, the money module announces `payment_changed`. Other modules register a reaction at load (create document checks and visa cases, compute commissions, free rooms…). **A module never imports another module's files**; it reads other modules' tables directly through `ctx.db` and reacts through hooks. A hook receives a `WorkCtx` (`db, agencyId, userId | null, settings, now, audit`): the part of `Ctx` that also exists when the system acts by itself. Write shared logic against `WorkCtx`. **Whatever a hook does must also be reachable by an endpoint that is safe to repeat** (a "sync"/"recompute" action, or computed on read), so the result never depends on a hook having fired, and so your tests do not depend on another module being finished.
+- `registerJob(name, everyMinutes, perAgency)` (`domain/jobs.ts`) — work the server does by itself; runs once per active agency with a `WorkCtx`. Export the job's function and test it directly (`await a.tenant(async (db) => myJob(await systemCtx(db, a.agencyId)))`); timers do not run in tests.
+- `raiseWorkItem(db, { kind, title, entity_type, entity_id, due_at, priority })` / `resolveWorkItems(db, kind, entityId)` (`domain/work-items.ts`) — the "À traiter" list. Raising the same item twice is harmless.
 - `provisionAgency(db, input)` — creates an agency with head office, roles, owner, cash desk, default document checklist.
 - Read models (SQL views, safe under row-level security): `v_booking_balance` (total, paid, pending cheques, refunded, balance), `v_schedule_status`, `v_departure_summary`, `v_passport_location`.
+
+### Files
+
+Uploads are the raw request body (`Content-Type` one of `application/pdf`, `image/jpeg`, `image/png`, `image/webp`, `application/octet-stream`), which arrives in the handler as a `Buffer` in `raw.req.body`; the route sets `bodyLimit`. Files are stored on disk under `config.dataDir`, never in the database or the repository. To send a file or an export back, return `new RawResponse(contentType, body, filename)`.
 
 ### Schema changes
 
@@ -170,6 +176,7 @@ A module is done when `npx tsc -p apps/server/tsconfig.json` is clean and its te
 |---|---|
 | core | `/auth/login`, `/auth/logout`, `/auth/me` (GET, PATCH), `/auth/change-password` |
 | settings | `/agency` (profile + settings), `/branches`, `/users`, `/roles`, `/permissions`, `/audit-log` |
+| files | `/attachments` (upload as raw body, list by record, download, delete) |
 | crm | `/persons` (+ `/persons/:id/documents`, `/persons/:id/relations`, `/persons/:id/history`), `/organisations`, `/leads` (+ `/leads/:id/activities`) |
 | catalogue | `/suppliers`, `/supplier-contracts`, `/hotels`, `/services` |
 | departures | `/departures` and everything under `/departures/:id/` for tiers, stays, flights, prices, extras, inventory, staff, status, duplicate |
