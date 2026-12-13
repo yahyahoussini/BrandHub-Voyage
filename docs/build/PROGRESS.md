@@ -1,6 +1,6 @@
 # BrandHub Voyage: build progress
 
-Last updated: 2026-12-13 19:55 UTC. Overall: about 83% (my own estimate: what is left is checking, fixing and hosting, not new modules).
+Last updated: 2026-12-13 20:20 UTC. Overall: about 84% (my own estimate: what is left is checking, fixing and hosting, not new modules).
 
 ## Steps
 
@@ -9,7 +9,7 @@ Last updated: 2026-12-13 19:55 UTC. Overall: about 83% (my own estimate: what is
 | 1 | Read the owner's specification, research how Moroccan agencies work, challenge the concept | Done (docs/build/SCHEMA-AND-DECISIONS.md) |
 | 2 | Schema: 75 tables in 10 areas, each agency walled off by row-level security | Done (db/migrations) |
 | 3 | Server core: agencies, branches, users, roles, sign-in, audit journal | Done, tested |
-| 4 | Server modules: settings, files, crm, catalogue, departures, bookings, rooming, money, finance, commissions, visa, quality, dashboard, console API, demo data | Done: 554 tests in 50 files pass together (checked 2026-12-13 04:22 UTC) |
+| 4 | Server modules: settings, files, crm, catalogue, departures, bookings, rooming, money, finance, commissions, visa, quality, dashboard, console API, demo data | Done: 565 tests in 51 files pass together (2026-12-13 20:15 UTC) |
 | 5 | Shared UI kit (packages/ui) and web shell | Done, tested |
 | 6 | Agencies' screens (apps/web): every module above has its pages | Done: 230 tests in 15 files pass together, typecheck clean, build passes (2026-12-13 16:40 UTC). Never yet seen in a real browser. |
 | 7 | Back office app (apps/console) for voyage.brandhubos.cloud | Done: 48 tests pass; checked in a real browser against the real server on 2026-12-13 19:50 UTC (first admin set-up, authenticator, every page, plan, agency creation with the owner's one-time password, owner password reset, trial to active, suspend, close, second admin with forced password change, journal, overview): no refused request, no page error. |
@@ -20,7 +20,7 @@ Last updated: 2026-12-13 19:55 UTC. Overall: about 83% (my own estimate: what is
 ## Next steps (in order)
 
 1. ~~Check the back office app against the real server.~~ Done 2026-12-13 (step 7 above).
-2. Fix the core defects listed below, with tests.
+2. Fix the core defects listed below, with tests. The security ones are done (2026-12-13 20:15 UTC, test/hardening.test.ts); the rest of the list is next.
 3. Fill the server gaps the screens reported (below), then let the screens use them.
 4. Recheck the hosting package yourself; make the release zip (`npm run release`); keep docs/HOSTING.md exact.
 5. Write README.md (what it is, how to run, how to host), docs/SCHEMA.md and docs/DECISIONS.md (from docs/build/SCHEMA-AND-DECISIONS.md plus the decisions below).
@@ -38,17 +38,19 @@ Steps 7 to 14 are in the order the owner chose on 2026-12-13: what agencies feel
 
 ## Known defects (reported while building; check each before fixing)
 
-- Back office (seen in a real browser, 2026-12-13): a new admin signed in with a one-time password is not made to change it before using the back office. Fix in core/console.ts and apps/console, with tests (goes with step 2).
 - Rooming board (seen in a real browser, 2026-12-13): the note "Share group BENJELLOUN … travellers in the triple bought" shows in English on the French screen. The server's rooming note text must go through translation keys in all three languages (goes with step 2).
-- apps/server/src/app.ts: Fastify trusts every proxy hop, so forged X-Forwarded-For and X-Forwarded-Host could pass the back office's host and IP rule. The hosting files work around it (the proxy overwrites both headers, server listens on 127.0.0.1). Fix in core.
-- core/console.ts: change-password accepts the same password and does not clear `temporary_password_hash`; /auth/me lacks the two flags; an unknown e-mail skips hashing (timing difference); the create-admin command does not mark the password temporary; an admin without an authenticator can use the console API with a password only.
-- core/db.ts `run()`: a broken client is never destroyed on release.
-- route(): answers stored under an Idempotency-Key are kept in clear (a one-time password in an answer would be kept). `must_change_password` is enforced by the screens only.
 - Bookings: POST /bookings with lead_id does not mark the lead won; "complete" accepts a free-kind file whose lines are all pending; price-preview needs tier_id even with one tier; an option accepts a receipt with no payment plan; package lines carry cost 0. The departure summary counts only confirmed and completed files.
 - Web: the cash desk "opened" message never shows; core/registry.ts loads every module eagerly, so one broken module breaks the whole app.
 - test/global-setup.ts: DROP DATABASE … WITH (FORCE) can fail when autovacuum is inside.
 - AGENCY_HOST is read but unused; there is no e-mail setting; FAMILY_RELATIONS covers every relation, so any recorded relation exempts a room from the mixed-room rule.
 - Shared `error.<code>` sentences merge across screen modules, so two modules wording the same code differently overwrite each other. Modules work around it with their own keys (e.g. `departures.rule.*`).
+
+Fixed on 2026-12-13 (20:15 UTC), with tests in apps/server/test/hardening.test.ts:
+- TRUST_PROXY now means a number of proxies (1 = the web server on the same machine), never "trust anyone"; the host check reads only the last forwarded host name.
+- Back office: every administrator must have an authenticator before working (first setup, command line and resets included); command-line administrators get a one-time password that must be replaced; /auth/me tells both; the same password is refused; changing it clears the temporary one and ends the other sessions; an unknown e-mail is checked against a decoy hash, so it answers in the same time as a wrong password.
+- Agencies: a user on a temporary password is held by the server (403 password_change_required) on every endpoint but changing the password and their language; the same password is refused.
+- Answers that carry a one-time password are never stored for Idempotency-Key replays; a replay is told the password is not kept.
+- Database: a connection that dies during a transaction is destroyed, and its error no longer stops the whole process.
 
 ## Server gaps the screens reported
 
@@ -61,6 +63,9 @@ Steps 7 to 14 are in the order the owner chose on 2026-12-13: what agencies feel
 - Users: changing a user's e-mail is not offered. Journal actions have no readable labels.
 
 ## Decisions made during the build
+
+- 2026-12-13: every back-office administrator works with an authenticator app; an account without one can only link one. A stolen password alone never opens the back office.
+- 2026-12-13: the demo seed lifts the "change your password" hold while it fills the agency through the API as each person, then puts it back on every demo account, so the printed one-time passwords still have to be replaced at first sign-in.
 
 - The design and scope decisions taken before the build are in docs/build/SCHEMA-AND-DECISIONS.md, "Decisions I made for you".
 - Screens are tested with jsdom and Testing Library, and end-to-end tests run the real server through Fastify's inject, because a real browser (Playwright) could not be installed on the build machine.

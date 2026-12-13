@@ -52,7 +52,7 @@ describe('console: administrators', () => {
     const me = await boss.api.get('/admins/me');
     expect(me.status).toBe(200);
     expect(Object.keys(me.body).sort()).toEqual(ADMIN_KEYS);
-    expect(me.body).toMatchObject({ id: boss.id, email: boss.email, full_name: 'Hind Berrada', totp_enabled: false, is_active: true, must_change_password: false, must_enrol_totp: false });
+    expect(me.body).toMatchObject({ id: boss.id, email: boss.email, full_name: 'Hind Berrada', totp_enabled: true, is_active: true, must_change_password: false, must_enrol_totp: false });
     expect(typeof me.body.last_login_at).toBe('string');
 
     const list = await boss.api.get(`/admins?q=${boss.email}`);
@@ -74,7 +74,7 @@ describe('console: administrators', () => {
     const res = await boss.api.post('/admins', { email: email.toUpperCase(), full_name: 'Nadia Lahlou' });
     expect(res.status).toBe(200);
     expect(Object.keys(res.body).sort()).toEqual([...ADMIN_KEYS, 'temporary_password'].sort());
-    expect(res.body).toMatchObject({ email, full_name: 'Nadia Lahlou', totp_enabled: false, is_active: true, last_login_at: null, must_change_password: true, must_enrol_totp: false });
+    expect(res.body).toMatchObject({ email, full_name: 'Nadia Lahlou', totp_enabled: false, is_active: true, last_login_at: null, must_change_password: true, must_enrol_totp: true });
     expect(res.body.temporary_password).toMatch(TEMP_PASSWORD);
     expectNoSecrets(res.body);
     const stored = await withOwner((db) => db.one('SELECT password_hash, temporary_password_hash FROM platform_admin WHERE id = $1', [res.body.id]));
@@ -94,7 +94,7 @@ describe('console: administrators', () => {
     // The newcomer gets in, sees their own account, and nothing else until they have chosen a password.
     const newcomer = await consoleSignIn(boss.app, email, res.body.temporary_password);
     expect((await newcomer.get('/auth/me')).status).toBe(200);
-    expect((await newcomer.get('/admins/me')).body).toMatchObject({ id: res.body.id, must_change_password: true, must_enrol_totp: false });
+    expect((await newcomer.get('/admins/me')).body).toMatchObject({ id: res.body.id, must_change_password: true, must_enrol_totp: true });
     await expectHeld(newcomer, 'password_change_required', boss.id);
     // None of those calls did anything: the colleague they aimed at is untouched, and they wrote no journal line.
     expect((await boss.api.get('/admins/me')).body).toMatchObject({ is_active: true, must_change_password: false, must_enrol_totp: false });
@@ -103,6 +103,9 @@ describe('console: administrators', () => {
     const changed = await newcomer.post('/auth/change-password', { current_password: res.body.temporary_password, new_password: 'un-mot-de-passe-choisi' });
     expect(changed.status).toBe(200);
     expect((await newcomer.get('/admins/me')).body.must_change_password).toBe(false);
+    // Then the authenticator: no administrator works on a password alone.
+    await expectHeld(newcomer, 'totp_enrolment_required', boss.id);
+    await enrolTotp(newcomer);
     for (const url of WORK) expect((await newcomer.get(url)).status, url).toBe(200);
     expect((await boss.api.get(`/admins?q=${email}`)).body.items[0]).toMatchObject({ must_change_password: false, is_self: false });
   });
@@ -146,7 +149,7 @@ describe('console: administrators', () => {
     expect(onTwice.body.error.code).toBe('bad_status');
     // The sessions ended at deactivation stay ended; the password still works.
     expect((await colleague.api.get('/admins/me')).status).toBe(401);
-    const back = await consoleSignIn(boss.app, colleague.email, colleague.password);
+    const back = await consoleSignIn(boss.app, colleague.email, colleague.password, totpCode(colleague.totpSecret));
     expect((await back.get('/stats')).status).toBe(200);
 
     for (const verb of ['deactivate', 'reactivate', 'reset-password', 'reset-totp']) {
@@ -202,7 +205,8 @@ describe('console: administrators', () => {
 
     expect((await colleague.api.get('/admins/me')).status).toBe(401);
     expect((await tryConsoleLogin(boss.app, colleague.email, colleague.password)).status).toBe(401);
-    const fresh = await consoleSignIn(boss.app, colleague.email, res.body.temporary_password);
+    // The authenticator is untouched by a password reset: the code is still asked.
+    const fresh = await consoleSignIn(boss.app, colleague.email, res.body.temporary_password, totpCode(colleague.totpSecret));
     await expectHeld(fresh, 'password_change_required', boss.id);
     expect((await fresh.post('/auth/change-password', { current_password: res.body.temporary_password, new_password: 'encore-un-autre-secret' })).status).toBe(200);
     expect((await fresh.get('/stats')).status).toBe(200);
@@ -211,7 +215,7 @@ describe('console: administrators', () => {
   it("resets a colleague's authenticator: they must link one again before any work", async () => {
     const boss = await makeAdmin();
     const colleague = await makeAdmin('Mehdi Fassi');
-    const firstSecret = await enrolTotp(colleague.api);
+    const firstSecret = colleague.totpSecret;
     expect((await colleague.api.get('/admins/me')).body).toMatchObject({ totp_enabled: true, must_enrol_totp: false });
     expect((await colleague.api.get('/stats')).status).toBe(200);
 
@@ -251,10 +255,9 @@ describe('console: administrators', () => {
   it('asks for the password first, then the authenticator, when a colleague reset both', async () => {
     const boss = await makeAdmin();
     const colleague = await makeAdmin();
-    // Resetting the authenticator of someone who never linked one still obliges them to link one.
     const totp = await boss.api.post(`/admins/${colleague.id}/reset-totp`);
     expect(totp.body).toMatchObject({ totp_enabled: false, must_enrol_totp: true });
-    expect((await journal(`action = 'admin.totp_reset' AND target_id = $1`, [colleague.id]))[0].detail).toMatchObject({ was_enabled: false });
+    expect((await journal(`action = 'admin.totp_reset' AND target_id = $1`, [colleague.id]))[0].detail).toMatchObject({ was_enabled: true });
     const pwd = await boss.api.post(`/admins/${colleague.id}/reset-password`);
     expect(pwd.body).toMatchObject({ must_change_password: true, must_enrol_totp: true });
 
@@ -270,7 +273,7 @@ describe('console: administrators', () => {
 
   it('never answers a password hash, an authenticator secret or a session token', async () => {
     const boss = await makeAdmin();
-    const secret = await enrolTotp(boss.api);
+    const secret = boss.totpSecret;
     const plan = await makePlan(boss);
     const agency = await makeConsoleAgency(boss, { plan_id: plan.id });
     const colleague = await boss.api.post('/admins', { email: `${uniq('sara')}@example.test`, full_name: 'Sara Idrissi' });

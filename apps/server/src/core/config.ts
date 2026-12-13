@@ -20,6 +20,16 @@ function bool(name: string, fallback: boolean): boolean {
   return ['1', 'true', 'yes', 'on'].includes(value.toLowerCase());
 }
 
+/** Reads TRUST_PROXY. Unset: one proxy in production, none elsewhere. true/yes/on count as one proxy, never as "trust anyone". */
+export function proxyTrust(raw: string | undefined, production: boolean): false | number | string[] {
+  const value = (raw ?? '').trim().toLowerCase();
+  if (value === '') return production ? 1 : false;
+  if (['false', '0', 'no', 'off'].includes(value)) return false;
+  if (['true', 'yes', 'on'].includes(value)) return 1;
+  if (/^\d+$/.test(value)) return Math.min(Number(value), 10);
+  return value.split(',').map((v) => v.trim()).filter(Boolean);
+}
+
 function list(name: string): string[] {
   return (process.env[name] ?? '')
     .split(',')
@@ -49,7 +59,12 @@ export interface Config {
   consoleAllowedIps: string[];
   /** One-time code that allows creating the first back-office administrator from the browser. Empty = disabled. */
   consoleSetupCode: string;
-  trustProxy: boolean;
+  /**
+   * Which proxies may set X-Forwarded-For / -Host / -Proto. false: none (the server faces the internet).
+   * A number: that many proxies in front (1 = nginx or Caddy on the same machine). A list: only those addresses.
+   * Never `true`: that believes whatever a client writes in X-Forwarded-For.
+   */
+  trustProxy: false | number | string[];
   cookieSecure: boolean;
   sessionTtlHours: number;
   scryptN: number;
@@ -75,7 +90,7 @@ export function loadConfig(): Config {
     consoleHost: (process.env.CONSOLE_HOST ?? '').toLowerCase(),
     consoleAllowedIps: list('CONSOLE_ALLOWED_IPS'),
     consoleSetupCode: process.env.CONSOLE_SETUP_CODE ?? '',
-    trustProxy: bool('TRUST_PROXY', nodeEnv === 'production'),
+    trustProxy: proxyTrust(process.env.TRUST_PROXY, nodeEnv === 'production'),
     cookieSecure: bool('COOKIE_SECURE', nodeEnv === 'production'),
     sessionTtlHours: Number(env('SESSION_TTL_HOURS', '12')),
     scryptN: Number(env('SCRYPT_N', nodeEnv === 'test' ? '1024' : '32768')),

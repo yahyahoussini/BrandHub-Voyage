@@ -46,6 +46,7 @@ export function registerAuthRoutes(app: FastifyInstance): void {
       if (problem) throw badRequest(problem);
       const user = await ctx.db.one('SELECT password_hash FROM app_user WHERE id = $1', [ctx.userId]);
       if (!(await verifyPassword(body.current_password, user.password_hash))) throw new AppError(400, 'bad_credentials', 'The current password is not right');
+      if (await verifyPassword(body.new_password, user.password_hash)) throw new AppError(400, 'same_password', 'Choose a password different from the current one');
       await ctx.db.exec('UPDATE app_user SET password_hash = $2, must_change_password = false WHERE id = $1', [ctx.userId, await hashPassword(body.new_password)]);
       await ctx.audit('auth.password_changed', 'app_user', ctx.userId, 'Changed own password');
       // Other devices are signed out; this one stays.

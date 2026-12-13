@@ -182,6 +182,19 @@ function send(reply: FastifyReply, result: unknown): FastifyReply {
   return reply.send(result === undefined || result === null ? { ok: true } : result);
 }
 
+/** The only endpoints a user who must replace a temporary password can call (sign-in, sign-out and /auth/me are outside route()). */
+const PASSWORD_CHANGE_OPEN = new Set(['POST /auth/change-password', 'PATCH /auth/me']);
+
+/** response_status stored for an answer whose body held a temporary password and was therefore not kept. */
+const SECRET_WITHHELD = 299;
+
+const SECRET_KEYS = new Set(['temporary_password', 'password', 'one_time_password']);
+export function carriesSecret(value: unknown, depth = 0): boolean {
+  if (depth > 4 || value === null || typeof value !== 'object') return false;
+  if (Array.isArray(value)) return value.some((v) => carriesSecret(v, depth + 1));
+  return Object.entries(value as Record<string, unknown>).some(([k, v]) => (SECRET_KEYS.has(k) && v != null) || carriesSecret(v, depth + 1));
+}
+
 /** Declare a tenant endpoint. See docs/ENGINEERING.md. */
 export function route<B extends AnySchema | undefined = undefined, Q extends AnySchema | undefined = undefined, P extends AnySchema | undefined = undefined>(
   app: FastifyInstance,
@@ -194,6 +207,10 @@ export function route<B extends AnySchema | undefined = undefined, Q extends Any
     handler: async (req, reply) => {
       assertSameSite(req);
       const session = await authenticate(req);
+      // A user on a password someone else gave them (new account, reset) does nothing until they choose their own.
+      if (session.user.must_change_password && !PASSWORD_CHANGE_OPEN.has(`${def.method} ${def.url}`)) {
+        throw new AppError(403, 'password_change_required', 'Replace your temporary password before going on');
+      }
       if (def.permission !== null) {
         const needed = Array.isArray(def.permission) ? def.permission : [def.permission];
         if (!needed.some((p) => session.permissions.has(p))) throw forbidden();
@@ -217,16 +234,20 @@ export function route<B extends AnySchema | undefined = undefined, Q extends Any
           [session.agencyId, idemKey, session.userId, def.method, req.url, requestHash],
         );
         if (!claimed) {
-          const prior = await db.one('SELECT request_hash, response_body FROM idempotency_key WHERE agency_id = $1 AND key = $2', [session.agencyId, idemKey]);
+          const prior = await db.one('SELECT request_hash, response_status, response_body FROM idempotency_key WHERE agency_id = $1 AND key = $2', [session.agencyId, idemKey]);
           if (prior.request_hash !== requestHash) throw conflict('This Idempotency-Key was already used for a different request');
+          if (prior.response_status === SECRET_WITHHELD) throw new AppError(409, 'secret_not_kept', 'This was already done; the temporary password it returned is not kept');
           return prior.response_body ?? { ok: true };
         }
         const fresh = await def.handler(ctx, input, { req, reply });
         if (!(fresh instanceof RawResponse)) {
-          await db.exec('UPDATE idempotency_key SET response_status = 200, response_body = $3 WHERE agency_id = $1 AND key = $2', [
+          // An answer that carries a one-time password is not written to the database: a replay is told so instead.
+          const secret = carriesSecret(fresh);
+          await db.exec('UPDATE idempotency_key SET response_status = $3, response_body = $4 WHERE agency_id = $1 AND key = $2', [
             session.agencyId,
             idemKey,
-            JSON.stringify(fresh ?? { ok: true }),
+            secret ? SECRET_WITHHELD : 200,
+            secret ? null : JSON.stringify(fresh ?? { ok: true }),
           ]);
         }
         return fresh;

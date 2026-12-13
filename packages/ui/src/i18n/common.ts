@@ -235,6 +235,21 @@ const WORDS: Record<string, Tri> = {
     'Too many attempts. Try again in a few minutes.',
   ],
   'error.bad_credentials': ['E-mail ou mot de passe incorrect.', 'البريد الإلكتروني أو كلمة المرور غير صحيحة.', 'Email or password is not right.'],
+  'error.same_password': [
+    "Choisissez un mot de passe différent de l'actuel.",
+    'اختر كلمة مرور مختلفة عن الحالية.',
+    'Choose a password different from the current one.',
+  ],
+  'error.password_change_required': [
+    'Remplacez votre mot de passe provisoire avant de continuer.',
+    'غيّر كلمة المرور المؤقتة قبل المتابعة.',
+    'Replace your temporary password before going on.',
+  ],
+  'error.secret_not_kept': [
+    "Cette action a déjà été faite. Le mot de passe provisoire n'est pas conservé : réinitialisez-le de nouveau.",
+    'تم تنفيذ هذا الإجراء من قبل. كلمة المرور المؤقتة لا تُحفظ: أعد تعيينها من جديد.',
+    'This was already done. The temporary password is not kept: reset it again.',
+  ],
   'error.agency_suspended': [
     'Le compte de cette agence est suspendu. Contactez BrandHub.',
     'حساب هذه الوكالة موقوف. اتصل بـ BrandHub.',

@@ -15,7 +15,7 @@ import { seedAfterSales } from './aftersales';
 import { seedAgency } from './agency';
 import { seedBookings } from './bookings';
 import { seedCatalogue } from './catalogue';
-import { KeyRing, signIn } from './client';
+import { KeyRing, markOneTimePasswords, signIn } from './client';
 import { Registry, type SeedContext } from './context';
 import { seedCustomers } from './customers';
 import { seedDepartures } from './departures';
@@ -84,7 +84,8 @@ export async function seedDemo(log: (line: string) => void): Promise<void> {
     await seedAgency(ctx, (email, oneTimePassword) => signIn(server, keys, email, oneTimePassword));
     for (const section of SECTIONS) await section(ctx);
 
-    log(`Terminé : ${keys.used} requêtes POST passées par l'API avec leur clé d'idempotence, aucune écriture directe en base.`);
+    await markOneTimePasswords(provisioned.agency_id);
+    log(`Terminé : ${keys.used} requêtes POST passées par l'API avec leur clé d'idempotence ; en base, seul le drapeau « mot de passe à changer » est posé.`);
     log(`Propriétaire : ${DEMO_OWNER_EMAIL}`);
     log(`Mot de passe à usage unique : ${password}`);
     log('Les quatre autres comptes ont reçu un mot de passe à usage unique : le propriétaire les réinitialise depuis Paramètres > Utilisateurs.');

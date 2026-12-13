@@ -18,6 +18,11 @@ export const ERRORS_TEXTS: Record<string, Tri> = {
     'اربط تطبيق المصادقة من جديد قبل العمل في الإدارة الداخلية.',
     'Link your authenticator app again before working in the back office.',
   ],
+  'error.same_password': [
+    "Choisissez un mot de passe différent de l'actuel.",
+    'اختر كلمة مرور مختلفة عن الحالية.',
+    'Choose a password different from the current one.',
+  ],
   'error.conflict': [
     "Cette action entre en conflit avec l'état actuel. Actualisez la page et réessayez.",
     'يتعارض هذا الإجراء مع الحالة الراهنة. حدّث الصفحة ثم حاول مجددًا.',

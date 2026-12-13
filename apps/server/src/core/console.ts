@@ -25,8 +25,24 @@ type Infer<S> = S extends AnySchema ? z.infer<S> : undefined;
 /** The console answers only on its own host and, when a list is configured, only to listed addresses. Anything else gets a plain 404. */
 export function consoleGuard(req: FastifyRequest): void {
   const config = loadConfig();
-  if (config.consoleHost && req.hostname.toLowerCase() !== config.consoleHost) throw notFound('Page');
+  if (config.consoleHost && requestHost(req) !== config.consoleHost) throw notFound('Page');
   if (config.consoleAllowedIps.length > 0 && !config.consoleAllowedIps.includes(clientIp(req))) throw notFound('Page');
+}
+
+/**
+ * The host name the visitor asked for. Behind a proxy Fastify reads X-Forwarded-Host, which a client can pre-fill:
+ * the proxy appends its own value last, so only the last entry counts. The port is dropped.
+ */
+export function requestHost(req: FastifyRequest): string {
+  const last = (req.hostname ?? '').split(',').pop() ?? '';
+  return last.trim().toLowerCase().replace(/:\d+$/, '');
+}
+
+// Hash of a password nobody knows. Checked when the e-mail is unknown, so a wrong e-mail takes as long as a wrong password.
+let decoyHash: Promise<string> | null = null;
+function decoy(): Promise<string> {
+  decoyHash ??= hashPassword(newToken());
+  return decoyHash;
 }
 
 function consoleCookieOptions() {
@@ -155,7 +171,7 @@ export function registerConsoleAuthRoutes(app: FastifyInstance): void {
     const ip = clientIp(req);
     await assertNotThrottled('console', email, ip);
     const admin = await withOwner((db) => db.maybeOne('SELECT id, password_hash, totp_enabled, totp_secret, is_active FROM platform_admin WHERE email = $1', [email]));
-    const ok = admin ? await verifyPassword(body.password, admin.password_hash) : false;
+    const ok = await verifyPassword(body.password, admin ? admin.password_hash : await decoy());
     if (!admin || !ok || !admin.is_active) {
       await recordAttempt('console', email, ip, false);
       throw new AppError(401, 'bad_credentials', 'Email or password is not right');
@@ -197,7 +213,15 @@ export function registerConsoleAuthRoutes(app: FastifyInstance): void {
   app.get('/auth/me', async (req) => {
     const s = await consoleAuthenticate(req);
     if (s.admin.totp_enabled && !s.totpPassed) throw new AppError(401, 'totp_required', 'Enter your authenticator code');
-    return { admin: s.admin };
+    // What the administrator has to put right before working: a password someone else knows, then an authenticator.
+    const state = await withOwner((db) =>
+      db.one(
+        `SELECT (temporary_password_hash IS NOT NULL AND temporary_password_hash = password_hash) AS must_change_password, NOT totp_enabled AS must_enrol_totp
+         FROM platform_admin WHERE id = $1`,
+        [s.admin.id],
+      ),
+    );
+    return { admin: { ...s.admin, must_change_password: state.must_change_password, must_enrol_totp: state.must_enrol_totp } };
   });
 
   // Start linking an authenticator app: returns the secret and the otpauth:// address to show as a QR code.
@@ -233,13 +257,17 @@ export function registerConsoleAuthRoutes(app: FastifyInstance): void {
     method: 'POST',
     url: '/auth/change-password',
     body: z.object({ current_password: z.string().min(1).max(200), new_password: z.string().min(1).max(200) }),
-    handler: async (ctx, { body }) => {
+    handler: async (ctx, { body }, { req }) => {
       const problem = passwordProblem(body.new_password);
       if (problem) throw badRequest(problem);
       const admin = await ctx.db.one('SELECT password_hash FROM platform_admin WHERE id = $1', [ctx.admin.id]);
       if (!(await verifyPassword(body.current_password, admin.password_hash))) throw new AppError(400, 'bad_credentials', 'The current password is not right');
-      await ctx.db.exec('UPDATE platform_admin SET password_hash = $2 WHERE id = $1', [ctx.admin.id, await hashPassword(body.new_password)]);
+      if (await verifyPassword(body.new_password, admin.password_hash)) throw new AppError(400, 'same_password', 'Choose a password different from the current one');
+      await ctx.db.exec('UPDATE platform_admin SET password_hash = $2, temporary_password_hash = NULL WHERE id = $1', [ctx.admin.id, await hashPassword(body.new_password)]);
       await ctx.audit('admin.password_changed', 'platform_admin', ctx.admin.id);
+      // Other sessions of this administrator end; this one stays.
+      const token = req.cookies?.[CONSOLE_COOKIE];
+      await ctx.db.exec('UPDATE platform_session SET revoked_at = now() WHERE admin_id = $1 AND revoked_at IS NULL AND token_hash <> $2', [ctx.admin.id, sha256(token ?? '')]);
       return { ok: true };
     },
   });

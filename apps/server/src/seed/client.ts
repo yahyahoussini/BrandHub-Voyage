@@ -1,6 +1,7 @@
 // The seed talks to the server the way the browser does: in-process requests with the session cookie, the
 // X-Requested-With header and an Idempotency-Key on every POST. Nothing here knows a table.
 import type { FastifyInstance } from 'fastify';
+import { withOwner } from '../core/db';
 
 /** A request the server refused. The seed stops on the first one: it means two modules do not agree. */
 export class SeedRefusal extends Error {
@@ -84,6 +85,13 @@ export async function signIn(app: FastifyInstance, keys: KeyRing, email: string,
     return answer;
   };
 
+  // The demo's accounts all start on one-time passwords, and the server holds such an account back until the password
+  // is replaced. The seed works as each person on the password it will print, so it lifts that hold while it works;
+  // the seed puts it back on every demo account when it finishes (see markOneTimePasswords).
+  const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { 'x-requested-with': 'VoyageApp', cookie } });
+  const user = (parseBody(me.body) as { user?: { id: string; must_change_password: boolean } } | null)?.user;
+  if (user?.must_change_password) await withOwner((db) => db.exec('UPDATE app_user SET must_change_password = false WHERE id = $1', [user.id]));
+
   return {
     as: email,
     get: (address) => call('GET', address, undefined, false),
@@ -91,4 +99,9 @@ export async function signIn(app: FastifyInstance, keys: KeyRing, email: string,
     patch: (address, body) => call('PATCH', address, body ?? {}, false),
     put: (address, body) => call('PUT', address, body ?? {}, false),
   };
+}
+
+/** Marks every account of the agency as working on a one-time password again: each person must choose their own at first sign-in. */
+export async function markOneTimePasswords(agencyId: string): Promise<void> {
+  await withOwner((db) => db.exec('UPDATE app_user SET must_change_password = true WHERE agency_id = $1', [agencyId]));
 }

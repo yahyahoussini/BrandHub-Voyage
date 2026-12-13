@@ -1,10 +1,10 @@
 // Builds the HTTP server: /api (agencies), /console-api (BrandHub back office), and the two browser apps.
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
-import fastify, { type FastifyInstance } from 'fastify';
+import fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { registerAuthRoutes } from './core/auth-routes';
 import { loadConfig } from './core/config';
-import { consoleGuard, registerConsoleAuthRoutes } from './core/console';
+import { consoleGuard, registerConsoleAuthRoutes, requestHost } from './core/console';
 import { withOwner } from './core/db';
 import { notFound } from './core/errors';
 import { installErrorHandler } from './core/http';
@@ -13,9 +13,12 @@ import { consoleModule, modules } from './modules';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const config = loadConfig();
+  // A hop count becomes "trust the first n hops", which is what Fastify does with a number (its types omit it).
+  const hops = config.trustProxy;
+  const trustProxy: FastifyServerOptions['trustProxy'] = typeof hops === 'number' ? (_address: string, hop: number) => hop < hops : hops;
   const app = fastify({
     logger: config.logLevel === 'silent' ? false : { level: config.logLevel, redact: ['req.headers.cookie', 'req.headers.authorization'] },
-    trustProxy: config.trustProxy,
+    trustProxy,
     bodyLimit: 2 * 1024 * 1024,
   });
 
@@ -53,7 +56,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(
     async (api) => {
       api.addHook('onRequest', async (req) => {
-        if (config.consoleHost && req.hostname.toLowerCase() === config.consoleHost) throw notFound('Page');
+        if (config.consoleHost && requestHost(req) === config.consoleHost) throw notFound('Page');
       });
       // Answers are per user: never cached by a proxy or the browser.
       api.addHook('onSend', async (_req, reply) => {

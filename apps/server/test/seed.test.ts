@@ -5,12 +5,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { type Db, withOwner, withTenant } from '../src/core/db';
 import { KeyRing, SeedRefusal, signIn as seedSignIn } from '../src/seed/client';
 import { DEMO_OWNER_EMAIL, DEMO_SLUG, seedDemo } from '../src/seed/demo';
-import { type Client, getApp, signIn } from './helpers';
+import { type Client, TEST_PASSWORD, getApp, signIn } from './helpers';
 
 const firstRun: string[] = [];
 let agencyId = '';
 let ownerPassword = '';
 let owner: Client;
+let firstMe: any;
+let firstRefusal: { status: number; body: any };
 
 const tenant = <T>(fn: (db: Db) => Promise<T>): Promise<T> => withTenant(agencyId, null, fn);
 
@@ -51,6 +53,11 @@ beforeAll(async () => {
   agencyId = (await withOwner((db) => db.one<{ id: string }>('SELECT id FROM agency WHERE slug = $1', [DEMO_SLUG]))).id;
   ownerPassword = (firstRun.find((l) => l.startsWith('Mot de passe à usage unique : ')) ?? '').replace('Mot de passe à usage unique : ', '');
   owner = await signIn(await getApp(), DEMO_OWNER_EMAIL, ownerPassword);
+  firstMe = (await owner.get('/auth/me')).body;
+  firstRefusal = await owner.get('/persons');
+  // Like a real owner, replace the one-time password before working; the session stays open.
+  const changed = await owner.post('/auth/change-password', { current_password: ownerPassword, new_password: TEST_PASSWORD });
+  if (changed.status !== 200) throw new Error(`owner password not changed: ${changed.status} ${JSON.stringify(changed.body)}`);
 }, 300_000);
 
 describe('demo seed', () => {
@@ -63,12 +70,14 @@ describe('demo seed', () => {
     expect(firstRun.length).toBeLessThanOrEqual(14);
 
     // The printed password is the owner's, and the account must change it at first sign-in.
-    const me = await owner.get('/auth/me');
-    expect(me.status).toBe(200);
-    expect(me.body.user.email).toBe(DEMO_OWNER_EMAIL);
-    expect(me.body.user.must_change_password).toBe(true);
-    expect(me.body.agency.slug).toBe(DEMO_SLUG);
-    expect(me.body.agency.trade_name).toBe('Al Manar Voyages (démonstration)');
+    expect(firstMe.user.email).toBe(DEMO_OWNER_EMAIL);
+    expect(firstMe.user.must_change_password).toBe(true);
+    expect(firstMe.agency.slug).toBe(DEMO_SLUG);
+    expect(firstMe.agency.trade_name).toBe('Al Manar Voyages (démonstration)');
+    // Until then nothing else answers; afterwards the hold is gone.
+    expect(firstRefusal.status).toBe(403);
+    expect(firstRefusal.body.error.code).toBe('password_change_required');
+    expect((await owner.get('/auth/me')).body.user.must_change_password).toBe(false);
   });
 
   it('fills the agency and its catalogue', async () => {
@@ -329,7 +338,7 @@ describe('demo seed', () => {
   it('stops on a refusal with the address, what it sent and what came back', async () => {
     const app = await getApp();
     const keys = new KeyRing('seed-test');
-    const api = await seedSignIn(app, keys, DEMO_OWNER_EMAIL, ownerPassword);
+    const api = await seedSignIn(app, keys, DEMO_OWNER_EMAIL, TEST_PASSWORD);
     const sent = { first_name: '', last_name: 'Sans prénom' };
     const refusal = await api.post('/persons', sent).then(
       () => null,

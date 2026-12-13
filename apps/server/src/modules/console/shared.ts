@@ -138,10 +138,12 @@ export async function platformToday(db: Db): Promise<string> {
 /**
  * SQL for the two things that hold an administrator (alias `a`) back. Both are computed, so nothing has to clear them:
  * core's change-password writes a new password_hash, core's authenticator enrolment sets totp_enabled.
+ * Every administrator works with an authenticator: one without it (first setup, command line, reset) is held back
+ * until they link one, so a stolen password alone never opens the back office.
  */
 export const ADMIN_STATE_COLUMNS = `
   (a.temporary_password_hash IS NOT NULL AND a.temporary_password_hash = a.password_hash) AS must_change_password,
-  (a.must_enrol_totp AND NOT a.totp_enabled) AS must_enrol_totp`;
+  (NOT a.totp_enabled) AS must_enrol_totp`;
 
 /** Refuses the request while the administrator still works on a password someone else knows, or has to link an authenticator again. */
 async function assertAccountReady(ctx: ConsoleCtx): Promise<void> {

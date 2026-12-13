@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PERMISSIONS, ROLE_PRESETS } from '@voyage/shared';
-import { type Client, type TestAgency, makeAgency, makeClient, signIn, uniq } from './helpers';
+import { type Client, TEST_PASSWORD, type TestAgency, makeAgency, makeClient, signIn, uniq } from './helpers';
 
 async function roleId(a: TestAgency, code: string): Promise<string> {
   return a.tenant(async (db) => (await db.one('SELECT id FROM role WHERE code = $1', [code])).id as string);
@@ -22,7 +22,11 @@ async function createUser(a: TestAgency, api: Client, roles: { role_id: string; 
   const email = `${uniq('user')}@example.test`;
   const res = await api.post('/users', { email, full_name: 'Salma Bennani', roles, ...over });
   if (res.status !== 200) throw new Error(`user not created: ${res.status} ${JSON.stringify(res.body)}`);
-  return { id: res.body.id as string, email, temporaryPassword: res.body.temporary_password as string, body: res.body, api: await signIn(a.app, email, res.body.temporary_password) };
+  // The new user replaces the one-time password first, as the application makes them do, then works.
+  const userApi = await signIn(a.app, email, res.body.temporary_password);
+  const changed = await userApi.post('/auth/change-password', { current_password: res.body.temporary_password, new_password: TEST_PASSWORD });
+  if (changed.status !== 200) throw new Error(`password not changed: ${changed.status} ${JSON.stringify(changed.body)}`);
+  return { id: res.body.id as string, email, temporaryPassword: res.body.temporary_password as string, password: TEST_PASSWORD, body: res.body, api: userApi };
 }
 
 function dayInCasablanca(offsetDays = 0): string {
@@ -407,18 +411,18 @@ describe('settings: /users', () => {
     expect(off.body.is_active).toBe(false);
     expect(off.body.active_session_count).toBe(0);
     expect((await user.api.get('/auth/me')).status).toBe(401);
-    await expect(signIn(a.app, user.email, user.temporaryPassword)).rejects.toThrow(/sign-in failed/);
+    await expect(signIn(a.app, user.email, user.password)).rejects.toThrow(/sign-in failed/);
     expect(await journal(a, 'user.deactivated', user.id)).toHaveLength(1);
 
     const on = await a.api.patch(`/users/${user.id}`, { is_active: true });
     expect(on.body.is_active).toBe(true);
     expect(await journal(a, 'user.activated', user.id)).toHaveLength(1);
-    expect((await (await signIn(a.app, user.email, user.temporaryPassword)).get('/auth/me')).status).toBe(200);
+    expect((await (await signIn(a.app, user.email, user.password)).get('/auth/me')).status).toBe(200);
   });
 
   it('resets a password: new temporary password, every session ended', async () => {
     const user = await createUser(a, a.api, [{ role_id: roles.cashier }]);
-    const second = await signIn(a.app, user.email, user.temporaryPassword);
+    const second = await signIn(a.app, user.email, user.password);
     const res = await a.api.post(`/users/${user.id}/reset-password`);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ ok: true, id: user.id, email: user.email, sessions_revoked: 2 });
@@ -426,7 +430,7 @@ describe('settings: /users', () => {
     expect(res.body.temporary_password).not.toBe(user.temporaryPassword);
     expect((await user.api.get('/auth/me')).status).toBe(401);
     expect((await second.get('/auth/me')).status).toBe(401);
-    await expect(signIn(a.app, user.email, user.temporaryPassword)).rejects.toThrow(/sign-in failed/);
+    await expect(signIn(a.app, user.email, user.password)).rejects.toThrow(/sign-in failed/);
     const again = await signIn(a.app, user.email, res.body.temporary_password);
     expect((await again.get('/auth/me')).body.user.must_change_password).toBe(true);
     const line = (await journal(a, 'user.password_reset', user.id))[0];
@@ -476,7 +480,7 @@ describe('settings: /users', () => {
     expect((await user.api.get('/auth/me')).status).toBe(401);
     expect(await journal(a, 'user.sessions_revoked', user.id)).toHaveLength(1);
     // The password still works: only the open sessions ended.
-    expect((await (await signIn(a.app, user.email, user.temporaryPassword)).get('/auth/me')).status).toBe(200);
+    expect((await (await signIn(a.app, user.email, user.password)).get('/auth/me')).status).toBe(200);
   });
 
   it('protects the owner: not yourself, not your own owner role, never the last owner', async () => {

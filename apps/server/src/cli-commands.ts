@@ -31,7 +31,15 @@ export async function runCli(args: string[]): Promise<number> {
         return 2;
       }
       const password = temporaryPassword();
-      await withOwner((db) => createPlatformAdmin(db, { email, full_name: fullName, password }));
+      await withOwner(async (db) => {
+        const id = await createPlatformAdmin(db, { email, full_name: fullName, password });
+        // This password was printed on a terminal: it must be replaced, and an authenticator linked, before any work.
+        await db.exec('UPDATE platform_admin SET temporary_password_hash = password_hash, must_enrol_totp = true WHERE id = $1', [id]);
+        await db.exec(`INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, detail) VALUES (NULL, 'admin.created', 'platform_admin', $1, $2)`, [
+          id,
+          JSON.stringify({ by: 'command line' }),
+        ]);
+      });
       console.log(`Administrator created: ${email.toLowerCase()}`);
       console.log(`One-time password: ${password}`);
       console.log('Sign in to the back office, change this password and link an authenticator app.');

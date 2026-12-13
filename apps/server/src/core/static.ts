@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { loadConfig } from './config';
-import { consoleGuard } from './console';
+import { consoleGuard, requestHost } from './console';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -56,7 +56,7 @@ export function installStatic(app: FastifyInstance): void {
     if (urlPath.startsWith('/api/') || urlPath.startsWith('/console-api/') || (req.method !== 'GET' && req.method !== 'HEAD')) {
       return reply.status(404).send({ error: { code: 'not_found', message: 'Not found' } });
     }
-    const isConsoleHost = config.consoleHost !== '' && req.hostname.toLowerCase() === config.consoleHost;
+    const isConsoleHost = config.consoleHost !== '' && requestHost(req) === config.consoleHost;
     // Without a configured console host (development), the console build is reachable under /console/.
     const devConsole = config.consoleHost === '' && (urlPath === '/console' || urlPath.startsWith('/console/'));
     let root = config.webDir;

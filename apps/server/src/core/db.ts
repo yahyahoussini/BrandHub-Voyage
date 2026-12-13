@@ -156,7 +156,16 @@ function translatePgError(err: unknown): unknown {
 
 async function run<T>(fn: (db: Db) => Promise<T>, agencyId: string | null, userId: string | null): Promise<T> {
   const client = await getPool().connect();
-  let failed = false;
+  // The pool listens for errors only on idle connections. A connection that dies while checked out (database
+  // restarted, backend killed) emits 'error' on the client: without a listener that would stop the whole process.
+  // The failure itself reaches the caller through the query that was running.
+  let lost: Error | undefined;
+  const onError = (err: Error) => {
+    lost = err;
+  };
+  client.on('error', onError);
+  // A connection whose ROLLBACK failed is in an unknown state: it is destroyed, never handed to the next request.
+  let broken: Error | undefined;
   try {
     await client.query('BEGIN');
     if (agencyId) {
@@ -167,16 +176,16 @@ async function run<T>(fn: (db: Db) => Promise<T>, agencyId: string | null, userI
     await client.query('COMMIT');
     return result;
   } catch (err) {
-    failed = true;
     try {
       await client.query('ROLLBACK');
-    } catch {
-      /* the connection is broken; it is destroyed below */
+    } catch (rollbackError) {
+      broken = rollbackError instanceof Error ? rollbackError : new Error(String(rollbackError));
     }
     throw err;
   } finally {
     // RESET ROLE is implied by the end of the transaction (SET LOCAL).
-    client.release(failed ? undefined : undefined);
+    client.removeListener('error', onError);
+    client.release(broken ?? lost);
   }
 }
 

@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { expect } from 'vitest';
 import { createPlatformAdmin } from '../src/core/console';
 import { withOwner } from '../src/core/db';
+import { newTotpSecret, totpCode } from '../src/core/security';
 import { type Client, TEST_PASSWORD, getApp, makeClient, uniq } from './helpers';
 
 export const CONSOLE = '/console-api';
@@ -27,6 +28,8 @@ export interface TestAdmin {
   id: string;
   email: string;
   password: string;
+  /** The authenticator every administrator must have linked before working. */
+  totpSecret: string;
   api: Client;
 }
 
@@ -34,8 +37,13 @@ export interface TestAdmin {
 export async function makeAdmin(fullName = 'Admin Test'): Promise<TestAdmin> {
   const app = await getApp();
   const email = `${uniq('admin')}@example.test`;
-  const id = await withOwner((db) => createPlatformAdmin(db, { email, full_name: fullName, password: TEST_PASSWORD }));
-  return { app, id, email, password: TEST_PASSWORD, api: await consoleSignIn(app, email) };
+  const totpSecret = newTotpSecret();
+  const id = await withOwner(async (db) => {
+    const adminId = await createPlatformAdmin(db, { email, full_name: fullName, password: TEST_PASSWORD });
+    await db.exec('UPDATE platform_admin SET totp_secret = $2, totp_enabled = true WHERE id = $1', [adminId, totpSecret]);
+    return adminId;
+  });
+  return { app, id, email, password: TEST_PASSWORD, totpSecret, api: await consoleSignIn(app, email, TEST_PASSWORD, totpCode(totpSecret)) };
 }
 
 /** A client with no console session. */
