@@ -7,6 +7,7 @@ BrandHub Voyage is one system for Moroccan travel agencies (agences de voyage): 
 "continue" means: resume the build where it stopped, without asking questions first.
 
 1. Read docs/build/PROGRESS.md. Its "Next steps" list is the plan, in order; take the first open step.
+   The owner set the order of steps 7 to 14 on 2026-12-13 (day-one agency needs first, the offline app last). Keep that order unless the owner changes it.
 2. Read docs/ENGINEERING.md (the code contract everyone follows) and, for background, docs/build/SCHEMA-AND-DECISIONS.md (how agencies work in Morocco, the 75-table schema, and every design decision with its reason).
 3. Work on the branch `claude/project-thread-umw0du`. Commit and push there after each finished, tested step. Do not open a pull request unless the owner asks.
 4. After each finished step, update docs/build/PROGRESS.md (what was done, the new percent, the next step) in the same push, so the next session, on any account, can carry on.

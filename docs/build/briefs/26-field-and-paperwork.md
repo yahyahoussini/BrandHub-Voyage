@@ -31,3 +31,9 @@ The owner asked (2026-12-13) that the app cover everything an agency prints and 
 
 ## F. WhatsApp buttons
 - Buttons that open WhatsApp with a message ready (wa.me link): missing papers, balance due, meeting invitation, programme, visa ready. Text per language set by the agency. No provider account; each message sent is recorded on the person's history as "opened by <user>".
+
+## G. Excel import
+- Import customers (persons, families, phones, passports) and a departure's traveller list from an Excel or CSV file, as agencies keep them today.
+- Column mapping screen with a saved mapping per agency, a preview with each row's problems (missing sex, bad date, duplicate person found by passport, CIN or phone), and nothing written until a person confirms.
+- Duplicates are offered for merging, never created twice. One audit line per import with the file name and counts; the file kept as an attachment.
+- Three languages, tests with real-looking (fictional) files, including Arabic names and dates written in several ways.

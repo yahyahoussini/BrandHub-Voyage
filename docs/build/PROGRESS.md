@@ -1,6 +1,6 @@
 # BrandHub Voyage: build progress
 
-Last updated: 2026-12-13 19:20 UTC (plan only: steps 8 to 13 added from a map of the agency's whole process). Overall: about 82% (my own estimate: what is left is checking, fixing and hosting, not new modules).
+Last updated: 2026-12-13 19:30 UTC (plan only: the owner chose the order of steps 7 to 14). Overall: about 82% (my own estimate: what is left is checking, fixing and hosting, not new modules).
 
 ## Steps
 
@@ -25,15 +25,16 @@ Last updated: 2026-12-13 19:20 UTC (plan only: steps 8 to 13 added from a map of
 4. Recheck the hosting package yourself; make the release zip (`npm run release`); keep docs/HOSTING.md exact.
 5. Write README.md (what it is, how to run, how to host), docs/SCHEMA.md and docs/DECISIONS.md (from docs/build/SCHEMA-AND-DECISIONS.md plus the decisions below).
 6. Not yet built at all: plan and seat limits per agency subscription, online card payment, WhatsApp/SMS sending, Nusuk and GDS links, the public review page `/avis/<token>`. Each needs an outside account the owner must set up; build the parts that do not need one.
-7. Offline installable app: the owner asked for it (2026-12-13). Brief: docs/build/briefs/25-offline-app.md. Build it after steps 1 to 6.
-8. Pilgrim pack printing (badges, luggage tags, day-by-day booklet). Brief: docs/build/briefs/26-field-and-paperwork.md, part A.
-9. Passports and photos (passport strip reading on the device, photo to the white-background format, storage place, group hand-over slip). Brief 26, part B.
-10. Visa papers (e-visa PDF per case and group printing, Nusuk-ready file, vaccination rules, insurance certificate, visa centre appointment). Brief 26, part C.
-11. Buses and seats (buses per stay, seat lists, printed bus lists). Brief 26, part D.
-12. Departure day and the guide on the phone (meeting and attendance, airport and bus roll call, Nusuk permit slots). Brief 26, part E.
-13. WhatsApp buttons (prepared messages, no outside account). Brief 26, part F.
+Steps 7 to 14 are in the order the owner chose on 2026-12-13: what agencies feel on day one first, the offline app last.
 
-The owner has not yet chosen the order of steps 7 to 13; the evaluation (2026-12-13) suggests 8 to 13 and an Excel import before full offline sync. Ask before reordering.
+7. Excel import of customers, travellers and a departure's list. Brief: docs/build/briefs/26-field-and-paperwork.md, part G.
+8. Passports and photos (passport strip reading from a photo on the device, photo to the white-background format, storage place, group hand-over slip). Brief 26, part B.
+9. WhatsApp buttons (prepared messages, no outside account). Brief 26, part F.
+10. Pilgrim pack printing (badges, luggage tags, day-by-day booklet). Brief 26, part A.
+11. Visa papers (e-visa PDF per case and group printing, Nusuk-ready file, vaccination rules, insurance certificate, visa centre appointment). Brief 26, part C.
+12. Buses and seats (buses per stay, seat lists, printed bus lists). Brief 26, part D.
+13. Departure day and the guide on the phone (meeting and attendance, airport and bus roll call, Nusuk permit slots). Brief 26, part E.
+14. Offline installable app. Brief: docs/build/briefs/25-offline-app.md.
 
 ## Known defects (reported while building; check each before fixing)
 
