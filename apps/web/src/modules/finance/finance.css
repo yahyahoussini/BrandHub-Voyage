@@ -1,0 +1,95 @@
+/* Module finance: only what the kit does not draw. Classes start with "finance-"; tokens and logical properties only. */
+
+/* Filters of a list: as many columns as fit, the search box across the whole row. */
+.finance-filters {
+  display: grid;
+  gap: var(--bv-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  align-items: end;
+}
+.finance-filters__wide {
+  grid-column: 1 / -1;
+}
+
+/* Key figures above a list. */
+.finance-tiles {
+  display: grid;
+  gap: var(--bv-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+}
+
+/* A quieter second line under the main value of a cell or a fact. */
+.finance-sub {
+  display: block;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+}
+.finance-sub__part {
+  white-space: nowrap;
+}
+
+/* A line of a picker: the name, then its details. */
+.finance-option {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.finance-due {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-2);
+}
+
+.finance-h3 {
+  margin: 0;
+  font-size: var(--bv-text-md);
+  font-weight: var(--bv-weight-bold);
+}
+
+.finance-note {
+  margin: 0;
+  padding-block: var(--bv-space-3);
+  padding-inline: var(--bv-space-4);
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+}
+
+/* A soft block inside a drawer: an action that needs a choice first. */
+.finance-box {
+  padding: var(--bv-space-4);
+  border-radius: var(--bv-radius-card);
+  background: var(--bv-blue-soft);
+}
+
+/* A negative margin rate: the minus sign says it, the colour only underlines it. */
+.finance-loss {
+  color: var(--bv-danger-text);
+  font-weight: var(--bv-weight-bold);
+}
+
+.finance-total-row th,
+.finance-total-row td {
+  border-block-start: 2px solid var(--bv-line-strong);
+  font-weight: var(--bv-weight-bold);
+}
+.finance-total-row th {
+  text-align: start;
+}
+
+/* A rate in force: the tile, the day it applies from, the shortcut to record a new one. */
+.finance-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+  align-items: flex-start;
+}
+.finance-tile > :first-child {
+  align-self: stretch;
+}
+.finance-tile__note {
+  margin: 0;
+  color: var(--bv-ink-2);
+  font-size: var(--bv-text-sm);
+}

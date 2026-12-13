@@ -4,7 +4,10 @@ import { defineModule } from '../../core/module';
 import { AgencyPage } from './AgencyPage';
 import { BranchesPage } from './BranchesPage';
 import { ar, en, fr } from './i18n';
+import { JournalPage } from './JournalPage';
 import { PAGE_RIGHTS } from './parts';
+import { RolesPage } from './RolesPage';
+import { UsersPage } from './UsersPage';
 
 export default defineModule({
   id: 'settings',
@@ -13,6 +16,9 @@ export default defineModule({
   routes: [
     { path: 'settings', element: <AgencyPage />, permission: PAGE_RIGHTS.agency },
     { path: 'settings/branches', element: <BranchesPage />, permission: PAGE_RIGHTS.branches },
+    { path: 'settings/users', element: <UsersPage />, permission: PAGE_RIGHTS.users },
+    { path: 'settings/roles', element: <RolesPage />, permission: PAGE_RIGHTS.roles },
+    { path: 'settings/journal', element: <JournalPage />, permission: PAGE_RIGHTS.journal },
   ],
   i18n: { fr, ar, en },
 });

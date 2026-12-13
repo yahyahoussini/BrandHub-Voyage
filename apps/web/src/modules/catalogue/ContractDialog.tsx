@@ -3,7 +3,8 @@
 // named by the contract's attachment_id.
 import { useState, type FormEvent } from 'react';
 import { SUPPLIER_CONTRACT_KINDS, type SupplierContractKind } from '@voyage/shared';
-import { Alert, Button, DateInput, Field, FileButton, FormGrid, Input, Modal, MoneyInput, Select, Textarea, enumKey, useToast } from '@voyage/ui';
+import { Alert, Button, DateInput, Field, FileButton, FormGrid, Input, Modal, MoneyInput, Select, Textarea, enumKey, useConfirm, useToast } from '@voyage/ui';
+import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { CONTRACT_STATUSES, MAX_FILE_BYTES, NEXT_CONTRACT_STATUS, deleteFile, uploadSupplierFile, useContractWrites, useSupplierFiles, type ContractInput, type ContractRow, type ContractStatus } from './data';
 import { currencyOptions, fieldErrorsOf, fileSizeText, orNull, useSay } from './lib';
@@ -19,10 +20,12 @@ export interface ContractDialogProps {
 
 export function ContractDialog({ contract, supplier: givenSupplier, onClose }: ContractDialogProps) {
   const { t, lang } = useI18n();
+  const { agency } = useAuth();
   const toast = useToast();
   const say = useSay();
   const download = useDownloadFile();
-  const { save } = useContractWrites();
+  const confirm = useConfirm();
+  const { save, remove } = useContractWrites();
   const [supplier, setSupplier] = useState<SupplierChoice | null>(givenSupplier);
   const [kind, setKind] = useState<SupplierContractKind | ''>(contract?.kind ?? '');
   const [reference, setReference] = useState(contract?.reference ?? '');
@@ -30,7 +33,7 @@ export function ContractDialog({ contract, supplier: givenSupplier, onClose }: C
   const [startsOn, setStartsOn] = useState(contract?.starts_on ?? '');
   const [endsOn, setEndsOn] = useState(contract?.ends_on ?? '');
   const [releaseDate, setReleaseDate] = useState(contract?.release_date ?? '');
-  const [currency, setCurrency] = useState(contract?.currency ?? givenSupplier?.default_currency ?? 'MAD');
+  const [currency, setCurrency] = useState(contract?.currency ?? givenSupplier?.default_currency ?? agency.default_currency);
   const [total, setTotal] = useState<number | null>(contract?.total_minor ?? null);
   const [deposit, setDeposit] = useState<number | null>(contract?.deposit_minor ?? null);
   const [badAmounts, setBadAmounts] = useState<{ total: boolean; deposit: boolean }>({ total: false, deposit: false });
@@ -45,7 +48,7 @@ export function ContractDialog({ contract, supplier: givenSupplier, onClose }: C
   const [failure, setFailure] = useState('');
   const files = useSupplierFiles(supplier?.id, attachmentId !== null);
   const attached = attachmentId === null ? undefined : files.data?.find((file) => file.id === attachmentId);
-  const busy = uploading || save.isPending;
+  const busy = uploading || save.isPending || remove.isPending;
   const statuses: ContractStatus[] = contract ? [contract.status, ...NEXT_CONTRACT_STATUS[contract.status]] : [...CONTRACT_STATUSES];
 
   const submit = async (event: FormEvent) => {
@@ -56,10 +59,10 @@ export function ContractDialog({ contract, supplier: givenSupplier, onClose }: C
     if (startsOn !== '' && endsOn !== '' && endsOn < startsOn) found.ends_on = t('catalogue.rule.bad_dates');
     if (badAmounts.total) found.total_minor = t('common.field.invalid_amount');
     if (badAmounts.deposit) found.deposit_minor = t('common.field.invalid_amount');
-    else if (total !== null && deposit !== null && deposit > total) found.deposit_minor = t('catalogue.rule.deposit_over_total');
+    else if (total !== null && deposit !== null && deposit > total) found.deposit_minor = t('error.deposit_over_total');
     if (kind === 'nusuk_agent') {
-      if (supplier?.kind !== undefined && supplier.kind !== 'saudi_umrah_company') found.kind = t('catalogue.rule.nusuk_needs_saudi_company');
-      else if (status === 'active' && (startsOn === '' || endsOn === '')) found[startsOn === '' ? 'starts_on' : 'ends_on'] = t('catalogue.rule.nusuk_needs_dates');
+      if (supplier?.kind !== undefined && supplier.kind !== 'saudi_umrah_company') found.kind = t('error.nusuk_needs_saudi_company');
+      else if (status === 'active' && (startsOn === '' || endsOn === '')) found[startsOn === '' ? 'starts_on' : 'ends_on'] = t('error.nusuk_needs_dates');
     }
     setErrors(found);
     if (!supplier || kind === '' || Object.keys(found).length > 0) return;
@@ -124,6 +127,20 @@ export function ContractDialog({ contract, supplier: givenSupplier, onClose }: C
     );
   };
 
+  const removeContract = async () => {
+    if (!contract) return;
+    const yes = await confirm({ title: t('catalogue.contract.delete_title'), message: t('catalogue.contract.delete_message'), confirmLabel: t('common.delete'), confirmIcon: 'delete', tone: 'danger' });
+    if (!yes) return;
+    setFailure('');
+    remove.mutate(contract.id, {
+      onSuccess: () => {
+        toast.success(t('catalogue.contract.deleted'));
+        onClose();
+      },
+      onError: (error) => setFailure(say(error)),
+    });
+  };
+
   const title = contract ? t('catalogue.contract.edit') : t('catalogue.contract.new');
   return (
     <Modal
@@ -134,6 +151,11 @@ export function ContractDialog({ contract, supplier: givenSupplier, onClose }: C
       title={title}
       footer={
         <>
+          {contract ? (
+            <Button variant="danger" icon="delete" onClick={() => void removeContract()} disabled={busy} loading={remove.isPending}>
+              {t('common.delete')}
+            </Button>
+          ) : null}
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             {t('common.cancel')}
           </Button>
@@ -236,7 +258,7 @@ export function ContractDialog({ contract, supplier: givenSupplier, onClose }: C
                   setNewFile(file);
                   setFileError('');
                 }}
-                onReject={() => setFileError(t('catalogue.rule.file_too_large'))}
+                onReject={() => setFileError(t('error.file_too_large'))}
               >
                 {attachmentId || newFile ? t('catalogue.contract.replace_file') : t('catalogue.contract.attach_file')}
               </FileButton>

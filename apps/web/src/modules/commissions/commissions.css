@@ -1,0 +1,37 @@
+/* Commissions screens. Logical properties only, so the layout mirrors in Arabic. */
+.commissions-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-3);
+  align-items: flex-end;
+}
+.commissions-filters > * {
+  min-inline-size: 11rem;
+  flex: 1 1 11rem;
+}
+.commissions-filters > .bv-btn {
+  flex: 0 0 auto;
+  min-inline-size: 0;
+}
+
+.commissions-kpis {
+  display: grid;
+  gap: var(--bv-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+
+.commissions-name {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+  align-items: flex-start;
+  min-inline-size: 0;
+}
+.commissions-name__main {
+  font-weight: var(--bv-weight-medium);
+}
+
+.commissions-totals {
+  display: grid;
+  gap: var(--bv-space-2);
+}

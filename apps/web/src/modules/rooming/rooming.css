@@ -1,0 +1,305 @@
+/* The rooming board. Logical properties only, so the board mirrors in Arabic. */
+.rooming-stay-title {
+  margin: 0;
+  font-size: var(--bv-text-lg);
+  font-weight: var(--bv-weight-bold);
+}
+
+.rooming-section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+  margin: 0;
+  font-size: var(--bv-text-md);
+  font-weight: var(--bv-weight-bold);
+}
+
+.rooming-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--bv-space-3);
+  margin: 0;
+}
+
+.rooming-figure {
+  padding: var(--bv-space-3) var(--bv-space-4);
+  background: var(--bv-card);
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-card);
+}
+
+.rooming-figure.bv-tone-warn,
+.rooming-figure.bv-tone-danger {
+  border-color: var(--tone);
+  background: var(--tone-tint);
+}
+
+.rooming-figure dt {
+  color: var(--bv-ink-2);
+  font-size: var(--bv-text-sm);
+}
+
+.rooming-figure dd {
+  margin: 0;
+  font-size: var(--bv-text-xl);
+  font-weight: var(--bv-weight-bold);
+  text-align: start;
+}
+
+.rooming-board {
+  display: grid;
+  gap: var(--bv-space-4);
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .rooming-board {
+    grid-template-columns: minmax(260px, 320px) 1fr;
+  }
+
+  .rooming-unplaced {
+    position: sticky;
+    inset-block-start: var(--bv-space-4);
+    max-block-size: calc(100vh - 2 * var(--bv-space-4));
+    overflow-y: auto;
+  }
+}
+
+.rooming-unplaced {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-3);
+  padding: var(--bv-space-4);
+  background: var(--bv-card);
+  border: 1px dashed var(--bv-line-strong);
+  border-radius: var(--bv-radius-card);
+}
+
+.rooming-rooms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-6);
+  min-inline-size: 0;
+}
+
+.rooming-room-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--bv-space-3);
+}
+
+.rooming-room {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-2);
+  padding: var(--bv-space-3);
+  background: var(--bv-card);
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-card);
+}
+
+.rooming-room--blocking {
+  border-color: var(--bv-danger);
+  border-inline-start-width: 4px;
+}
+
+.rooming-room--frozen {
+  background: var(--bv-ground);
+}
+
+.rooming-drop--over {
+  outline: 2px dashed var(--bv-blue);
+  outline-offset: 2px;
+  background: var(--bv-blue-soft);
+}
+
+.rooming-room__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bv-space-2);
+}
+
+.rooming-room__label {
+  margin: 0;
+  font-size: var(--bv-text-md);
+  font-weight: var(--bv-weight-bold);
+  text-align: start;
+}
+
+.rooming-room__facts,
+.rooming-person__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-1) var(--bv-space-3);
+  margin: 0;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+}
+
+.rooming-room__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+}
+
+.rooming-room__note,
+.rooming-room__empty {
+  margin: 0;
+  font-size: var(--bv-text-sm);
+}
+
+.rooming-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+}
+
+.rooming-group__title {
+  margin: 0;
+  font-size: var(--bv-text-sm);
+  font-weight: var(--bv-weight-medium);
+}
+
+.rooming-people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rooming-person {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bv-space-2);
+  padding: var(--bv-space-2);
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-control);
+  background: var(--bv-card);
+}
+
+.rooming-person--draggable {
+  cursor: grab;
+}
+
+.rooming-person--gone {
+  border-color: var(--bv-danger);
+  background: var(--bv-danger-tint);
+}
+
+.rooming-person__handle {
+  flex: none;
+  margin-block-start: 2px;
+  color: var(--bv-muted);
+}
+
+.rooming-person__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.rooming-person__name {
+  margin: 0;
+  font-weight: var(--bv-weight-medium);
+}
+
+.rooming-person__override {
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-1);
+  margin: 0;
+  color: var(--bv-info-text);
+  font-size: var(--bv-text-sm);
+}
+
+.rooming-text-danger {
+  color: var(--bv-danger-text);
+}
+
+.rooming-plan-rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-2);
+  align-items: flex-start;
+}
+
+.rooming-violations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rooming-violation {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bv-space-2);
+  padding: var(--bv-space-1) var(--bv-space-2);
+  border-radius: var(--bv-radius-sm);
+  font-size: var(--bv-text-sm);
+}
+
+.rooming-violation svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+.rooming-violation--blocking {
+  background: var(--bv-danger-tint);
+  color: var(--bv-danger-text);
+}
+
+.rooming-violation--warning {
+  background: var(--bv-warn-tint);
+  color: var(--bv-warn-text);
+}
+
+.rooming-violation--accepted {
+  background: var(--bv-info-tint);
+  color: var(--bv-info-text);
+}
+
+.rooming-violation--quiet {
+  color: var(--bv-muted);
+}
+
+/* ── The printed list ── */
+.rooming-print-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--bv-text-sm);
+}
+
+.rooming-print-table th,
+.rooming-print-table td {
+  padding: 4px 6px;
+  border: 1px solid var(--bv-line-strong);
+  text-align: start;
+  vertical-align: top;
+}
+
+.rooming-print-table thead th {
+  background: var(--bv-ground);
+  font-weight: var(--bv-weight-bold);
+}
+
+.rooming-print-table__room {
+  font-weight: var(--bv-weight-bold);
+}
+
+.rooming-print-table__sub {
+  display: block;
+  font-weight: var(--bv-weight-regular);
+  color: var(--bv-ink-2);
+}
+
+.rooming-print-totals {
+  margin-block-start: var(--bv-space-3);
+  font-weight: var(--bv-weight-medium);
+}

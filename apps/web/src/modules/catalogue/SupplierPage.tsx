@@ -59,7 +59,7 @@ function Files({ supplier, mayWrite }: { supplier: SupplierDetail; mayWrite: boo
             maxBytes={MAX_FILE_BYTES}
             loading={upload.isPending}
             onFile={(file) => upload.mutate(file, { onSuccess: (stored) => toast.success(t('catalogue.files.added', { name: stored.file_name })), onError: (error) => void toast.error(say(error)) })}
-            onReject={() => void toast.error(t('catalogue.rule.file_too_large'))}
+            onReject={() => void toast.error(t('error.file_too_large'))}
           >
             {t('catalogue.files.add')}
           </FileButton>

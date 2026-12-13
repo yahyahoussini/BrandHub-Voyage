@@ -392,6 +392,7 @@ export interface JournalFilters {
   user_id: string;
   action: string;
   entity_type: string;
+  entity_id: string;
   from: string;
   to: string;
   limit: number;

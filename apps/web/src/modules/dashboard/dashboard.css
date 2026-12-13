@@ -1,0 +1,57 @@
+/* The home page and the to-do list. Logical properties only, so both mirror in Arabic. */
+.dashboard-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: var(--bv-space-3);
+}
+
+.dashboard-amounts {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dashboard-todo {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-todo__line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bv-space-3);
+  padding-block: var(--bv-space-3);
+  border-block-end: 1px solid var(--bv-line);
+}
+
+.dashboard-todo__line:last-child {
+  border-block-end: 0;
+}
+
+.dashboard-todo__body {
+  min-inline-size: 0;
+}
+
+.dashboard-todo__title {
+  margin: 0;
+  font-weight: var(--bv-weight-medium);
+}
+
+.dashboard-todo__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-1) var(--bv-space-3);
+  margin: 0;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+}
+
+.dashboard-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+  gap: var(--bv-space-3);
+  inline-size: 100%;
+}

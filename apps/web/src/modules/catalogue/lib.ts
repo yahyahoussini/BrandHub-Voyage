@@ -99,8 +99,8 @@ export function fieldErrorsOf(error: unknown): Record<string, string> {
 }
 
 /**
- * The sentence for a refusal of the catalogue or files endpoints. This module's own wording of the code comes first:
- * `error.<code>` is shared with the other modules, which may word the same code for their own records.
+ * The sentence for a refusal of the catalogue or files endpoints: `error.<code>` from the dictionaries, except for the
+ * codes whose general wording would mislead here (a contract's status move, a service code, a contract's scan, its dates).
  */
 export function catalogueErrorText(error: unknown, t: Translate): string {
   if (!isApiError(error)) return errorText(error, t);
@@ -110,9 +110,9 @@ export function catalogueErrorText(error: unknown, t: Translate): string {
   }
   if (error.code === 'duplicate') return t('catalogue.error.code_taken');
   if (error.code === 'still_referenced') return t('catalogue.error.file_in_use');
-  const own = `catalogue.rule.${error.code}`;
-  const sentence = t(own);
-  return sentence === own ? errorText(error, t) : sentence;
+  // Other modules word `bad_dates` for their own records (a passport's dates): the catalogue's meaning is a contract's.
+  if (error.code === 'bad_dates') return t('catalogue.rule.bad_dates');
+  return errorText(error, t);
 }
 
 /** catalogueErrorText bound to the current language. */

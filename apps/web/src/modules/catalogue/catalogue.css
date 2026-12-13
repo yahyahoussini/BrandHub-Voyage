@@ -1,0 +1,169 @@
+/* Styles of the catalogue screens. Classes start with "catalogue-"; tokens and logical properties only, so Arabic mirrors by itself. */
+
+/* A name with a quieter line under it (a legal name, an address, a contact). */
+.catalogue-name {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  text-align: start;
+}
+
+.catalogue-name__title {
+  font-weight: var(--bv-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.catalogue-name__meta {
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Text typed by people, kept with its line breaks. */
+.catalogue-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* The filters under a list's title: the search takes what is left of the line. */
+.catalogue-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-3);
+  align-items: flex-end;
+}
+
+.catalogue-filters > * {
+  flex: 0 1 12rem;
+  min-inline-size: 0;
+}
+
+.catalogue-filters > .catalogue-filters__search {
+  flex: 1 1 16rem;
+}
+
+.catalogue-filters > .catalogue-filters__supplier {
+  flex: 1 1 14rem;
+}
+
+.catalogue-filters > .bv-btn {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 639px) {
+  .catalogue-filters > * {
+    flex: 1 1 100%;
+  }
+}
+
+/* A line of a picker: the name, then what tells two suppliers apart. */
+.catalogue-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: start;
+}
+
+.catalogue-option > .bv-muted {
+  font-size: var(--bv-text-sm);
+}
+
+.catalogue-head-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+  align-items: center;
+}
+
+/* The record page: identity on one side, contact and payment on the other; one column on phones. */
+.catalogue-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--bv-space-4);
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .catalogue-grid {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.catalogue-row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.catalogue-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+  margin: 0;
+}
+
+.catalogue-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.catalogue-fieldset > legend {
+  margin-block-end: var(--bv-space-2);
+  padding: 0;
+  font-weight: var(--bv-weight-medium);
+}
+
+/* The files of a supplier, one per line. */
+.catalogue-files {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalogue-files__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+  align-items: center;
+  justify-content: space-between;
+  padding-block: var(--bv-space-2);
+  border-block-end: 1px solid var(--bv-line);
+}
+
+.catalogue-files__item:last-child {
+  border-block-end: 0;
+}
+
+/* A contract's scan in its form: the file's name, then what can be done with it. */
+.catalogue-file {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--bv-space-3);
+  border: 1px dashed var(--bv-line-strong);
+  border-radius: var(--bv-radius-control);
+}
+
+.catalogue-file__name {
+  overflow-wrap: anywhere;
+}
+
+.catalogue-file__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+}
+
+/* A margin under a price: tinted by its sign, always with its sign written. */
+.catalogue-margin {
+  font-size: var(--bv-text-sm);
+}

@@ -1,0 +1,245 @@
+// /quality/feedback — what travellers said after their trip: every answer with its ratings and comment, a departure's
+// summary (averages, spread, recommendation and response rates), and the reviews travellers agreed to publish, which
+// the agency reads, publishes or hides, and answers. Tab and departure are kept in the address (?tab=&departure_id=).
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Card, DateInput, DateText, EmptyState, Field, PageHeader, Pagination, QueryState, SearchInput, Segmented, Select, Table, Tabs, TabPanel, type Column } from '@voyage/ui';
+import { useAuth } from '../../../core/auth';
+import { useI18n } from '../../../core/i18n';
+import { usePageTitle } from '../../../core/title';
+import { REVIEW_STATUSES, useFeedback, useReviews, type Feedback, type FeedbackFilters, type Review, type ReviewFilters, type ReviewStatus } from '../data/feedback';
+import { RecommendPill, ReviewStatusPill } from '../parts/pills';
+import { DepartureFilter } from '../parts/pickers';
+import { Rating } from '../parts/rating';
+import { FeedbackDrawer } from './feedback/FeedbackDrawer';
+import { DepartureSummary } from './feedback/DepartureSummary';
+import { ReviewDrawer } from './feedback/ReviewDrawer';
+import '../quality.css';
+
+type Tab = 'answers' | 'reviews';
+const TABS: readonly Tab[] = ['answers', 'reviews'];
+const PAGE_SIZE = 25;
+type ReviewState = ReviewStatus | 'all';
+const REVIEW_STATES: readonly ReviewState[] = [...REVIEW_STATUSES, 'all'];
+
+export function FeedbackPage() {
+  const { t } = useI18n();
+  const [params, setParams] = useSearchParams();
+  const tabParam = params.get('tab') as Tab | null;
+  const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : 'answers';
+  const departureId = params.get('departure_id') ?? '';
+  usePageTitle(t('quality.feedback.title'));
+
+  const go = (next: { tab?: Tab; departure_id?: string }) => {
+    const merged = new URLSearchParams(params);
+    if (next.tab !== undefined) merged.set('tab', next.tab);
+    if (next.departure_id !== undefined) {
+      if (next.departure_id === '') merged.delete('departure_id');
+      else merged.set('departure_id', next.departure_id);
+    }
+    setParams(merged, { replace: true });
+  };
+
+  return (
+    <>
+      <PageHeader title={t('quality.feedback.title')} subtitle={t('quality.feedback.subtitle')}>
+        <Tabs<Tab>
+          aria-label={t('quality.feedback.sections')}
+          idBase="quality-feedback"
+          value={tab}
+          onChange={(next) => go({ tab: next })}
+          tabs={TABS.map((id) => ({ id, label: t(`quality.feedback.tab_${id}`) }))}
+        />
+      </PageHeader>
+      <TabPanel idBase="quality-feedback" id="answers" value={tab}>
+        <AnswersPanel departureId={departureId} onDeparture={(id) => go({ departure_id: id })} />
+      </TabPanel>
+      <TabPanel idBase="quality-feedback" id="reviews" value={tab}>
+        <ReviewsPanel />
+      </TabPanel>
+    </>
+  );
+}
+
+function travellerName(feedback: Feedback): string {
+  return [feedback.first_name, feedback.last_name].filter(Boolean).join(' ');
+}
+
+function AnswersPanel({ departureId, onDeparture }: { departureId: string; onDeparture: (id: string) => void }) {
+  const { t } = useI18n();
+  const { can } = useAuth();
+  const [filters, setFilters] = useState<Omit<FeedbackFilters, 'departure_id'>>({ q: '', rating_max: '', would_recommend: '', from: '', to: '', limit: PAGE_SIZE, offset: 0 });
+  const badPeriod = filters.from !== '' && filters.to !== '' && filters.from > filters.to;
+  const answers = useFeedback({ ...filters, departure_id: departureId }, !badPeriod);
+  const [open, setOpen] = useState<Feedback | null>(null);
+  const change = (patch: Partial<FeedbackFilters>) => setFilters((before) => ({ ...before, ...patch, offset: 0 }));
+  const filtered = filters.q !== '' || filters.rating_max !== '' || filters.would_recommend !== '' || filters.from !== '' || filters.to !== '' || departureId !== '';
+
+  const columns: Column<Feedback>[] = [
+    { key: 'submitted_at', header: t('quality.feedback.answered_on'), render: (feedback) => <DateText value={feedback.submitted_at} /> },
+    {
+      key: 'traveller',
+      header: t('quality.traveller'),
+      primary: true,
+      render: (feedback) => (
+        <>
+          {travellerName(feedback) || t('quality.feedback.unnamed')}
+          <span className="quality-sub">{[feedback.booking_ref, feedback.departure_code].filter(Boolean).join(' · ')}</span>
+        </>
+      ),
+    },
+    { key: 'rating_overall', header: t('quality.feedback.overall'), render: (feedback) => <Rating value={feedback.rating_overall} /> },
+    { key: 'would_recommend', header: t('quality.feedback.recommends'), hideOnNarrow: true, render: (feedback) => <RecommendPill value={feedback.would_recommend} /> },
+    { key: 'comment', header: t('common.comment'), hideOnNarrow: true, render: (feedback) => (feedback.comment ? <span className="quality-clip">{feedback.comment}</span> : <span className="bv-muted">—</span>) },
+    { key: 'review', header: t('quality.feedback.review'), hideOnNarrow: true, render: (feedback) => (feedback.review_status ? <ReviewStatusPill status={feedback.review_status} /> : <span className="bv-muted">—</span>) },
+  ];
+
+  return (
+    <div className="bv-stack">
+      <Card>
+        <div className="quality-filters">
+          <div className="quality-filters__wide">
+            <SearchInput value={filters.q} onChange={(q) => change({ q })} placeholder={t('quality.feedback.search')} aria-label={t('quality.feedback.search')} />
+          </div>
+          {can('departures.read') ? (
+            <Field label={t('quality.departure')}>
+              <DepartureFilter departureId={departureId} onChange={(id) => { onDeparture(id); change({}); }} />
+            </Field>
+          ) : null}
+          <Field label={t('quality.feedback.overall')}>
+            <Select<FeedbackFilters['rating_max']>
+              value={filters.rating_max}
+              placeholder={t('quality.feedback.any_rating')}
+              onChange={(rating_max) => change({ rating_max })}
+              options={(['2', '3', '4'] as const).map((value) => ({ value, label: t('quality.feedback.at_most', { value }) }))}
+            />
+          </Field>
+          <Field label={t('quality.feedback.recommends')}>
+            <Select<FeedbackFilters['would_recommend']>
+              value={filters.would_recommend}
+              placeholder={t('quality.feedback.any_answer')}
+              onChange={(would_recommend) => change({ would_recommend })}
+              options={[
+                { value: 'true', label: t('common.yes') },
+                { value: 'false', label: t('common.no') },
+              ]}
+            />
+          </Field>
+          <Field label={t('quality.period_from')}>
+            <DateInput value={filters.from} onChange={(from) => change({ from })} />
+          </Field>
+          <Field label={t('quality.period_to')} error={badPeriod ? t('quality.period_invalid') : undefined}>
+            <DateInput value={filters.to} min={filters.from || undefined} onChange={(to) => change({ to })} />
+          </Field>
+        </div>
+      </Card>
+      {departureId !== '' ? <DepartureSummary departureId={departureId} /> : null}
+      {badPeriod ? null : (
+        <QueryState
+          query={answers}
+          isEmpty={(list) => list.total === 0 && !filtered}
+          empty={<EmptyState icon="feedback" title={t('quality.feedback.empty_title')} description={t('quality.feedback.empty_text')} />}
+        >
+          {(list) => (
+            <Card
+              padding="none"
+              footer={
+                <div className="bv-row bv-row--between">
+                  <p className="quality-note">{t('quality.feedback.count', { count: list.total })}</p>
+                  <Pagination total={list.total} limit={filters.limit} offset={filters.offset} onChange={(offset) => setFilters((before) => ({ ...before, offset }))} />
+                </div>
+              }
+            >
+              <Table
+                caption={t('quality.feedback.tab_answers')}
+                columns={columns}
+                rows={list.items}
+                rowKey={(feedback) => feedback.id}
+                loading={answers.isFetching}
+                empty={t('quality.no_match')}
+                onRowClick={setOpen}
+              />
+            </Card>
+          )}
+        </QueryState>
+      )}
+      <FeedbackDrawer feedback={open} onClose={() => setOpen(null)} />
+    </div>
+  );
+}
+
+function ReviewsPanel() {
+  const { t } = useI18n();
+  const [filters, setFilters] = useState<ReviewFilters>({ q: '', status: 'pending', limit: PAGE_SIZE, offset: 0 });
+  const reviews = useReviews(filters);
+  const [open, setOpen] = useState<Review | null>(null);
+  const change = (patch: Partial<ReviewFilters>) => setFilters((before) => ({ ...before, ...patch, offset: 0 }));
+
+  const columns: Column<Review>[] = [
+    { key: 'submitted_at', header: t('quality.feedback.answered_on'), render: (review) => <DateText value={review.submitted_at} /> },
+    {
+      key: 'display_name',
+      header: t('quality.feedback.shown_as'),
+      primary: true,
+      render: (review) => (
+        <>
+          {review.display_name}
+          <span className="quality-sub">{[review.trip_label, review.booking_ref].filter(Boolean).join(' · ')}</span>
+        </>
+      ),
+    },
+    { key: 'rating', header: t('quality.rating'), render: (review) => <Rating value={review.rating} /> },
+    { key: 'body', header: t('quality.feedback.text'), hideOnNarrow: true, render: (review) => (review.body ? <span className="quality-clip">{review.body}</span> : <span className="bv-muted">{t('quality.feedback.no_text')}</span>) },
+    { key: 'status', header: t('common.status'), render: (review) => <ReviewStatusPill status={review.status} /> },
+  ];
+
+  return (
+    <div className="bv-stack">
+      <Card>
+        <div className="quality-filters">
+          <div className="quality-filters__wide">
+            <SearchInput value={filters.q} onChange={(q) => change({ q })} placeholder={t('quality.feedback.search_reviews')} aria-label={t('quality.feedback.search_reviews')} />
+          </div>
+          <div className="quality-filters__wide">
+            <Field label={t('common.status')} group>
+              <Segmented<ReviewState>
+                size="sm"
+                value={filters.status === '' ? 'all' : filters.status}
+                onChange={(next) => change({ status: next === 'all' ? '' : next })}
+                options={REVIEW_STATES.map((value) => ({ value, label: t(`quality.review_status.${value}`) }))}
+              />
+            </Field>
+          </div>
+        </div>
+      </Card>
+      <QueryState
+        query={reviews}
+        isEmpty={(list) => list.total === 0 && filters.q === '' && filters.status === ''}
+        empty={<EmptyState icon="star" title={t('quality.feedback.reviews_empty_title')} description={t('quality.feedback.reviews_empty_text')} />}
+      >
+        {(list) => (
+          <Card
+            padding="none"
+            footer={
+              <div className="bv-row bv-row--between">
+                <p className="quality-note">{t('quality.feedback.reviews_count', { count: list.total })}</p>
+                <Pagination total={list.total} limit={filters.limit} offset={filters.offset} onChange={(offset) => setFilters((before) => ({ ...before, offset }))} />
+              </div>
+            }
+          >
+            <Table
+              caption={t('quality.feedback.tab_reviews')}
+              columns={columns}
+              rows={list.items}
+              rowKey={(review) => review.id}
+              loading={reviews.isFetching}
+              empty={filters.status === 'pending' && filters.q === '' ? t('quality.feedback.none_pending') : t('quality.no_match')}
+              onRowClick={setOpen}
+            />
+          </Card>
+        )}
+      </QueryState>
+      <ReviewDrawer review={open} onClose={() => setOpen(null)} onChanged={setOpen} />
+    </div>
+  );
+}

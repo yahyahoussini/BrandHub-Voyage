@@ -1,0 +1,138 @@
+/* Visa screens. Logical properties only, so the layout mirrors in Arabic. */
+.visa-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-3);
+  align-items: flex-end;
+}
+.visa-toolbar > * {
+  min-inline-size: 12rem;
+  flex: 1 1 12rem;
+}
+
+.visa-kpis {
+  display: grid;
+  gap: var(--bv-space-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 720px) {
+  .visa-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1100px) {
+  .visa-kpis {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.visa-person,
+.visa-cell,
+.visa-status {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+  align-items: flex-start;
+}
+.visa-person__name {
+  font-weight: var(--bv-weight-medium);
+}
+.visa-status__line {
+  font-size: var(--bv-text-sm);
+}
+.visa-status__line--danger {
+  color: var(--bv-danger-text);
+}
+.visa-warning-line {
+  display: inline-flex;
+  gap: var(--bv-space-1);
+  align-items: center;
+  font-size: var(--bv-text-sm);
+  color: var(--bv-warn-text);
+}
+
+.visa-progress {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+}
+
+.visa-batch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-3);
+  align-items: center;
+  padding-block: var(--bv-space-3);
+  padding-inline: var(--bv-space-4);
+  border-block-end: 1px solid var(--bv-line);
+  background: var(--bv-blue-soft);
+}
+
+.visa-chain-ok {
+  display: flex;
+  gap: var(--bv-space-2);
+  align-items: center;
+  margin: 0;
+  color: var(--bv-ok-text);
+}
+
+.visa-warnings,
+.visa-failures,
+.visa-checklist {
+  margin: 0;
+  padding-inline-start: var(--bv-space-5);
+}
+.visa-failures li + li,
+.visa-warnings li + li {
+  margin-block-start: var(--bv-space-1);
+}
+
+.visa-checklist {
+  list-style: none;
+  padding-inline-start: 0;
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-card);
+}
+.visa-checklist__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+  align-items: center;
+  padding-block: var(--bv-space-2);
+  padding-inline: var(--bv-space-3);
+}
+.visa-checklist__item + .visa-checklist__item {
+  border-block-start: 1px solid var(--bv-line);
+}
+.visa-checklist__label,
+.visa-checklist__note {
+  display: block;
+}
+.visa-checklist__note {
+  font-size: var(--bv-text-sm);
+  margin-block-start: var(--bv-space-1);
+}
+.visa-docs-summary {
+  display: flex;
+  gap: var(--bv-space-2);
+  align-items: center;
+  margin: 0;
+}
+
+.visa-per-case {
+  display: grid;
+  gap: var(--bv-space-3);
+  margin: 0;
+  padding: var(--bv-space-4);
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-card);
+}
+.visa-per-case > legend {
+  padding-inline: var(--bv-space-2);
+  font-weight: var(--bv-weight-medium);
+}
+@media (min-width: 640px) {
+  .visa-per-case {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
