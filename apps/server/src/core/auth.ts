@@ -13,7 +13,7 @@ export interface SessionInfo {
   sessionId: string;
   userId: string;
   agencyId: string;
-  user: { id: string; email: string; full_name: string; locale: Locale; branch_id: string | null; must_change_password: boolean };
+  user: { id: string; email: string; full_name: string; phone: string | null; locale: Locale; branch_id: string | null; must_change_password: boolean };
   agency: {
     id: string;
     slug: string;
@@ -22,6 +22,8 @@ export interface SessionInfo {
     status: string;
     default_currency: string;
     default_locale: Locale;
+    /** IANA name, e.g. Africa/Casablanca: the agency's day starts and ends by this clock, not the server's. */
+    timezone: string;
     settings: AgencySettings;
   };
   permissions: Set<Permission>;
@@ -36,8 +38,8 @@ export function cookieOptions() {
 
 const SESSION_SQL = `
   SELECT s.id AS session_id, s.last_seen_at,
-         u.id AS user_id, u.email, u.full_name, u.locale, u.branch_id, u.must_change_password,
-         a.id AS agency_id, a.slug, a.trade_name, a.legal_name, a.status AS agency_status, a.default_currency, a.default_locale, a.settings,
+         u.id AS user_id, u.email, u.full_name, u.phone, u.locale, u.branch_id, u.must_change_password,
+         a.id AS agency_id, a.slug, a.trade_name, a.legal_name, a.status AS agency_status, a.default_currency, a.default_locale, a.timezone, a.settings,
          coalesce((SELECT array_agg(DISTINCT p) FROM user_role ur JOIN role r ON r.id = ur.role_id CROSS JOIN LATERAL unnest(r.permissions) AS p WHERE ur.user_id = u.id), '{}') AS permissions,
          coalesce((SELECT bool_or(ur.branch_id IS NULL) FROM user_role ur WHERE ur.user_id = u.id), false) AS all_branches,
          coalesce((SELECT array_agg(DISTINCT ur.branch_id::text) FROM user_role ur WHERE ur.user_id = u.id AND ur.branch_id IS NOT NULL), '{}') AS branch_ids
@@ -65,7 +67,7 @@ export async function authenticate(req: FastifyRequest): Promise<SessionInfo> {
     sessionId: row.session_id,
     userId: row.user_id,
     agencyId: row.agency_id,
-    user: { id: row.user_id, email: row.email, full_name: row.full_name, locale: row.locale, branch_id: row.branch_id, must_change_password: row.must_change_password },
+    user: { id: row.user_id, email: row.email, full_name: row.full_name, phone: row.phone ?? null, locale: row.locale, branch_id: row.branch_id, must_change_password: row.must_change_password },
     agency: {
       id: row.agency_id,
       slug: row.slug,
@@ -74,6 +76,7 @@ export async function authenticate(req: FastifyRequest): Promise<SessionInfo> {
       status: row.agency_status,
       default_currency: (row.default_currency as string).trim(),
       default_locale: row.default_locale,
+      timezone: row.timezone,
       settings: resolveSettings(row.settings),
     },
     permissions,

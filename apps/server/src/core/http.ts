@@ -58,7 +58,14 @@ export class RawResponse {
 // ── Shared pieces of request schemas ──
 export const zId = z.string().uuid();
 export const zIdParams = z.object({ id: zId });
-export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected a date as YYYY-MM-DD');
+/** A calendar day as YYYY-MM-DD. 2026-02-30 is refused: the day must exist. */
+export const zDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected a date as YYYY-MM-DD')
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  }, 'This day does not exist in the calendar');
 export const zDateTime = z.string().datetime({ offset: true });
 /** Amount in minor units (centimes), integer. */
 export const zMoney = z.number().int().min(0).max(1_000_000_000_000);
@@ -164,7 +171,12 @@ export async function systemCtx(db: Db, agencyId: string): Promise<WorkCtx> {
 function send(reply: FastifyReply, result: unknown): FastifyReply {
   if (result instanceof RawResponse) {
     reply.header('content-type', result.contentType);
-    if (result.filename) reply.header('content-disposition', `attachment; filename="${result.filename.replace(/[^\w.\-]/g, '_')}"`);
+    if (result.filename) {
+      // Old browsers read the plain name; the others read the second form, which keeps Arabic and accented names.
+      const plain = result.filename.replace(/[^\w.\-]/g, '_');
+      const full = encodeURIComponent(result.filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+      reply.header('content-disposition', `attachment; filename="${plain}"; filename*=UTF-8''${full}`);
+    }
     return reply.send(result.body);
   }
   return reply.send(result === undefined || result === null ? { ok: true } : result);

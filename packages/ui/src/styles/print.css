@@ -1,0 +1,209 @@
+/* PrintPage: an A4 sheet on screen, the sheet alone on paper. */
+
+.bv-print {
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  padding: var(--bv-space-4);
+  background: var(--bv-ground);
+}
+
+.bv-print__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bv-space-2);
+  max-inline-size: 210mm;
+  margin-block-end: var(--bv-space-4);
+  margin-inline: auto;
+}
+
+.bv-print__toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+}
+
+.bv-print__sheet {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  max-inline-size: 210mm;
+  min-block-size: 297mm;
+  margin-inline: auto;
+  padding: 14mm;
+  background: #fff;
+  border: 1px solid var(--bv-line);
+  box-shadow: var(--bv-shadow-1);
+  color: #000;
+  font-size: 10.5pt;
+}
+
+.bv-print__sheet--landscape {
+  max-inline-size: 297mm;
+  min-block-size: 210mm;
+  page: bv-landscape;
+}
+
+.bv-print__toolbar:has(+ .bv-print__sheet--landscape) {
+  max-inline-size: 297mm;
+}
+
+.bv-print__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--bv-space-6);
+  margin-block-end: var(--bv-space-5);
+  padding-block-end: var(--bv-space-3);
+  border-block-end: 2px solid var(--bv-blue);
+}
+
+.bv-print__agency {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bv-space-3);
+  min-inline-size: 0;
+}
+
+.bv-print__logo {
+  flex: none;
+  max-inline-size: 28mm;
+  max-block-size: 20mm;
+  object-fit: contain;
+}
+
+.bv-print__agency-name {
+  font-size: 15pt;
+  font-weight: var(--bv-weight-bold);
+  line-height: var(--bv-leading-tight);
+}
+
+.bv-print__agency-line {
+  color: var(--bv-ink-2);
+  font-size: 9pt;
+}
+
+.bv-print__document {
+  flex: none;
+  max-inline-size: 50%;
+  text-align: end;
+}
+
+.bv-print__title {
+  font-size: 14pt;
+}
+
+.bv-print__reference {
+  font-size: 11pt;
+  font-weight: var(--bv-weight-bold);
+}
+
+.bv-print__meta {
+  margin-block-start: var(--bv-space-1);
+  color: var(--bv-ink-2);
+  font-size: 9pt;
+}
+
+.bv-print__content {
+  flex: 1 1 auto;
+}
+
+.bv-print__content table {
+  inline-size: 100%;
+}
+
+.bv-print__footer {
+  margin-block-start: var(--bv-space-6);
+  padding-block-start: var(--bv-space-2);
+  border-block-start: 1px solid var(--bv-line);
+  color: var(--bv-ink-2);
+  font-size: 8pt;
+  text-align: center;
+}
+
+.bv-print__footer-text {
+  margin-block-end: var(--bv-space-1);
+  white-space: pre-line;
+}
+
+.bv-print__signatures {
+  display: flex;
+  gap: var(--bv-space-6);
+  margin-block-start: var(--bv-space-8);
+}
+
+.bv-print__signature {
+  flex: 1 1 0;
+  min-block-size: 30mm;
+  padding: var(--bv-space-2) var(--bv-space-3);
+  border: 1px solid var(--bv-line-strong);
+  border-radius: var(--bv-radius-sm);
+  font-size: 9pt;
+  font-weight: var(--bv-weight-medium);
+}
+
+/* Page-break helpers: usable in any printed content. */
+.bv-page-break {
+  break-after: page;
+}
+
+.bv-avoid-break {
+  break-inside: avoid;
+}
+
+@media screen and (max-width: 719.98px) {
+  .bv-print {
+    padding: var(--bv-space-2);
+  }
+
+  .bv-print__sheet {
+    min-block-size: 0;
+    padding: var(--bv-space-4);
+  }
+
+  .bv-print__header {
+    flex-direction: column;
+    gap: var(--bv-space-3);
+  }
+
+  .bv-print__document {
+    max-inline-size: none;
+    text-align: start;
+  }
+}
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@page bv-landscape {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+@media print {
+  .bv-print {
+    min-block-size: 0;
+    padding: 0;
+    background: #fff;
+  }
+
+  .bv-print__sheet {
+    max-inline-size: none;
+    min-block-size: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .bv-print__content thead {
+    display: table-header-group;
+  }
+
+  .bv-print__content tr,
+  .bv-print__footer {
+    break-inside: avoid;
+  }
+}

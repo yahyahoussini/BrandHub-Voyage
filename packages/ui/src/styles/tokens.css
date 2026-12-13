@@ -1,0 +1,98 @@
+/* BrandHub Voyage design tokens. The colour values are the table in docs/ENGINEERING.md, section 5. */
+:root {
+  /* Brand and ink */
+  --bv-blue: #2421c8;
+  --bv-blue-dark: #1c19be;
+  --bv-blue-soft: #eef0ff;
+  --bv-ink: #0b0b0b;
+  --bv-ink-2: #3d4148;
+  --bv-muted: #6b7280;
+  --bv-ground: #f5f6fb;
+  --bv-card: #ffffff;
+  --bv-line: #e2e5f0;
+  /* Control outlines need 3:1 against the surface, which the 1px card line does not reach. */
+  --bv-line-strong: #858c9f;
+
+  /* Colours that carry meaning: solid, tint (background), text (on the tint) */
+  --bv-ok: #0f6b4f;
+  --bv-ok-tint: #e3f1eb;
+  --bv-ok-text: #0a4e39;
+  --bv-warn: #f2b233;
+  --bv-warn-tint: #fff3d6;
+  --bv-warn-text: #5c3d00;
+  --bv-danger: #c4372b;
+  --bv-danger-tint: #fce9e6;
+  --bv-danger-text: #7a1f17;
+  --bv-paper: #7a3e9d;
+  --bv-paper-tint: #f3e8fa;
+  --bv-paper-text: #4a1f66;
+  --bv-supplier: #b5532a;
+  --bv-supplier-tint: #fbeadf;
+  --bv-supplier-text: #6e2f14;
+  --bv-info: var(--bv-blue);
+  --bv-info-tint: var(--bv-blue-soft);
+  --bv-info-text: #1a1890;
+  --bv-neutral: #6b7280;
+  --bv-neutral-tint: #eef0f4;
+  --bv-neutral-text: var(--bv-ink-2);
+
+  /* Type */
+  --bv-font: 'Alexandria Variable', 'Alexandria', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', 'Helvetica Neue', Arial, sans-serif;
+  --bv-text-xs: 0.75rem;
+  --bv-text-sm: 0.8125rem;
+  --bv-text-md: 0.9375rem;
+  --bv-text-lg: 1.0625rem;
+  --bv-text-xl: 1.25rem;
+  --bv-text-2xl: 1.5rem;
+  --bv-text-3xl: 1.875rem;
+  --bv-leading: 1.5;
+  --bv-leading-tight: 1.25;
+  --bv-weight-regular: 400;
+  --bv-weight-medium: 500;
+  --bv-weight-bold: 650;
+
+  /* Spacing (4px grid) */
+  --bv-space-1: 4px;
+  --bv-space-2: 8px;
+  --bv-space-3: 12px;
+  --bv-space-4: 16px;
+  --bv-space-5: 20px;
+  --bv-space-6: 24px;
+  --bv-space-8: 32px;
+  --bv-space-10: 40px;
+  --bv-space-12: 48px;
+  --bv-space-16: 64px;
+
+  /* Radius: cards 14px, controls 10px, pills fully round */
+  --bv-radius-card: 14px;
+  --bv-radius-control: 10px;
+  --bv-radius-sm: 6px;
+  --bv-radius-pill: 999px;
+
+  /* Sizes */
+  --bv-control-h: 44px;
+  --bv-control-h-sm: 36px;
+  --bv-control-h-lg: 52px;
+  --bv-touch: 44px;
+  --bv-content-max: 1280px;
+
+  /* Shadow */
+  --bv-shadow-1: 0 1px 2px rgba(11, 11, 11, 0.06);
+  --bv-shadow-2: 0 6px 20px rgba(11, 11, 11, 0.12), 0 1px 3px rgba(11, 11, 11, 0.08);
+  --bv-shadow-3: 0 18px 48px rgba(11, 11, 11, 0.22), 0 2px 6px rgba(11, 11, 11, 0.1);
+  --bv-focus-ring: 0 0 0 3px rgba(36, 33, 200, 0.3);
+  --bv-backdrop: rgba(11, 11, 11, 0.48);
+
+  /* Stacking */
+  --bv-z-base: 0;
+  --bv-z-sticky: 100;
+  --bv-z-header: 200;
+  --bv-z-drawer: 300;
+  --bv-z-modal: 400;
+  --bv-z-popover: 500;
+  --bv-z-toast: 600;
+
+  /* Motion */
+  --bv-duration: 160ms;
+  --bv-ease: cubic-bezier(0.2, 0, 0, 1);
+}

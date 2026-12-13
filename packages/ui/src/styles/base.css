@@ -1,0 +1,272 @@
+/* Reset, type scale, utilities, focus ring and print rules. Logical properties only: Arabic flips through dir on <html>. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: var(--bv-font);
+  font-size: 100%;
+  line-height: var(--bv-leading);
+  color: var(--bv-ink);
+  background: var(--bv-ground);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Arabic letters carry marks above and below the line and need more room than Latin ones. */
+html:lang(ar) {
+  --bv-leading: 1.7;
+  --bv-leading-tight: 1.45;
+}
+
+body {
+  margin: 0;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  font-size: var(--bv-text-md);
+  font-weight: var(--bv-weight-regular);
+  text-align: start;
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+figure,
+blockquote,
+dl,
+dd,
+ol,
+ul {
+  margin: 0;
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-weight: var(--bv-weight-bold);
+  line-height: var(--bv-leading-tight);
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--bv-text-2xl);
+}
+
+h2 {
+  font-size: var(--bv-text-xl);
+}
+
+h3 {
+  font-size: var(--bv-text-lg);
+}
+
+h4 {
+  font-size: var(--bv-text-md);
+}
+
+small {
+  font-size: var(--bv-text-sm);
+}
+
+strong,
+b {
+  font-weight: var(--bv-weight-bold);
+}
+
+a {
+  color: var(--bv-blue);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  color: var(--bv-blue-dark);
+}
+
+img,
+svg,
+video,
+canvas {
+  display: block;
+  max-inline-size: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  margin: 0;
+}
+
+table {
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+th {
+  text-align: start;
+  font-weight: var(--bv-weight-medium);
+}
+
+hr {
+  block-size: 0;
+  margin-block: var(--bv-space-4);
+  margin-inline: 0;
+  border: 0;
+  border-block-start: 1px solid var(--bv-line);
+}
+
+::selection {
+  background: var(--bv-blue);
+  color: #fff;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Keyboard focus is always visible; a mouse click does not draw the ring. */
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--bv-blue);
+  outline-offset: 2px;
+}
+
+/* Utilities */
+.bv-num {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+}
+
+.bv-sr-only {
+  position: absolute !important;
+  inline-size: 1px !important;
+  block-size: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.bv-muted {
+  color: var(--bv-muted);
+}
+
+.bv-nowrap {
+  white-space: nowrap;
+}
+
+.bv-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bv-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-4);
+}
+
+.bv-stack--sm {
+  gap: var(--bv-space-2);
+}
+
+.bv-stack--lg {
+  gap: var(--bv-space-6);
+}
+
+.bv-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-3);
+}
+
+.bv-row--end {
+  justify-content: flex-end;
+}
+
+.bv-row--between {
+  justify-content: space-between;
+}
+
+.bv-grow {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+/* Shown on paper only. */
+.bv-print-only {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+    color: #000;
+  }
+
+  body {
+    font-size: 10.5pt;
+  }
+
+  .bv-no-print {
+    display: none !important;
+  }
+
+  .bv-print-only {
+    display: revert !important;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

@@ -4,11 +4,16 @@
   "version": "0.1.0",
   "description": "BrandHub Voyage: one system for Moroccan travel agencies (Umrah, organised trips, à la carte, single services).",
   "type": "module",
-  "engines": { "node": ">=22" },
-  "workspaces": ["packages/*", "apps/*"],
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test -w @voyage/server",
+    "test": "npm run test --workspaces --if-present",
     "build": "npm run build -w @voyage/web && npm run build -w @voyage/console && npm run build -w @voyage/server",
     "migrate": "npm run migrate -w @voyage/server",
     "dev:server": "npm run dev -w @voyage/server",

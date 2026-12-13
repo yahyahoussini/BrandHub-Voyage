@@ -1,0 +1,372 @@
+/* The shell's own layout. Everything a screen needs comes from @voyage/ui; modules add no global CSS here. */
+
+.app {
+  --app-header-h: 56px;
+  --app-sidebar-w: 264px;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  background: var(--bv-ground);
+}
+
+/* ── Skip link: first stop of the keyboard, visible only when focused ── */
+.app-skip {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: var(--bv-space-3);
+  z-index: calc(var(--bv-z-header) + 1);
+  padding: var(--bv-space-2) var(--bv-space-4);
+  border-radius: 0 0 var(--bv-radius-control) var(--bv-radius-control);
+  background: var(--bv-card);
+  color: var(--bv-blue);
+  font-weight: var(--bv-weight-medium);
+  transform: translateY(-120%);
+}
+
+.app-skip:focus {
+  transform: none;
+}
+
+/* ── Header ── */
+.app-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--bv-z-header);
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+  block-size: var(--app-header-h);
+  padding-inline: var(--bv-space-2);
+  background: var(--bv-blue);
+  color: #fff;
+}
+
+.app-header__brand {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-block-size: var(--bv-touch);
+  padding-inline: var(--bv-space-1);
+  border-radius: var(--bv-radius-sm);
+  color: inherit;
+  text-decoration: none;
+}
+
+.app-brandmark {
+  display: block;
+  inline-size: auto;
+  font-family: var(--bv-font);
+}
+
+.app-header__agency {
+  display: none;
+  min-inline-size: 0;
+  padding-inline-start: var(--bv-space-3);
+  border-inline-start: 1px solid rgba(255, 255, 255, 0.35);
+  font-size: var(--bv-text-sm);
+  font-weight: var(--bv-weight-medium);
+}
+
+.app-header__end {
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+  margin-inline-start: auto;
+  min-inline-size: 0;
+}
+
+.app-user {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+  min-inline-size: 0;
+}
+
+.app-user__avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: var(--bv-text-xs);
+  font-weight: var(--bv-weight-bold);
+  line-height: 1;
+}
+
+.app-user__name {
+  display: none;
+  max-inline-size: 18ch;
+  font-size: var(--bv-text-sm);
+  font-weight: var(--bv-weight-medium);
+}
+
+/* ── Body: navigation column + page ── */
+.app-body {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  min-block-size: 0;
+}
+
+.app-sidebar {
+  display: none;
+}
+
+.app-main {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  align-self: stretch;
+}
+
+/* Focus lands here after a navigation so reading continues from the new page; it is not a control. */
+.app-main:focus {
+  outline: none;
+}
+
+.app-content {
+  max-inline-size: var(--bv-content-max);
+  margin-inline: auto;
+  padding-block: var(--bv-space-4) var(--bv-space-10);
+  padding-inline: var(--bv-space-4);
+}
+
+/* A single form in the middle of the page (password). */
+.app-narrow {
+  max-inline-size: 560px;
+}
+
+.app-loading__body {
+  margin-block-start: var(--bv-space-6);
+}
+
+/* ── Navigation (side column and drawer) ── */
+.app-nav__group + .app-nav__group {
+  margin-block-start: var(--bv-space-5);
+}
+
+.app-nav__heading {
+  margin: 0 0 var(--bv-space-1);
+  padding-inline: var(--bv-space-3);
+  color: var(--bv-muted);
+  font-size: var(--bv-text-xs);
+  font-weight: var(--bv-weight-bold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* Arabic letters join: spacing them breaks the words. */
+html:lang(ar) .app-nav__heading {
+  letter-spacing: 0;
+}
+
+.app-nav__list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-nav__link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-3);
+  min-block-size: var(--bv-touch);
+  padding-inline: var(--bv-space-3);
+  border-radius: var(--bv-radius-control);
+  color: var(--bv-ink-2);
+  font-weight: var(--bv-weight-medium);
+  text-decoration: none;
+  transition: background-color var(--bv-duration) var(--bv-ease);
+}
+
+.app-nav__link > svg {
+  flex: none;
+}
+
+.app-nav__link:hover {
+  background: var(--bv-ground);
+  color: var(--bv-ink);
+}
+
+/* The current page: colour, weight and a bar on the leading edge, so it never rests on colour alone. */
+.app-nav__link[aria-current='page'] {
+  background: var(--bv-blue-soft);
+  color: var(--bv-blue);
+  font-weight: var(--bv-weight-bold);
+}
+
+.app-nav__link[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset-block: 10px;
+  inset-inline-start: 0;
+  inline-size: 3px;
+  border-radius: var(--bv-radius-pill);
+  background: var(--bv-blue);
+}
+
+/* ── Default home: the sections the user may open ── */
+.app-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: var(--bv-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-3);
+  min-block-size: 64px;
+  padding: var(--bv-space-3) var(--bv-space-4);
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-card);
+  background: var(--bv-card);
+  color: var(--bv-ink);
+  font-weight: var(--bv-weight-medium);
+  text-decoration: none;
+  transition:
+    border-color var(--bv-duration) var(--bv-ease),
+    box-shadow var(--bv-duration) var(--bv-ease);
+}
+
+.app-tile:hover {
+  border-color: var(--bv-blue);
+  box-shadow: var(--bv-shadow-1);
+}
+
+.app-tile__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: var(--bv-radius-control);
+  background: var(--bv-blue-soft);
+  color: var(--bv-blue);
+}
+
+.app-tile__label {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.app-tile__go {
+  flex: none;
+  color: var(--bv-muted);
+}
+
+/* ── Pages without the shell: sign-in, forced password change, account states ── */
+.bare {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--bv-space-6);
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  padding-block: var(--bv-space-8) var(--bv-space-6);
+  padding-inline: var(--bv-space-4);
+  background: var(--bv-ground);
+}
+
+.bare--centred {
+  justify-content: center;
+}
+
+.bare__brand {
+  color: var(--bv-blue);
+}
+
+.bare__main {
+  inline-size: 100%;
+  max-inline-size: 420px;
+}
+
+.bare__title {
+  margin: 0 0 var(--bv-space-1);
+  font-size: var(--bv-text-2xl);
+  line-height: var(--bv-leading-tight);
+}
+
+.bare__help {
+  margin: 0;
+  color: var(--bv-ink-2);
+  font-size: var(--bv-text-sm);
+  text-align: center;
+}
+
+.bare__footer {
+  margin-block-start: auto;
+}
+
+/* ── From 600px: room for the agency and the user's name ── */
+@media (min-width: 600px) {
+  .app-header {
+    gap: var(--bv-space-3);
+    padding-inline: var(--bv-space-4);
+  }
+
+  .app-header__agency,
+  .app-user__name {
+    display: block;
+  }
+
+  .app-content {
+    padding-block-start: var(--bv-space-6);
+    padding-inline: var(--bv-space-6);
+  }
+
+  .bare {
+    padding-block-start: var(--bv-space-16);
+  }
+}
+
+/* ── From 960px: the navigation is a column beside the page, the burger goes ── */
+@media (min-width: 960px) {
+  .app-header__burger {
+    display: none;
+  }
+
+  .app-sidebar {
+    position: sticky;
+    inset-block-start: var(--app-header-h);
+    display: block;
+    flex: none;
+    inline-size: var(--app-sidebar-w);
+    block-size: calc(100vh - var(--app-header-h));
+    block-size: calc(100dvh - var(--app-header-h));
+    padding: var(--bv-space-4) var(--bv-space-3);
+    border-inline-end: 1px solid var(--bv-line);
+    background: var(--bv-card);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* ── Paper: only the page ── */
+@media print {
+  .app {
+    display: block;
+    min-block-size: 0;
+    background: none;
+  }
+
+  .app-skip,
+  .app-header,
+  .app-sidebar {
+    display: none;
+  }
+
+  .app-content {
+    max-inline-size: none;
+    padding: 0;
+  }
+}

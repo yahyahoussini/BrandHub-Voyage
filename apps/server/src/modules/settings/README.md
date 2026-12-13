@@ -1,0 +1,129 @@
+# settings
+
+The agency's own administration: its profile and rules, branches, users, roles, and the journal.
+All addresses are under `/api`. Lists answer `{ items, total }`. Errors answer `{ error: { code, message, details? } }`.
+Every change writes the journal (`audit_log`); the actions are listed at the end.
+
+Rights: `settings.manage` opens the agency, its branches and its roles. `users.manage` opens the users (it is the right
+`@voyage/shared` defines for "create, disable users and give roles", so a director manages users without managing the agency).
+Whoever holds either one may read `/branches`, `/roles` and `/permissions`.
+
+## Agency
+
+| method | address | permission | body | answers |
+|---|---|---|---|---|
+| GET | `/agency` | any signed-in user | – | the `agency` row (`settings` resolved: every rule present, defaults filled in) + `settings_defaults` + `subscription` + `usage` |
+| PATCH | `/agency` | `settings.manage` | any of the fields below | same as GET, after the change |
+
+PATCH fields (all optional; `""` or `null` clears an optional text): `legal_name` (2–200), `trade_name` (2–200), `licence_type` (`ODV` \| `DV` \| null),
+`licence_no` (≤60), `ice` (15 digits), `rc` (≤60), `if_no` (≤60), `patente` (≤60), `cnss` (≤60), `address` (≤300), `city` (≤100), `phone` (≤40, digits and `+ ( ) . - /`),
+`email`, `website` (≤200), `default_locale` (`fr` \| `ar` \| `en`), `logo_attachment_id` (uuid of an image uploaded with `entity_type=agency`, or null), `settings` (object, below).
+Anything else is refused with 400 `validation`: `status`, `slug`, the plan, `default_currency` and `timezone` are not editable here.
+
+`settings` is merged key by key into what is stored; a key that is not sent keeps its value. Each key is checked (400 `validation`, `details.issues[].path` = `settings.<key>`):
+
+| key | accepted |
+|---|---|
+| `deposit_percent` | integer 0–100 |
+| `balance_due_days_before` | integer 0–365 |
+| `option_hold_hours` | integer 1–2160 |
+| `quote_valid_days` | integer 0–365 |
+| `stamp_duty_cash_enabled` | boolean |
+| `stamp_duty_cash_bp` | integer 0–10000 (basis points) |
+| `cash_alert_minor` | integer ≥ 0 (centimes) |
+| `margin_vat_rate_bp` | integer 0–10000 (basis points) |
+| `booking_ref_prefix`, `receipt_prefix`, `invoice_prefix` | 1–6 characters among `A–Z 0–9` |
+| `document_footer` | text ≤ 1000 |
+| `mahram_required_under_age` | integer 1–120, or null (no rule) |
+| `passport_min_validity_months` | integer 0–24 |
+
+Beside the row: `settings_defaults` (the product's defaults, to show "default: 50 %"), `subscription`
+(`{ status, starts_on, ends_on, plan_code, plan_name, max_users, max_branches }` for the period covering today, or `null`; read-only, set by BrandHub),
+`usage` (`{ active_users, active_branches }`).
+
+## Branches
+
+A branch is never deleted: it is deactivated. Row: `id, agency_id, code, name, city, address, phone, is_head_office, is_active, created_at, updated_at` + `active_user_count` (active users whose home branch it is).
+
+| method | address | permission | body / query | answers |
+|---|---|---|---|---|
+| GET | `/branches` | `settings.manage` or `users.manage` | query `q` (name, code, city), `is_active`, `limit`, `offset` | `{ items, total }`, head office first, then by name |
+| POST | `/branches` | `settings.manage` | `code` (1–12 among `A–Z 0–9 - _`, stored upper-case, unique in the agency), `name` (1–120), `city?`, `address?`, `phone?` | the branch |
+| PATCH | `/branches/:id` | `settings.manage` | `code?`, `name?`, `city?`, `address?`, `phone?`, `is_head_office?` (only `true`: this branch becomes the head office, the previous one stops being it) | the branch |
+| POST | `/branches/:id/deactivate` | `settings.manage` | – | the branch (`is_active: false`); repeating it changes nothing |
+| POST | `/branches/:id/activate` | `settings.manage` | – | the branch (`is_active: true`) |
+
+## Users
+
+A user is never deleted: the account is deactivated. Row: `id, agency_id, branch_id (home branch), email, full_name, phone, locale, is_active, must_change_password,
+failed_logins, locked_until, last_login_at, created_at, updated_at` + `roles` (`[{ role_id, code, name, is_system, branch_id }]`, `branch_id: null` = every branch)
++ `active_session_count`. The password hash is never answered.
+
+| method | address | permission | body / query | answers |
+|---|---|---|---|---|
+| GET | `/users` | `users.manage` | query `q` (name, e-mail), `is_active`, `branch_id` (home branch or a role limited to it), `role_id`, `limit`, `offset` | `{ items, total }`, active first, then by name |
+| GET | `/users/directory` | any signed-in user | query `include_inactive` | `{ items: [{ id, full_name, branch_id, is_active }], total }` — names for pickers, nothing else |
+| GET | `/users/:id` | `users.manage` | – | the user |
+| POST | `/users` | `users.manage` | `email`, `full_name` (2–120), `phone?`, `locale?` (default: the agency's), `branch_id?` (an active branch), `roles?` (`[{ role_id, branch_id \| null }]`) | the user + `temporary_password` (shown this once; stored hashed; `must_change_password: true`) |
+| PATCH | `/users/:id` | `users.manage` | `full_name?`, `phone?`, `locale?`, `branch_id?` (active branch or null), `is_active?` | the user. Deactivating ends every session of the user |
+| POST | `/users/:id/reset-password` | `users.manage` | – | `{ ok, id, email, temporary_password, sessions_revoked }`; every session of the user ends, `must_change_password` is set |
+| PUT | `/users/:id/roles` | `users.manage` | `{ roles: [{ role_id, branch_id \| null }] }` — full replacement, `[]` removes every role | the user |
+| POST | `/users/:id/revoke-sessions` | `users.manage` | – | `{ ok: true, revoked }` |
+
+`POST /users` and `POST /users/:id/reset-password` refuse an `Idempotency-Key` header (400 `validation`): the stored answer would keep the password in clear.
+An e-mail already used by any account of the platform answers 409 `duplicate` (`details.field = "email"`), without saying where.
+
+## Roles and rights
+
+Row: `id, agency_id, code, name (French), name_ar, name_en, permissions[], is_system, created_at, updated_at` + `user_count`.
+Standard roles (`is_system: true`) are read-only; their `name_ar` / `name_en` come from the product's presets.
+
+| method | address | permission | body | answers |
+|---|---|---|---|---|
+| GET | `/roles` | `settings.manage` or `users.manage` | – | `{ items, total }`: standard roles in the product's order, then the agency's own by name |
+| POST | `/roles` | `settings.manage` | `code` (2–40 among `a–z 0–9 _`, starts with a letter, stored lower-case, unique in the agency), `name` (1–80), `name_ar?`, `name_en?` (≤80), `permissions` (array of rights from `@voyage/shared`) | the role (`permissions` in the product's order, once each) |
+| PATCH | `/roles/:id` | `settings.manage` | `name?`, `name_ar?`, `name_en?`, `permissions?` (full replacement) | the role |
+| DELETE | `/roles/:id` | `settings.manage` | – | `{ ok: true }` |
+| GET | `/permissions` | `settings.manage` or `users.manage` | – | `{ groups: [{ id, label: { fr, ar, en }, permissions: [{ code, label: { fr, ar, en } }] }] }` (the groups of `PERMISSION_GROUPS`) |
+
+## Journal
+
+| method | address | permission | query | answers |
+|---|---|---|---|---|
+| GET | `/audit-log` | `audit.read` | `entity_type`, `entity_id`, `user_id`, `action` (prefix, e.g. `booking.`), `from`, `to`, `q` (in the summary), `limit`, `offset` | `{ items: [{ id, at, user_id, user_name, action, entity_type, entity_id, summary, detail, ip }], total }`, newest first |
+
+`from` / `to` are either a day `YYYY-MM-DD` (read in the agency's time zone; the `to` day is included whole) or an instant with offset.
+`user_name` is null for what the system did by itself.
+
+## Rule codes (422)
+
+| code | meaning |
+|---|---|
+| `bad_logo` | `logo_attachment_id` is not an image attached to the agency |
+| `last_active_branch` | the agency must keep at least one active branch |
+| `head_office` | the head office cannot be deactivated; make another branch the head office first |
+| `branch_has_users` | active users are still tied to the branch; `details.users = [{ id, full_name, email, home_branch, role_limited_here }]` says which and how |
+| `branch_inactive` | an inactive branch cannot be a user's home branch, limit a role, or become the head office |
+| `cannot_deactivate_self` | you cannot deactivate your own account |
+| `own_owner_role` | you cannot remove your own owner role |
+| `last_owner` | the agency must keep at least one active user holding the owner role |
+| `owner_all_branches` | the owner role cannot be limited to a branch |
+| `own_password` | reset-password is for other accounts; change your own from your profile (`/auth/change-password`) |
+| `user_outranks_you` | the target account holds rights you do not have (`details.missing`): you cannot reset, deactivate, reactivate, re-role it or end its sessions |
+| `role_beyond_own_rights` | a role you give, create or widen holds rights you do not have (`details.missing`) |
+| `system_role` | standard roles cannot be changed or deleted |
+| `role_in_use` | the role is still held by users (`details.user_count`) |
+
+Other answers: 400 `validation` (bad field, unknown field, same role listed twice for the same branch), 403 `forbidden`, 404 `not_found` (also for another agency's ids), 409 `duplicate` (branch code, role code, user e-mail).
+
+## Journal actions written
+
+`agency.updated`, `agency.settings_updated` (`detail.changed = { key: { from, to } }`), `branch.created`, `branch.updated`, `branch.deactivated`, `branch.activated`,
+`user.created`, `user.updated`, `user.deactivated`, `user.activated`, `user.password_reset`, `user.roles_replaced`, `user.sessions_revoked`,
+`role.created`, `role.updated` (`detail = { added, removed, renamed }`), `role.deleted`.
+
+## Not built
+
+- Plan limits are shown (`subscription.max_users`, `max_branches`, `usage`) but not enforced: going over the plan does not block creating a user or a branch.
+- A user's e-mail cannot be changed.
+- Changing `timezone` and `default_currency` of the agency.

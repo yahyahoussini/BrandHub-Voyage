@@ -83,7 +83,8 @@ export function loadConfig(): Config {
     migrationsDir: dir('MIGRATIONS_DIR', ['migrations', '../../../db/migrations', '../../../../db/migrations']),
     webDir: dir('WEB_DIR', ['web', '../../web/dist', '../../../web/dist']),
     consoleDir: dir('CONSOLE_DIR', ['console', '../../console/dist', '../../../console/dist']),
-    dataDir: dir('DATA_DIR', ['data']),
+    // Uploaded files. Production: DATA_DIR, else a data folder beside the server file. Development: var/data at the repository root (not committed).
+    dataDir: process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(here, nodeEnv === 'production' ? 'data' : '../../../../var/data'),
     logLevel: env('LOG_LEVEL', nodeEnv === 'test' ? 'silent' : 'info'),
   };
   return cached;

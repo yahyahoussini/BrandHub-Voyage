@@ -1,0 +1,18 @@
+{
+  "name": "BrandHub Voyage",
+  "short_name": "Voyage",
+  "description": "Gestion d'agence de voyages : Omra, voyages organisés, voyages à la carte, prestations.",
+  "lang": "fr",
+  "dir": "ltr",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#2421C8",
+  "background_color": "#F5F6FB",
+  "icons": [
+    { "src": "/icons/icon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any" },
+    { "src": "/icons/icon-maskable.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "maskable" }
+  ]
+}

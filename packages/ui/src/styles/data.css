@@ -1,0 +1,346 @@
+/* Showing records: tones, StatusPill, Badge, Money, Table, Pagination. */
+
+/* ── Tones: a class sets three variables, the component uses them ── */
+.bv-tone-ok {
+  --tone: var(--bv-ok);
+  --tone-tint: var(--bv-ok-tint);
+  --tone-text: var(--bv-ok-text);
+  --tone-on: #fff;
+}
+
+.bv-tone-warn {
+  --tone: var(--bv-warn);
+  --tone-tint: var(--bv-warn-tint);
+  --tone-text: var(--bv-warn-text);
+  /* White on the amber is unreadable: the solid form keeps the dark text. */
+  --tone-on: var(--bv-warn-text);
+}
+
+.bv-tone-danger {
+  --tone: var(--bv-danger);
+  --tone-tint: var(--bv-danger-tint);
+  --tone-text: var(--bv-danger-text);
+  --tone-on: #fff;
+}
+
+.bv-tone-info {
+  --tone: var(--bv-info);
+  --tone-tint: var(--bv-info-tint);
+  --tone-text: var(--bv-info-text);
+  --tone-on: #fff;
+}
+
+.bv-tone-paper {
+  --tone: var(--bv-paper);
+  --tone-tint: var(--bv-paper-tint);
+  --tone-text: var(--bv-paper-text);
+  --tone-on: #fff;
+}
+
+.bv-tone-supplier {
+  --tone: var(--bv-supplier);
+  --tone-tint: var(--bv-supplier-tint);
+  --tone-text: var(--bv-supplier-text);
+  --tone-on: #fff;
+}
+
+.bv-tone-neutral {
+  --tone: var(--bv-neutral);
+  --tone-tint: var(--bv-neutral-tint);
+  --tone-text: var(--bv-neutral-text);
+  --tone-on: #fff;
+}
+
+/* ── StatusPill and Badge ── */
+.bv-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-inline-size: 100%;
+  min-block-size: 24px;
+  padding: 2px 10px;
+  border-radius: var(--bv-radius-pill);
+  background: var(--tone-tint);
+  color: var(--tone-text);
+  font-size: var(--bv-text-sm);
+  font-weight: var(--bv-weight-medium);
+  line-height: 1.3;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.bv-pill__dot {
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.bv-pill--solid {
+  background: var(--tone);
+  color: var(--tone-on);
+}
+
+.bv-pill--solid .bv-pill__dot {
+  background: currentColor;
+}
+
+.bv-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 20px;
+  min-block-size: 20px;
+  padding: 0 6px;
+  border-radius: var(--bv-radius-pill);
+  background: var(--tone-tint);
+  color: var(--tone-text);
+  font-size: var(--bv-text-xs);
+  font-weight: var(--bv-weight-bold);
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+/* ── Money and dates ── */
+.bv-money {
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+.bv-money--strong {
+  font-weight: var(--bv-weight-bold);
+}
+
+.bv-money--ok {
+  color: var(--bv-ok-text);
+}
+
+.bv-money--warn {
+  color: var(--bv-warn-text);
+}
+
+.bv-money--danger {
+  color: var(--bv-danger);
+}
+
+.bv-money--muted {
+  color: var(--bv-muted);
+}
+
+.bv-date {
+  white-space: nowrap;
+}
+
+/* ── Table ── */
+.bv-table-wrap {
+  inline-size: 100%;
+  overflow-x: auto;
+}
+
+.bv-table {
+  inline-size: 100%;
+  font-size: var(--bv-text-md);
+}
+
+.bv-table__cell {
+  padding: var(--bv-space-3) var(--bv-space-4);
+  border-block-end: 1px solid var(--bv-line);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.bv-table thead .bv-table__cell {
+  background: #fafbfe;
+  color: var(--bv-ink-2);
+  font-size: var(--bv-text-sm);
+  font-weight: var(--bv-weight-medium);
+  white-space: nowrap;
+}
+
+.bv-table tbody tr:last-child > .bv-table__cell {
+  border-block-end: 0;
+}
+
+.bv-table__cell--end {
+  text-align: end;
+}
+
+.bv-table__cell--center {
+  text-align: center;
+}
+
+.bv-table__cell--primary {
+  font-weight: var(--bv-weight-medium);
+}
+
+.bv-table tbody {
+  transition: opacity var(--bv-duration) var(--bv-ease);
+}
+
+.bv-table tbody.is-stale {
+  opacity: 0.55;
+}
+
+.bv-table--clickable tbody .bv-table__row:not(.bv-table__row--empty):not(.bv-table__row--placeholder) {
+  cursor: pointer;
+}
+
+.bv-table--clickable tbody .bv-table__row:not(.bv-table__row--empty):not(.bv-table__row--placeholder):hover {
+  background: #f7f8ff;
+}
+
+.bv-table tbody .bv-table__row.is-selected {
+  background: var(--bv-blue-soft);
+}
+
+.bv-table__row:focus-visible {
+  outline-offset: -2px;
+}
+
+.bv-table--dense .bv-table__cell {
+  padding: 6px var(--bv-space-3);
+  font-size: var(--bv-text-sm);
+}
+
+.bv-table__foot td {
+  padding: var(--bv-space-3) var(--bv-space-4);
+  border-block-start: 1px solid var(--bv-line);
+  font-weight: var(--bv-weight-bold);
+}
+
+/*
+ * Under 720px each row becomes a card: the primary value as its title, then "label   value" lines.
+ * Screen only: a sheet of A4 is narrower than 720 CSS px and must keep real tables.
+ */
+@media screen and (max-width: 719.98px) {
+  .bv-table-wrap {
+    overflow-x: visible;
+  }
+
+  .bv-table,
+  .bv-table tbody,
+  .bv-table tfoot {
+    display: block;
+  }
+
+  .bv-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .bv-table tr {
+    display: flex;
+    flex-direction: column;
+    margin-block-end: var(--bv-space-2);
+    padding: var(--bv-space-3) var(--bv-space-4);
+    background: var(--bv-card);
+    border: 1px solid var(--bv-line);
+    border-radius: var(--bv-radius-card);
+  }
+
+  .bv-table tbody tr:last-child {
+    margin-block-end: 0;
+  }
+
+  .bv-table td,
+  .bv-table--dense td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--bv-space-4);
+    min-inline-size: 0;
+    padding: var(--bv-space-1) 0;
+    border: 0;
+    font-size: var(--bv-text-md);
+    text-align: end;
+  }
+
+  .bv-table td::before {
+    content: attr(data-label);
+    flex: none;
+    max-inline-size: 45%;
+    color: var(--bv-muted);
+    font-size: var(--bv-text-sm);
+    font-weight: var(--bv-weight-regular);
+    text-align: start;
+  }
+
+  .bv-table td.bv-table__cell--primary {
+    display: block;
+    order: -1;
+    padding-block-end: 6px;
+    font-size: var(--bv-text-lg);
+    font-weight: var(--bv-weight-bold);
+    text-align: start;
+  }
+
+  .bv-table td.bv-table__cell--primary::before,
+  .bv-table td.bv-table__cell--bare::before {
+    content: none;
+  }
+
+  .bv-table td.bv-table__cell--bare {
+    justify-content: flex-end;
+  }
+
+  .bv-table td.bv-table__cell--wide-only {
+    display: none;
+  }
+
+  .bv-table .bv-table__row--empty {
+    padding: 0;
+  }
+
+  .bv-table .bv-table__row--empty td {
+    display: block;
+    text-align: center;
+  }
+
+  .bv-table__foot td {
+    border: 0;
+  }
+
+  /* A card that only frames a table gives its frame up: the rows are the cards now. */
+  .bv-card--pad-none:has(> .bv-card__body > .bv-table-wrap) {
+    overflow: visible;
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .bv-card--pad-none:has(> .bv-card__body > .bv-table-wrap) > .bv-card__header {
+    padding-inline: 0;
+    border-block-end: 0;
+  }
+}
+
+/* ── Pagination ── */
+.bv-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--bv-space-2);
+  padding-block: var(--bv-space-3);
+}
+
+.bv-pagination__size {
+  inline-size: auto;
+  margin-inline-end: auto;
+}
+
+.bv-pagination__range {
+  margin-inline-end: var(--bv-space-1);
+  color: var(--bv-ink-2);
+  font-size: var(--bv-text-sm);
+}
+
+.bv-card--pad-none > .bv-card__body > .bv-pagination,
+.bv-card--pad-none > .bv-card__footer > .bv-pagination {
+  padding-inline: var(--bv-space-4);
+}
