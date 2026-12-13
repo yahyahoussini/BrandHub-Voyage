@@ -162,6 +162,8 @@ describe('the navigation', () => {
           if (app.queryByText(sentence)) broken.push(`${where}: the page says "${sentence}"`);
         }
         for (const exchange of requests().slice(before)) {
+          // A new agency has no exchange rate yet: the endpoint answers 404 by contract and the page says "no rate".
+          if (exchange.status === 404 && exchange.path.startsWith('/api/fx-rates/latest')) continue;
           if (exchange.status >= 400) broken.push(`${where}: ${exchange.method} ${exchange.path} → ${exchange.status}`);
         }
       }

@@ -22,7 +22,8 @@ describe('files', () => {
     const picked = new File([PNG], 'logo agence.png', { type: 'image/png' });
     const stored = await api.upload<Attachment>('/attachments', picked, { query: { entity_type: 'agency', kind: 'logo', file_name: picked.name } });
     expect(stored).toMatchObject({ file_name: 'logo agence.png', mime_type: 'image/png', size_bytes: PNG.length });
-    expect(requests().at(-1)).toMatchObject({ method: 'POST', status: 200, requestBody: `<${PNG.length} bytes image/png>` });
+    // The home page's own requests may still be in flight, so look for the upload itself.
+    expect(requests().filter((exchange) => exchange.method === 'POST' && exchange.path.startsWith('/api/attachments')).at(-1)).toMatchObject({ method: 'POST', status: 200, requestBody: `<${PNG.length} bytes image/png>` });
     // The server really has it, for this agency.
     expect(await agency.tenant((db) => db.scalar('SELECT count(*)::int FROM attachment WHERE id = $1', [stored.id]))).toBe(1);
 

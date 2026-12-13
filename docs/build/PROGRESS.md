@@ -1,6 +1,6 @@
 # BrandHub Voyage: build progress
 
-Last updated: 2026-12-13 16:45 UTC. Overall: about 80% (my own estimate: what is left is checking, fixing and hosting, not new modules).
+Last updated: 2026-12-13 17:00 UTC. Overall: about 82% (my own estimate: what is left is checking, fixing and hosting, not new modules).
 
 ## Steps
 
@@ -13,19 +13,18 @@ Last updated: 2026-12-13 16:45 UTC. Overall: about 80% (my own estimate: what is
 | 5 | Shared UI kit (packages/ui) and web shell | Done, tested |
 | 6 | Agencies' screens (apps/web): every module above has its pages | Done: 230 tests in 15 files pass together, typecheck clean, build passes (2026-12-13 16:40 UTC). Never yet seen in a real browser. |
 | 7 | Back office app (apps/console) for voyage.brandhubos.cloud | Written, 48 tests pass with a faked server. Not yet checked against the real server. |
-| 8 | End-to-end tests (apps/e2e, jsdom against the real server) | 24 pass, 2 fail, 3 todo (see next steps) |
+| 8 | End-to-end tests (apps/e2e, jsdom against the real server) | Done: 26 pass, 3 todo (2026-12-13 17:00 UTC) |
 | 9 | Hosting package (deploy/, scripts/make-release.mjs, docs/HOSTING.md) | Written and tried on the build machine by its author; not rechecked. npm install --omit=dev, nginx, caddy, docker build and systemd never actually run. |
 | 10 | Final docs: README.md, docs/SCHEMA.md, docs/DECISIONS.md | Not written yet (ENGINEERING.md mentions them) |
 
 ## Next steps (in order)
 
-1. Fix the 2 failing end-to-end tests in apps/e2e: `harness.e2e.test.tsx > files > go up as the raw body…` (got a GET where a POST was expected) and `shell.e2e.test.tsx > the navigation > shows each role only sections it may open` (new modules added sections the test did not expect). Decide whether the code or the test is wrong.
-2. Check the back office app (apps/console) against the real server (console API in apps/server/src/core/console.ts and modules/console).
-3. Fix the core defects listed below, with tests.
-4. Fill the server gaps the screens reported (below), then let the screens use them.
-5. Recheck the hosting package yourself; make the release zip (`npm run release`); keep docs/HOSTING.md exact.
-6. Write README.md (what it is, how to run, how to host), docs/SCHEMA.md and docs/DECISIONS.md (from docs/build/SCHEMA-AND-DECISIONS.md plus the decisions below).
-7. Not yet built at all: plan and seat limits per agency subscription, online card payment, WhatsApp/SMS sending, Nusuk and GDS links, the public review page `/avis/<token>`. Each needs an outside account the owner must set up; build the parts that do not need one.
+1. Check the back office app (apps/console) against the real server (console API in apps/server/src/core/console.ts and modules/console).
+2. Fix the core defects listed below, with tests.
+3. Fill the server gaps the screens reported (below), then let the screens use them.
+4. Recheck the hosting package yourself; make the release zip (`npm run release`); keep docs/HOSTING.md exact.
+5. Write README.md (what it is, how to run, how to host), docs/SCHEMA.md and docs/DECISIONS.md (from docs/build/SCHEMA-AND-DECISIONS.md plus the decisions below).
+6. Not yet built at all: plan and seat limits per agency subscription, online card payment, WhatsApp/SMS sending, Nusuk and GDS links, the public review page `/avis/<token>`. Each needs an outside account the owner must set up; build the parts that do not need one.
 
 ## Known defects (reported while building; check each before fixing)
 
@@ -54,4 +53,5 @@ Last updated: 2026-12-13 16:45 UTC. Overall: about 80% (my own estimate: what is
 - The design and scope decisions taken before the build are in docs/build/SCHEMA-AND-DECISIONS.md, "Decisions I made for you".
 - Screens are tested with jsdom and Testing Library, and end-to-end tests run the real server through Fastify's inject, because a real browser (Playwright) could not be installed on the build machine.
 - Each screen module keeps its own copy of rule sentences (e.g. `visa.rule.*`, `commissions.rule_text.*`, `catalogue.rule.bad_dates`) instead of overriding the shared `error.*` ones.
+- A new agency has no exchange rate: GET /fx-rates/latest answers 404 by contract and the screen says "no rate"; the navigation e2e test allows that one answer.
 - Commissions screen includes partner management (create, edit, archive), since partner rules need partners and no other page made them.
