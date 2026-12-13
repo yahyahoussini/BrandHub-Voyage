@@ -1,0 +1,57 @@
+# BrandHub Voyage: build progress
+
+Last updated: 2026-12-13 16:45 UTC. Overall: about 80% (my own estimate: what is left is checking, fixing and hosting, not new modules).
+
+## Steps
+
+| # | Step | State |
+|---|------|-------|
+| 1 | Read the owner's specification, research how Moroccan agencies work, challenge the concept | Done (docs/build/SCHEMA-AND-DECISIONS.md) |
+| 2 | Schema: 75 tables in 10 areas, each agency walled off by row-level security | Done (db/migrations) |
+| 3 | Server core: agencies, branches, users, roles, sign-in, audit journal | Done, tested |
+| 4 | Server modules: settings, files, crm, catalogue, departures, bookings, rooming, money, finance, commissions, visa, quality, dashboard, console API, demo data | Done: 554 tests in 50 files pass together (checked 2026-12-13 04:22 UTC) |
+| 5 | Shared UI kit (packages/ui) and web shell | Done, tested |
+| 6 | Agencies' screens (apps/web): every module above has its pages | Done: 230 tests in 15 files pass together, typecheck clean, build passes (2026-12-13 16:40 UTC). Never yet seen in a real browser. |
+| 7 | Back office app (apps/console) for voyage.brandhubos.cloud | Written, 48 tests pass with a faked server. Not yet checked against the real server. |
+| 8 | End-to-end tests (apps/e2e, jsdom against the real server) | 24 pass, 2 fail, 3 todo (see next steps) |
+| 9 | Hosting package (deploy/, scripts/make-release.mjs, docs/HOSTING.md) | Written and tried on the build machine by its author; not rechecked. npm install --omit=dev, nginx, caddy, docker build and systemd never actually run. |
+| 10 | Final docs: README.md, docs/SCHEMA.md, docs/DECISIONS.md | Not written yet (ENGINEERING.md mentions them) |
+
+## Next steps (in order)
+
+1. Fix the 2 failing end-to-end tests in apps/e2e: `harness.e2e.test.tsx > files > go up as the raw body…` (got a GET where a POST was expected) and `shell.e2e.test.tsx > the navigation > shows each role only sections it may open` (new modules added sections the test did not expect). Decide whether the code or the test is wrong.
+2. Check the back office app (apps/console) against the real server (console API in apps/server/src/core/console.ts and modules/console).
+3. Fix the core defects listed below, with tests.
+4. Fill the server gaps the screens reported (below), then let the screens use them.
+5. Recheck the hosting package yourself; make the release zip (`npm run release`); keep docs/HOSTING.md exact.
+6. Write README.md (what it is, how to run, how to host), docs/SCHEMA.md and docs/DECISIONS.md (from docs/build/SCHEMA-AND-DECISIONS.md plus the decisions below).
+7. Not yet built at all: plan and seat limits per agency subscription, online card payment, WhatsApp/SMS sending, Nusuk and GDS links, the public review page `/avis/<token>`. Each needs an outside account the owner must set up; build the parts that do not need one.
+
+## Known defects (reported while building; check each before fixing)
+
+- apps/server/src/app.ts: Fastify trusts every proxy hop, so forged X-Forwarded-For and X-Forwarded-Host could pass the back office's host and IP rule. The hosting files work around it (the proxy overwrites both headers, server listens on 127.0.0.1). Fix in core.
+- core/console.ts: change-password accepts the same password and does not clear `temporary_password_hash`; /auth/me lacks the two flags; an unknown e-mail skips hashing (timing difference); the create-admin command does not mark the password temporary; an admin without an authenticator can use the console API with a password only.
+- core/db.ts `run()`: a broken client is never destroyed on release.
+- route(): answers stored under an Idempotency-Key are kept in clear (a one-time password in an answer would be kept). `must_change_password` is enforced by the screens only.
+- Bookings: POST /bookings with lead_id does not mark the lead won; "complete" accepts a free-kind file whose lines are all pending; price-preview needs tier_id even with one tier; an option accepts a receipt with no payment plan; package lines carry cost 0. The departure summary counts only confirmed and completed files.
+- Web: the cash desk "opened" message never shows; core/registry.ts loads every module eagerly, so one broken module breaks the whole app.
+- test/global-setup.ts: DROP DATABASE … WITH (FORCE) can fail when autovacuum is inside.
+- AGENCY_HOST is read but unused; there is no e-mail setting; FAMILY_RELATIONS covers every relation, so any recorded relation exempts a room from the mixed-room rule.
+- Shared `error.<code>` sentences merge across screen modules, so two modules wording the same code differently overwrite each other. Modules work around it with their own keys (e.g. `departures.rule.*`).
+
+## Server gaps the screens reported
+
+- No user list for non-admins, so a to-do can only be assigned to "me" or nobody.
+- No balances page; "still owed" and "overdue" link to /bookings?with_balance=1.
+- No endpoint for visa progress across departures (the /visa page asks once per departure).
+- No commission totals by beneficiary (the screen groups at most 500 lines in the browser).
+- Reviews have no GET /reviews/:id; the supplier ranking has no paging or search.
+- Incident time is sent from the device clock, not the agency's time zone.
+- Users: changing a user's e-mail is not offered. Journal actions have no readable labels.
+
+## Decisions made during the build
+
+- The design and scope decisions taken before the build are in docs/build/SCHEMA-AND-DECISIONS.md, "Decisions I made for you".
+- Screens are tested with jsdom and Testing Library, and end-to-end tests run the real server through Fastify's inject, because a real browser (Playwright) could not be installed on the build machine.
+- Each screen module keeps its own copy of rule sentences (e.g. `visa.rule.*`, `commissions.rule_text.*`, `catalogue.rule.bad_dates`) instead of overriding the shared `error.*` ones.
+- Commissions screen includes partner management (create, edit, archive), since partner rules need partners and no other page made them.

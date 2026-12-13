@@ -1,0 +1,6 @@
+# Screens: rooming and dashboard
+Read docs/build/briefs/20-screens-common.md first; it is binding.
+Your modules: rooming and dashboard (new folders apps/web/src/modules/rooming and apps/web/src/modules/dashboard).
+- rooming: /rooming/:departureId — the "who sleeps with whom" board for a departure: per hotel stay, rooms by occupancy (single, double, triple, quad, 5 and 6 beds), pilgrims dragged or picked into beds, the server's rules shown in words (mixed rooms only for family, couples together, capacity), automatic proposal if the server offers one, lock/publish of the plan, and the print page /print/rooming/:planId (the list the hotel receives). Pointer and keyboard both must work for placing a person (a "place in…" menu next to each person is enough for keyboard). Server: apps/server/src/modules/rooming (README and handlers).
+- dashboard: / (home) — the agency's day: figures the server's dashboard endpoints give (departures coming, seats left, money due today and overdue, cheques to deposit, open work items), each linking to the page that acts on it; /todo — the user's work items list with filters and done/snooze if the server offers them. Server: apps/server/src/modules/dashboard.
+Do rooming first (it is the most valuable), then dashboard.
