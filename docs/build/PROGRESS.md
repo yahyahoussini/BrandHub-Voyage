@@ -1,6 +1,6 @@
 # BrandHub Voyage: build progress
 
-Last updated: 2026-12-13 19:30 UTC (plan only: the owner chose the order of steps 7 to 14). Overall: about 82% (my own estimate: what is left is checking, fixing and hosting, not new modules).
+Last updated: 2026-12-13 19:55 UTC. Overall: about 83% (my own estimate: what is left is checking, fixing and hosting, not new modules).
 
 ## Steps
 
@@ -12,14 +12,14 @@ Last updated: 2026-12-13 19:30 UTC (plan only: the owner chose the order of step
 | 4 | Server modules: settings, files, crm, catalogue, departures, bookings, rooming, money, finance, commissions, visa, quality, dashboard, console API, demo data | Done: 554 tests in 50 files pass together (checked 2026-12-13 04:22 UTC) |
 | 5 | Shared UI kit (packages/ui) and web shell | Done, tested |
 | 6 | Agencies' screens (apps/web): every module above has its pages | Done: 230 tests in 15 files pass together, typecheck clean, build passes (2026-12-13 16:40 UTC). Never yet seen in a real browser. |
-| 7 | Back office app (apps/console) for voyage.brandhubos.cloud | Written, 48 tests pass with a faked server. Not yet checked against the real server. |
+| 7 | Back office app (apps/console) for voyage.brandhubos.cloud | Done: 48 tests pass; checked in a real browser against the real server on 2026-12-13 19:50 UTC (first admin set-up, authenticator, every page, plan, agency creation with the owner's one-time password, owner password reset, trial to active, suspend, close, second admin with forced password change, journal, overview): no refused request, no page error. |
 | 8 | End-to-end tests (apps/e2e, jsdom against the real server) | Done: 26 pass, 3 todo (2026-12-13 17:00 UTC) |
 | 9 | Hosting package (deploy/, scripts/make-release.mjs, docs/HOSTING.md) | Written and tried on the build machine by its author; not rechecked. npm install --omit=dev, nginx, caddy, docker build and systemd never actually run. |
 | 10 | Final docs: README.md, docs/SCHEMA.md, docs/DECISIONS.md | Not written yet (ENGINEERING.md mentions them) |
 
 ## Next steps (in order)
 
-1. Check the back office app (apps/console) against the real server (console API in apps/server/src/core/console.ts and modules/console).
+1. ~~Check the back office app against the real server.~~ Done 2026-12-13 (step 7 above).
 2. Fix the core defects listed below, with tests.
 3. Fill the server gaps the screens reported (below), then let the screens use them.
 4. Recheck the hosting package yourself; make the release zip (`npm run release`); keep docs/HOSTING.md exact.
