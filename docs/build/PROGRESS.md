@@ -1,6 +1,6 @@
 # BrandHub Voyage: build progress
 
-Last updated: 2026-12-13 17:00 UTC. Overall: about 82% (my own estimate: what is left is checking, fixing and hosting, not new modules).
+Last updated: 2026-12-13 17:40 UTC (plan only: offline app step and two defects added). Overall: about 82% (my own estimate: what is left is checking, fixing and hosting, not new modules).
 
 ## Steps
 
@@ -25,9 +25,12 @@ Last updated: 2026-12-13 17:00 UTC. Overall: about 82% (my own estimate: what is
 4. Recheck the hosting package yourself; make the release zip (`npm run release`); keep docs/HOSTING.md exact.
 5. Write README.md (what it is, how to run, how to host), docs/SCHEMA.md and docs/DECISIONS.md (from docs/build/SCHEMA-AND-DECISIONS.md plus the decisions below).
 6. Not yet built at all: plan and seat limits per agency subscription, online card payment, WhatsApp/SMS sending, Nusuk and GDS links, the public review page `/avis/<token>`. Each needs an outside account the owner must set up; build the parts that do not need one.
+7. Offline installable app: the owner asked for it (2026-12-13). Brief: docs/build/briefs/25-offline-app.md. Build it after steps 1 to 6.
 
 ## Known defects (reported while building; check each before fixing)
 
+- Back office (seen in a real browser, 2026-12-13): a new admin signed in with a one-time password is not made to change it before using the back office. Fix in core/console.ts and apps/console, with tests (goes with step 2).
+- Rooming board (seen in a real browser, 2026-12-13): the note "Share group BENJELLOUN … travellers in the triple bought" shows in English on the French screen. The server's rooming note text must go through translation keys in all three languages (goes with step 2).
 - apps/server/src/app.ts: Fastify trusts every proxy hop, so forged X-Forwarded-For and X-Forwarded-Host could pass the back office's host and IP rule. The hosting files work around it (the proxy overwrites both headers, server listens on 127.0.0.1). Fix in core.
 - core/console.ts: change-password accepts the same password and does not clear `temporary_password_hash`; /auth/me lacks the two flags; an unknown e-mail skips hashing (timing difference); the create-admin command does not mark the password temporary; an admin without an authenticator can use the console API with a password only.
 - core/db.ts `run()`: a broken client is never destroyed on release.
