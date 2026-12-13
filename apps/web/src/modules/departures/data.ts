@@ -65,6 +65,10 @@ export interface SummaryFields {
   sold_minor: number;
   paid_minor: number;
   balance_minor: number;
+  /** Cancelled files that keep a fee or still hold money. */
+  bookings_cancelled: number;
+  /** Money owed back to customers of cancelled files. */
+  to_refund_minor: number;
   beds_option_held: number;
   /** null when the departure has no capacity. */
   seats_left: number | null;

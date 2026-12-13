@@ -13,7 +13,7 @@ export function PaymentsPanel() {
   const { file } = useFileWriter();
   const mayRead = can('payments.read');
   const account = useBookingAccount(file.id, mayRead);
-  const mayCollect = can('payments.collect') && file.status !== 'cancelled' && file.status !== 'quote';
+  const mayCollect = can('payments.collect') && file.status !== 'cancelled' && file.status !== 'quote' && file.status !== 'option';
   const collect = mayCollect ? (
     <Button variant="secondary" size="sm" icon="payment" to={`/payments/new?booking_id=${file.id}`}>
       {t('bookings.file.action.collect')}

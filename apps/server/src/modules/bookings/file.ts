@@ -16,7 +16,7 @@ import { listFiles, readFile } from './read';
 import { assertDepartureSells, seatsTaken } from './rules';
 import { bookingPatchBody, createBody, listQuery, previewBody } from './schemas';
 import { agencyToday, assertStatus, checkFileReferences, loadBooking, touchBooking } from './store';
-import { addTravellers, defaultLead, loadDepartureContext } from './travellers';
+import { addTravellers, defaultLead, loadDepartureContext, soleTierId } from './travellers';
 import { type BookingRow, isDepartureKind, OPEN_STATUSES } from './types';
 
 export function registerFileRoutes(app: FastifyInstance): void {
@@ -32,7 +32,7 @@ export function registerFileRoutes(app: FastifyInstance): void {
       const travellers = body.travellers.map((wish, index) => {
         const paxType = wish.pax_type ?? 'adult';
         const occupancy = resolveOccupancy(paxType, wish.occupancy);
-        const tierId = wish.tier_id ?? body.tier_id;
+        const tierId = wish.tier_id ?? body.tier_id ?? soleTierId(dc);
         if (!tierId) throw badRequest('Choose a tier (tier_id) for the preview or for each traveller');
         const tier = dc.tiers.get(tierId);
         if (!tier) throw ruleViolation('tier_invalid', 'This tier does not belong to the departure', { tier_id: tierId, departure_id: departure.id });
@@ -132,7 +132,7 @@ export function registerFileRoutes(app: FastifyInstance): void {
         kind: body.kind,
         status: 'quote',
         departure_id: dc?.departure.id ?? null,
-        tier_id: body.tier_id ?? null,
+        tier_id: body.tier_id ?? (dc ? soleTierId(dc) : null),
         customer_person_id: body.customer_person_id ?? null,
         organisation_id: body.organisation_id ?? null,
         partner_id: body.partner_id ?? null,
@@ -148,6 +148,19 @@ export function registerFileRoutes(app: FastifyInstance): void {
         internal_notes: body.internal_notes ?? null,
         created_by: ctx.userId,
       });
+
+      // A file made from a lead wins it, as attaching the file on the lead does (crm/leads.ts). A lead that already
+      // has another file keeps it.
+      if (booking.lead_id) {
+        const lead = await ctx.db.one('SELECT id, full_name, status, booking_id, person_id FROM lead WHERE id = $1 FOR UPDATE', [booking.lead_id], 'Lead');
+        if (!lead.booking_id) {
+          await ctx.db.exec(
+            `UPDATE lead SET booking_id = $2, status = 'won', lost_reason = NULL, next_action_at = NULL, person_id = COALESCE(person_id, $3), updated_at = now() WHERE id = $1`,
+            [lead.id, booking.id, booking.customer_person_id],
+          );
+          if (lead.status !== 'won') await ctx.audit('lead.won', 'lead', lead.id, lead.full_name, { from: lead.status, to: 'won', booking_id: booking.id });
+        }
+      }
 
       const travellers = await addTravellers(ctx, booking, dc, body.travellers ?? []);
       const byPerson = new Map(travellers.map((t) => [t.person_id, t]));

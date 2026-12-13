@@ -134,7 +134,8 @@ describe('demo seed', () => {
     expect(await count('person', `NOT EXISTS (SELECT 1 FROM person_document d WHERE d.person_id = person.id AND d.kind = 'passport')`)).toBe(2);
     expect(await count('person_document', `kind = 'passport' AND expires_on < current_date + 180`)).toBe(3);
     expect(await countBy('organisation', 'kind')).toEqual({ company: 1, association: 1 });
-    expect(await countBy('lead', 'status')).toEqual({ new: 1, contacted: 2, quoted: 1, won: 1, lost: 1 });
+    // The walk-in converted to a customer is won by her visa file, made from the lead.
+    expect(await countBy('lead', 'status')).toEqual({ new: 1, contacted: 1, quoted: 1, won: 2, lost: 1 });
     // Fictional contact details only.
     expect(await count('person', `email IS NOT NULL AND email NOT LIKE '%@example.test'`)).toBe(0);
     expect(await count('person', `phone IS NOT NULL AND phone !~ '^\\+2126000000[0-9]{2}$'`)).toBe(0);
@@ -281,11 +282,15 @@ describe('demo seed', () => {
       const preview = await owner.post('/bookings/price-preview', { departure_id: departure.body.id, tier_id: departure.body.tiers[0].id, travellers: [{ pax_type: 'adult', occupancy: 2 }] });
       expect(preview.status).toBe(200);
       expect(preview.body.seats.left, `${code} seats on the booking screen`).toBe(want.left);
-      // What the departure says was collected is what the money module counts on its confirmed files.
+      // What the departure says was sold and collected is what the money module counts on its confirmed files and on
+      // the cancelled files that keep a fee or still hold money.
       const money = await tenant((db) =>
         db.one(
-          `SELECT coalesce(sum(v.total_minor), 0)::bigint AS sold, coalesce(sum(v.paid_minor - v.refunded_minor), 0)::bigint AS paid
-           FROM booking b JOIN v_booking_balance v ON v.booking_id = b.id WHERE b.departure_id = $1 AND b.status IN ('confirmed', 'completed')`,
+          `SELECT coalesce(sum(CASE WHEN b.status = 'cancelled' THEN b.cancellation_fee_minor ELSE v.total_minor END), 0)::bigint AS sold,
+                  coalesce(sum(v.paid_minor - v.refunded_minor), 0)::bigint AS paid
+           FROM booking b JOIN v_booking_balance v ON v.booking_id = b.id
+           WHERE b.departure_id = $1
+             AND (b.status IN ('confirmed', 'completed') OR (b.status = 'cancelled' AND (b.cancellation_fee_minor > 0 OR v.paid_minor > 0 OR v.refunded_minor > 0)))`,
           [departure.body.id],
         ),
       );

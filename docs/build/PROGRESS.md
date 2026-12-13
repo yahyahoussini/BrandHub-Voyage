@@ -1,6 +1,6 @@
 # BrandHub Voyage: build progress
 
-Last updated: 2026-12-13 20:45 UTC. Overall: about 85% (my own estimate: what is left is checking, fixing and hosting, not new modules).
+Last updated: 2026-12-13 20:10 UTC. Overall: about 86% (my own estimate: what is left is checking, fixing and hosting, not new modules).
 
 ## Steps
 
@@ -9,7 +9,7 @@ Last updated: 2026-12-13 20:45 UTC. Overall: about 85% (my own estimate: what is
 | 1 | Read the owner's specification, research how Moroccan agencies work, challenge the concept | Done (docs/build/SCHEMA-AND-DECISIONS.md) |
 | 2 | Schema: 75 tables in 10 areas, each agency walled off by row-level security | Done (db/migrations) |
 | 3 | Server core: agencies, branches, users, roles, sign-in, audit journal | Done, tested |
-| 4 | Server modules: settings, files, crm, catalogue, departures, bookings, rooming, money, finance, commissions, visa, quality, dashboard, console API, demo data | Done: 568 tests in 51 files pass together (2026-12-13 20:40 UTC) |
+| 4 | Server modules: settings, files, crm, catalogue, departures, bookings, rooming, money, finance, commissions, visa, quality, dashboard, console API, demo data | Done: 572 tests in 51 files pass together (2026-12-13 20:05 UTC) |
 | 5 | Shared UI kit (packages/ui) and web shell | Done, tested |
 | 6 | Agencies' screens (apps/web): every module above has its pages | Done: 230 tests in 15 files pass together, typecheck clean, build passes (2026-12-13 16:40 UTC). Never yet seen in a real browser. |
 | 7 | Back office app (apps/console) for voyage.brandhubos.cloud | Done: 48 tests pass; checked in a real browser against the real server on 2026-12-13 19:50 UTC (first admin set-up, authenticator, every page, plan, agency creation with the owner's one-time password, owner password reset, trial to active, suspend, close, second admin with forced password change, journal, overview): no refused request, no page error. |
@@ -20,7 +20,7 @@ Last updated: 2026-12-13 20:45 UTC. Overall: about 85% (my own estimate: what is
 ## Next steps (in order)
 
 1. ~~Check the back office app against the real server.~~ Done 2026-12-13 (step 7 above).
-2. Fix the core defects listed below, with tests. The security ones are done (2026-12-13 20:15 UTC, test/hardening.test.ts); the rest of the list is next.
+2. Fix the core defects listed below, with tests. The security, rooming and booking ones are done (2026-12-13); the web, test-setup, e-mail and error-text ones are next.
 3. Fill the server gaps the screens reported (below), then let the screens use them.
 4. Recheck the hosting package yourself; make the release zip (`npm run release`); keep docs/HOSTING.md exact.
 5. Write README.md (what it is, how to run, how to host), docs/SCHEMA.md and docs/DECISIONS.md (from docs/build/SCHEMA-AND-DECISIONS.md plus the decisions below).
@@ -38,7 +38,6 @@ Steps 7 to 14 are in the order the owner chose on 2026-12-13: what agencies feel
 
 ## Known defects (reported while building; check each before fixing)
 
-- Bookings: POST /bookings with lead_id does not mark the lead won; "complete" accepts a free-kind file whose lines are all pending; price-preview needs tier_id even with one tier; an option accepts a receipt with no payment plan; package lines carry cost 0. The departure summary counts only confirmed and completed files.
 - Web: the cash desk "opened" message never shows; core/registry.ts loads every module eagerly, so one broken module breaks the whole app.
 - test/global-setup.ts: DROP DATABASE … WITH (FORCE) can fail when autovacuum is inside.
 - AGENCY_HOST is read but unused; there is no e-mail setting.
@@ -55,6 +54,14 @@ Fixed on 2026-12-13 (20:40 UTC), rooming:
 - The automatic proposal's notes (why a room was made, why someone was left out) are written in the language of the person who asks for it: French, Arabic or English (modules/rooming/engine-texts.ts).
 - A man and a woman share a room only if they are spouses or mahram of each other (see the rooming module's README). Before, any chain of recorded links counted, so a brother-in-law and a sister-in-law, or cousins, could be put together without a warning.
 
+Fixed on 2026-12-13 (20:05 UTC), bookings and money, with tests:
+- A file made from a lead (lead_id) wins the lead, links the file and the customer to it and writes lead.won in the journal; a second file for the same lead leaves the first link alone.
+- A file is completed only once no line still waits for its supplier (rule `lines_pending`, with the waiting line ids): confirm or cancel each line first.
+- A departure sold in one tier needs no tier_id, in the price preview or when the file is made.
+- Money is taken only on confirmed files (and on cancelled ones for their fee): an option is refused with `booking_not_payable`, like a quote, and the file screen offers no receipt on it.
+- A seat on a departure no longer shows the whole sale as its margin: its package line and the file's total margin are unknown (`margin_source: departure`), because the seat costs what the departure costs; the departure's P&L and the margin commissions already share that cost per traveller.
+- The departure's money now counts cancelled files that keep a fee or still hold money (migration 0190): `sold_minor` adds their fee, `paid_minor` their money, and the new `to_refund_minor` (shown under the balance on the departure's overview) and `bookings_cancelled` say what is owed back.
+
 ## Server gaps the screens reported
 
 - No user list for non-admins, so a to-do can only be assigned to "me" or nobody.
@@ -67,6 +74,8 @@ Fixed on 2026-12-13 (20:40 UTC), rooming:
 
 ## Decisions made during the build
 
+- 2026-12-13: no money on an option. An option holds seats for free and for a short time; an advance means the customer has decided, so the file is confirmed first, which writes the payment plan the money lands on. This also keeps a paid file from lapsing back into a quote when its option runs out. To overrule: allow options in money/payments.ts and decide what an expiring paid option does.
+- 2026-12-13: a lead linked at creation is won even if it was marked lost: the customer came back and bought.
 - 2026-12-13: mixed rooms follow the mahram rule read directly from the person records (spouse, parent, child, grandparent, grandchild, sibling, a relation recorded as mahram, and a spouse's parent or a child's spouse). Uncles, aunts, nieces and nephews have no relation type of their own: record them as `mahram`.
 
 - 2026-12-13: every back-office administrator works with an authenticator app; an account without one can only link one. A stolen password alone never opens the back office.

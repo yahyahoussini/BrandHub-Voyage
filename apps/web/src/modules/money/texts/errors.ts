@@ -24,9 +24,9 @@ export const ERRORS: Texts = {
     'File {booking_ref} only owes {balance}: it cannot take {requested}.',
   ],
   'error.booking_not_payable': [
-    "Le dossier {booking_ref} est encore un devis : passez-le en option ou confirmez-le avant d'encaisser.",
-    'الملف {booking_ref} ما زال عرض ثمن: حوّله إلى حجز مؤقت أو أكّده قبل التحصيل.',
-    'File {booking_ref} is still a quote: make it an option or confirm it before taking money.',
+    "Le dossier {booking_ref} n'est pas encore confirmé : confirmez-le avant d'encaisser. La confirmation crée l'échéancier où l'argent est enregistré.",
+    'الملف {booking_ref} غير مؤكَّد بعد: أكّده قبل التحصيل. التأكيد ينشئ جدول الأقساط الذي تُسجَّل عليه الدفعات.',
+    'File {booking_ref} is not confirmed yet: confirm it before taking money. Confirming writes the payment plan the money is recorded on.',
   ],
   'error.schedule_not_in_booking': [
     "Cette échéance n'appartient pas au dossier ou a été annulée. Actualisez la page.",

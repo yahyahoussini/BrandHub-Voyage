@@ -82,7 +82,7 @@ describe('a flight sold alone (single_service)', () => {
       status: 'pending',
       details: { pnr: 'XK7P2M' },
     });
-    expect(file.totals).toEqual({ sale_minor: 520_000, penalties_minor: 0, discount_minor: 0, total_minor: 520_000, cost_mad_minor: 434_000, margin_minor: 86_000 });
+    expect(file.totals).toEqual({ sale_minor: 520_000, penalties_minor: 0, discount_minor: 0, total_minor: 520_000, cost_mad_minor: 434_000, margin_minor: 86_000, margin_source: 'file' });
     // No departure, no scale: cancelling proposes nothing.
     expect(file.cancellation).toEqual({ days_before: null, percent: 0, base_minor: 520_000, fee_minor: 0, max_fee_minor: 0 });
     const lineId = file.lines[0].id as string;
@@ -371,7 +371,9 @@ describe('the discount of a file', () => {
     const set = await a.api.post(`/bookings/${file.id}/discount`, { amount_minor: 50_000, reason: 'Client fidèle', version: file.version });
     expect(set.status).toBe(200);
     expect(set.body).toMatchObject({ discount_minor: 50_000, discount_reason: 'Client fidèle', total_minor: sale - 50_000 });
-    expect(set.body.totals).toMatchObject({ sale_minor: sale, discount_minor: 50_000, total_minor: sale - 50_000, margin_minor: sale - 50_000 });
+    expect(set.body.totals).toMatchObject({ sale_minor: sale, discount_minor: 50_000, total_minor: sale - 50_000, margin_minor: null, margin_source: 'departure' });
+    // The seat's cost is the departure's: neither its package line nor the file claims a margin of its own.
+    for (const line of set.body.lines.filter((l: any) => l.kind === 'package')) expect(line.margin_minor).toBeNull();
     const stale = await a.api.post(`/bookings/${file.id}/discount`, { amount_minor: 60_000, reason: 'Client fidèle', version: file.version });
     expect(stale.status).toBe(409);
 

@@ -135,8 +135,10 @@ export function registerPayments(app: FastifyInstance): void {
       for (const a of body.allocations) wanted.set(a.booking_id, (wanted.get(a.booking_id) ?? 0) + a.amount_minor);
       for (const [bookingId, amount] of wanted) {
         const booking = bookings.get(bookingId) as Row;
-        if (booking.status === 'quote') {
-          throw ruleViolation('booking_not_payable', `Booking ${booking.ref} is still a quote: make it an option or confirm it before taking money`, { booking_id: bookingId, booking_ref: booking.ref });
+        // An option holds seats for free and for a short time; money comes with the confirmation, which writes the
+        // payment plan. Money on an option would have no instalment to land on and could lapse back into a quote.
+        if (booking.status === 'quote' || booking.status === 'option') {
+          throw ruleViolation('booking_not_payable', `Booking ${booking.ref} is not confirmed yet: confirm it before taking money`, { booking_id: bookingId, booking_ref: booking.ref, status: booking.status });
         }
         const balance = before.find((b) => b.booking_id === bookingId);
         const open = owedMinor(booking) - (balance?.paid_minor ?? 0) + (balance?.refunded_minor ?? 0);

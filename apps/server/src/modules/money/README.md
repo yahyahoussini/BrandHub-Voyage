@@ -158,7 +158,7 @@ Warnings (the invoice is issued all the same): `agency_ice_missing` (the agency 
 | `due_after_departure` | an instalment falls after the trip starts and `allow_after_departure` was not sent |
 | `allocation_mismatch` | the allocations do not add up to the amount received |
 | `over_allocation` | a booking would receive more than it still owes; a cancelled booking only takes its cancellation fee (`balance_minor`, `requested_minor`) |
-| `booking_not_payable` | the booking is still a quote: make it an option or confirm it first |
+| `booking_not_payable` | the booking is a quote or an option: confirm it first (confirming writes the payment plan the money lands on) |
 | `schedule_not_in_booking` | the instalment named in an allocation is not a live instalment of that booking |
 | `currency_mismatch` | bookings of different currencies on one receipt, or a cash desk / bank account in another currency than the money |
 | `no_open_session` | cash without an open session: the caller has none (receipt, refund, expense), or none is open on the desk a voided receipt or a voided cash expense belongs to |

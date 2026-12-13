@@ -13,7 +13,7 @@ export function canSeeCosts(ctx: Ctx): boolean {
   return ctx.can('bookings.write') || ctx.can('departures.costs') || ctx.can('finance.read');
 }
 
-const COST_COLUMNS = ['cost_minor', 'cost_currency', 'fx_rate', 'cost_mad_minor', 'margin_minor'];
+const COST_COLUMNS = ['cost_minor', 'cost_currency', 'fx_rate', 'cost_mad_minor', 'margin_minor', 'margin_source'];
 
 function withoutCosts(row: Row): Row {
   return Object.fromEntries(Object.entries(row).filter(([k]) => !COST_COLUMNS.includes(k)));
@@ -192,15 +192,19 @@ export async function readFile(ctx: Ctx, id: string): Promise<Row> {
   const sale = live.filter((l) => l.kind !== 'penalty').reduce((sum, l) => sum + l.total_minor, 0);
   const penalties = live.filter((l) => l.kind === 'penalty').reduce((sum, l) => sum + l.total_minor, 0);
   const costMad = live.reduce((sum, l) => sum + l.cost_mad_minor, 0);
-  // Costs are kept in dirhams: a margin only means something on a file sold in dirhams.
+  // Costs are kept in dirhams: a margin only means something on a file sold in dirhams. A seat on a departure costs
+  // what the departure costs, shared over its travellers: its package line carries no cost of its own, so neither it nor
+  // the file shows a margin here (the departure's P&L does).
   const marginKnown = booking.currency === 'MAD';
+  const seatOnDeparture = booking.departure_id !== null && live.some((l) => l.kind === 'package');
   const totals: Row = {
     sale_minor: sale,
     penalties_minor: penalties,
     discount_minor: booking.discount_minor,
     total_minor: booking.total_minor,
     cost_mad_minor: costMad,
-    margin_minor: marginKnown ? booking.total_minor - costMad : null,
+    margin_minor: marginKnown && !seatOnDeparture ? booking.total_minor - costMad : null,
+    margin_source: seatOnDeparture ? 'departure' : 'file',
   };
 
   // What a cancellation would keep if it were done today: shown in the cancel dialogs before anything is posted.
@@ -226,7 +230,7 @@ export async function readFile(ctx: Ctx, id: string): Promise<Row> {
       cancellation: open && t.status === 'active' ? proposeTravellerFee(booking, departure, t, ownLines.get(t.id) ?? 0, today) : null,
     })),
     lines: lines.map((l) => {
-      const row = { ...l, margin_minor: marginKnown ? l.total_minor - l.cost_mad_minor : null };
+      const row = { ...l, margin_minor: marginKnown && l.kind !== 'package' ? l.total_minor - l.cost_mad_minor : null };
       return showCosts ? row : withoutCosts(row);
     }),
     extras: departure ? await loadExtras(ctx, departure.id, lines) : [],

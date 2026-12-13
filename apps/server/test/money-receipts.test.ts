@@ -165,7 +165,12 @@ describe('receipts: allocation rules', () => {
     const quote = await makeBooking(a, w.dep, [{}], { status: 'quote', confirmed_at: null });
     const onQuote = await a.api.post('/payments', cashBody(quote.booking.id, 10_000), idem());
     expect(onQuote.status).toBe(422);
-    expect(onQuote.body.error.code).toBe('booking_not_payable');
+    expect(onQuote.body.error).toMatchObject({ code: 'booking_not_payable', details: { status: 'quote' } });
+    // An option holds seats for free: money waits for the confirmation and its payment plan.
+    const option = await makeBooking(a, w.dep, [{}], { status: 'option', confirmed_at: null, option_expires_at: new Date(Date.now() + 86400_000) });
+    const onOption = await a.api.post('/payments', cashBody(option.booking.id, 10_000), idem());
+    expect(onOption.status).toBe(422);
+    expect(onOption.body.error).toMatchObject({ code: 'booking_not_payable', details: { status: 'option', booking_ref: option.booking.ref } });
 
     expect((await a.api.post('/payments', cashBody(a.agencyId, 10_000), idem())).status).toBe(404);
     expect((await a.api.post('/payments', cashBody(bk.booking.id, 0), idem())).status).toBe(400);
@@ -630,5 +635,36 @@ describe('money: permissions and isolation', () => {
     expect((await b.api.post('/payments', cashBody(own.booking.id, 1000, { allocations: [{ booking_id: own.booking.id, schedule_id: bk.plan[0].id, amount_minor: 1000 }] }), idem())).status).toBe(422);
     expect((await b.api.get('/payments')).body.total).toBe(0);
     expect((await balanceOf(a, bk.booking.id)).paid_minor).toBe(100_000);
+  });
+});
+
+describe('the departure\'s money', () => {
+  it('counts what a cancelled file keeps and what it owes back, beside the live files', async () => {
+    const a = await makeAgency();
+    const w = await world(a);
+    await openSession(a.api, a.cashDeskId);
+    const live = await bookingWithPlan(w, 1);
+    const gone = await bookingWithPlan(w, 1);
+    await pay(a.api, cashBody(live.booking.id, DEPOSIT));
+    await pay(a.api, cashBody(gone.booking.id, DEPOSIT));
+    const summary = async () => (await a.api.get(`/departures/${w.dep.departure.id}`)).body.summary;
+    expect(await summary()).toMatchObject({ bookings_confirmed: 2, bookings_cancelled: 0, sold_minor: 2 * ADULT_MINOR, paid_minor: 2 * DEPOSIT, balance_minor: 2 * ADULT_MINOR - 2 * DEPOSIT, to_refund_minor: 0 });
+
+    // The second customer cancels: the agency keeps 3 000 DH of the deposit and owes the rest back.
+    await cancelBooking(a, gone.booking.id, 300_000);
+    expect(await summary()).toMatchObject({
+      pax_confirmed: 1,
+      bookings_confirmed: 1,
+      bookings_cancelled: 1,
+      sold_minor: ADULT_MINOR + 300_000,
+      paid_minor: 2 * DEPOSIT,
+      balance_minor: ADULT_MINOR - DEPOSIT,
+      to_refund_minor: DEPOSIT - 300_000,
+    });
+
+    // A cancelled quote that never took money is not part of the picture.
+    const quote = await makeBooking(a, w.dep, [{}], { status: 'quote', confirmed_at: null });
+    await cancelBooking(a, quote.booking.id, 0);
+    expect((await summary()).bookings_cancelled).toBe(1);
   });
 });

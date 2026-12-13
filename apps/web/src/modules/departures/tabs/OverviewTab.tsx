@@ -1,7 +1,7 @@
 // Overview: where the group stands (seats, travellers, money for those who follow it), the server's checklist before
 // opening for sale, the status moves its state machine allows, and the departure's own fields.
 import { useState } from 'react';
-import type { DepartureStatus } from '@voyage/shared';
+import { type DepartureStatus, formatMoney } from '@voyage/shared';
 import { Button, Card, DateText, DescriptionList, Icon, KpiTile, Modal, Money, StatusPill, enumKey } from '@voyage/ui';
 import { useAuth } from '../../../core/auth';
 import { useI18n } from '../../../core/i18n';
@@ -66,6 +66,7 @@ export function OverviewTab({ departure, mayWrite, editable, onOpenTab, onMove }
               label={t('departures.col.balance')}
               value={<Money minor={summary.balance_minor} currency={departure.currency} decimals={false} />}
               tone={summary.balance_minor > 0 ? 'warn' : 'neutral'}
+              hint={summary.to_refund_minor > 0 ? t('departures.kpi.to_refund', { amount: formatMoney(summary.to_refund_minor, departure.currency, { decimals: false }) }) : undefined}
             />
           </>
         ) : null}

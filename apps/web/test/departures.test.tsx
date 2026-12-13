@@ -113,7 +113,7 @@ const departureRow = {
   visa_deadline: null, documents_deadline: '2027-01-20', description: null, inclusions: null, exclusions: null, meeting_point: null, notes: null, cancelled_at: null, cancel_reason: null,
   created_at: '2026-11-02T09:00:00.000Z', updated_at: '2026-11-02T09:00:00.000Z',
 };
-const summary = { pax_confirmed: 12, pax_option: 3, pax_quote: 2, beds_confirmed: 12, bookings_confirmed: 5, sold_minor: 21_600_000, paid_minor: 9_000_000, balance_minor: 12_600_000, beds_option_held: 3, seats_left: 30 };
+const summary = { pax_confirmed: 12, pax_option: 3, pax_quote: 2, beds_confirmed: 12, bookings_confirmed: 5, sold_minor: 21_600_000, paid_minor: 9_000_000, balance_minor: 12_600_000, bookings_cancelled: 0, to_refund_minor: 0, beds_option_held: 3, seats_left: 30 };
 
 function listItem(over: Record<string, unknown> = {}) {
   return { ...departureRow, ...summary, price_from_minor: 1_650_000, tier_count: 2, ...over };

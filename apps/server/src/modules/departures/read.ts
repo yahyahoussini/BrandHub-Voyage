@@ -13,7 +13,7 @@ import { visibleRows } from './shared';
 // or the list would show places the booking screen then refuses.
 // seats_left is null when the departure has no capacity set, and never below 0.
 export const SUMMARY_COLUMNS = `
-  s.pax_confirmed, s.pax_option, s.pax_quote, s.beds_confirmed, s.bookings_confirmed, s.sold_minor, s.paid_minor, s.balance_minor,
+  s.pax_confirmed, s.pax_option, s.pax_quote, s.beds_confirmed, s.bookings_confirmed, s.sold_minor, s.paid_minor, s.balance_minor, s.bookings_cancelled, s.to_refund_minor,
   o.beds_option_held,
   CASE WHEN d.capacity IS NOT NULL THEN greatest(d.capacity - s.beds_confirmed - o.beds_option_held, 0) END AS seats_left`;
 

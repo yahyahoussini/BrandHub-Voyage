@@ -138,8 +138,8 @@ async function seedRabatOpenSession(ctx: SeedContext): Promise<void> {
     key: 'guessous_cheque', booking: 'guessous', method: 'cheque', amount: dh(8000), payer: 'guessous_driss',
     instrument: { no: 'CHQ-DEMO-0000102', bank: 'Banque Populaire Démo', holder: 'Driss Guessous', due_on: today },
   });
-  // Money taken on an option: the seats are held and the customer has already left an advance.
-  await receipt(ctx, rabat, { key: 'tahiri_cash', booking: 'tahiri', method: 'cash', amount: dh(2000), payer: 'tahiri_omar', notes: 'Avance sur option' });
+  // The Tahiri option takes no money: an advance waits for the confirmation and its payment plan. The Amranis add a little cash.
+  await receipt(ctx, rabat, { key: 'amrani_cash_more', booking: 'amrani', method: 'cash', amount: dh(2000), payer: 'amrani_hicham', notes: 'Complément en espèces' });
   await rabat.post(`/cash-sessions/${session.id}/float`, { direction: 'out', amount_minor: dh(300), note: 'Excédent de fond de caisse remis au siège' });
 }
 

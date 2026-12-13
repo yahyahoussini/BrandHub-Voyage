@@ -20,12 +20,12 @@ same object, so the screen replaces its copy and holds the new `version`:
 | `customer`, `organisation`, `partner`, `sales_user`, `branch`, `tier` | the linked records (identity fields only) or null |
 | `departure` | id, kind, code, title, title_ar, status, destination_label, departs_on, returns_on, nights, capacity, currency, deposit_percent, balance_due_days_before, cancellation_policy, `days_before` (from the agency's today); null for free kinds |
 | `travellers[]` | `booking_traveller` rows (active first, in the order they were added) + `tier_code`, `tier_name`, `person` {id, civility, sex, first_name, last_name, first_name_ar, last_name_ar, birth_date, nationality, cin, phone}, `passport` (the person's passport with the latest expiry: {id, number, issuing_country, issued_on, expires_on, verified_at} or null), `age_at_departure`, `cancellation` (fee proposal if this traveller were cancelled today, null when not active) |
-| `lines[]` | `booking_line` rows by `sort_order` + `supplier_name`, `margin_minor` (= total_minor − cost_mad_minor) |
+| `lines[]` | `booking_line` rows by `sort_order` + `supplier_name`, `margin_minor` (= total_minor − cost_mad_minor; null on a package line, whose cost is the departure's) |
 | `extras[]` | the departure's `departure_extra` rows (id, name, price_minor, cost_minor, per, is_optional, sort_order, service_catalog_id) + `booked_quantity` on this file; `[]` for free kinds. Extras bought are lines of kind `extra` with `details.departure_extra_id` |
 | `tickets[]` | `ticket` rows + `line_label`, `traveller_name` |
 | `documents[]` | `contract_document` rows without `snapshot` + `issued_by_name` |
 | `balance` | from `v_booking_balance`: total_minor, paid_minor, pending_instrument_minor, refunded_minor, balance_minor; plus `overdue_minor`, `overdue_since` from `v_schedule_status` |
-| `totals` | sale_minor (live lines, penalties apart), penalties_minor, discount_minor, total_minor, cost_mad_minor, margin_minor (null when the file is not in MAD) |
+| `totals` | sale_minor (live lines, penalties apart), penalties_minor, discount_minor, total_minor, cost_mad_minor, margin_minor (null when the file is not in MAD, and on a seat on a departure: read the departure's P&L), margin_source (`file` or `departure`) |
 | `cancellation` | what cancelling the file today would keep: {days_before, percent, base_minor, fee_minor, max_fee_minor}; null once cancelled/completed |
 | `warnings[]` | never blocking, see below |
 

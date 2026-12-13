@@ -601,3 +601,66 @@ describe('money as the file shows it', () => {
     expect(await a.tenant((db) => db.scalar('SELECT count(*)::int FROM refund WHERE booking_id = $1', [file.id]))).toBe(0); // money never moves here
   });
 });
+
+describe('a free file is completed only once its supplier has answered', () => {
+  it('refuses to complete while a line still waits for its supplier, then completes once the line is confirmed or cancelled', async () => {
+    const a = await makeAgency();
+    const traveller = await makePerson(a, { first_name: 'Salma', last_name: 'Bennani', sex: 'F', birth_date: '1991-02-14' });
+    const created = await a.api.post('/bookings', {
+      kind: 'single_service',
+      customer_person_id: traveller.id,
+      travel_start: await localDate(a, 10),
+      travel_end: await localDate(a, 12),
+      destination_label: 'Marrakech',
+      travellers: [{ person_id: traveller.id }],
+      lines: [
+        { kind: 'hotel', label: 'Riad deux nuits', person_id: traveller.id, unit_price_minor: 180_000 },
+        { kind: 'transfer', label: 'Transfert aéroport', person_id: traveller.id, unit_price_minor: 30_000 },
+      ],
+    });
+    expect(created.status).toBe(200);
+    const file = created.body;
+    const confirmed = await a.api.post(`/bookings/${file.id}/confirm`, {});
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.lines.map((l: any) => l.status)).toEqual(['pending', 'pending']);
+
+    // The stay is over.
+    await a.tenant(async (db) => db.exec('UPDATE booking SET travel_start = $2, travel_end = $3 WHERE id = $1', [file.id, await localDate(a, -4), await localDate(a, -2)]));
+    const refused = await a.api.post(`/bookings/${file.id}/complete`, {});
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.code).toBe('lines_pending');
+    expect([...refused.body.error.details.line_ids].sort()).toEqual(file.lines.map((l: any) => l.id).sort());
+
+    const [hotel, transfer] = file.lines;
+    expect((await a.api.patch(`/bookings/${file.id}/lines/${hotel.id}`, { status: 'confirmed', supplier_ref: 'RIAD-2291' })).status).toBe(200);
+    const still = await a.api.post(`/bookings/${file.id}/complete`, {});
+    expect(still.body.error).toMatchObject({ code: 'lines_pending', details: { line_ids: [transfer.id] } });
+    expect((await a.api.post(`/bookings/${file.id}/lines/${transfer.id}/cancel`, { reason: 'Le client a pris un taxi' })).status).toBe(200);
+
+    const done = await a.api.post(`/bookings/${file.id}/complete`, {});
+    expect(done.status).toBe(200);
+    expect(done.body.status).toBe('completed');
+  });
+});
+
+describe('a file made from a lead', () => {
+  it('wins the lead, links the file and the customer to it, and writes it in the journal', async () => {
+    const a = await makeAgency();
+    const dep = await makeDeparture(a);
+    const people = await adults(a, 2);
+    const lead = (await a.api.post('/leads', { full_name: 'Karim Tahiri', phone: '0661234567', next_action_at: '2030-01-05T09:00:00Z' })).body;
+    expect(lead.status).toBe('new');
+
+    const file = await createQuote(a, dep, people, { lead_id: lead.id });
+    const won = await a.api.get(`/leads/${lead.id}`);
+    expect(won.body).toMatchObject({ status: 'won', booking_id: file.id, person_id: file.customer_person_id, next_action_at: null });
+    const lines = await a.tenant((db) => db.query(`SELECT detail FROM audit_log WHERE action = 'lead.won' AND entity_id = $1`, [lead.id]));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.detail).toMatchObject({ from: 'new', to: 'won', booking_id: file.id });
+
+    // A second file for the same lead leaves the first link alone.
+    const second = await createQuote(a, dep, await adults(a, 1), { lead_id: lead.id });
+    expect((await a.api.get(`/leads/${lead.id}`)).body.booking_id).toBe(file.id);
+    expect(second.lead_id).toBe(lead.id);
+  });
+});

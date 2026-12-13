@@ -51,8 +51,10 @@ drops a contract that belongs to another company; changing `kind` to `organised_
 `inventory`, `staff` (each as its list endpoint answers it) + `summary` + `readiness`.
 
 **Summary fields** (`summary` in the detail, flat on each list item): `capacity`, `pax_confirmed`, `pax_option`, `pax_quote`,
-`beds_confirmed`, `bookings_confirmed`, `sold_minor`, `paid_minor`, `balance_minor` (from `v_departure_summary`), `beds_option_held`,
-`seats_left`. `seats_left` = `capacity` − `beds_confirmed` − `beds_option_held`, never below 0, and `null` when the departure has no
+`beds_confirmed`, `bookings_confirmed`, `sold_minor`, `paid_minor`, `balance_minor`, `bookings_cancelled`, `to_refund_minor` (from
+`v_departure_summary`), `beds_option_held`, `seats_left`. Heads and beds count live files. The money counts confirmed and completed
+files and the cancelled files that keep a fee or still hold money: `sold_minor` adds their totals (a cancelled file's fee),
+`paid_minor` what was received less refunds, `balance_minor` what customers still owe, `to_refund_minor` what is owed back to them. `seats_left` = `capacity` − `beds_confirmed` − `beds_option_held`, never below 0, and `null` when the departure has no
 capacity. `beds_option_held` counts the active travellers with a bed (occupancy ≥ 1) of files in status `option` whose
 `option_expires_at` is in the future; an option without an expiry date, an expired option and a quote hold nothing.
 

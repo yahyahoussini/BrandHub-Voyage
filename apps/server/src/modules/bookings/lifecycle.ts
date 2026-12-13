@@ -205,6 +205,12 @@ export function registerLifecycleRoutes(app: FastifyInstance): void {
       if (endsOn && endsOn > w.today) {
         throw ruleViolation('not_travelled_yet', `The trip ends on ${endsOn}: the file can be completed after that day`, { ends_on: endsOn, today: w.today });
       }
+      const pending = await ctx.db.query<{ id: string }>(
+        `SELECT id FROM booking_line WHERE booking_id = $1 AND status = 'pending' ORDER BY created_at, id`, [w.booking.id]);
+      if (pending.length > 0) {
+        throw ruleViolation('lines_pending', `${pending.length} line(s) still wait for supplier confirmation: confirm or cancel them before completing the file`,
+          { line_ids: pending.map((l) => l.id) });
+      }
       await touchBooking(ctx.db, w.booking.id, { status: 'completed' });
       await ctx.audit('booking.completed', 'booking', w.booking.id, `Dossier ${w.booking.ref} clôturé`);
       return closeWrite(ctx, w.booking.id, 'completed');

@@ -20,6 +20,7 @@ const TEXTS: Record<string, Tri> = {
   'departures.col.price_from': ['À partir de', 'ابتداءً من', 'From'],
   'departures.col.sold': ['Vendu', 'المبيعات', 'Sold'],
   'departures.col.collected': ['Encaissé', 'المحصَّل', 'Collected'],
+  'departures.kpi.to_refund': ['{amount} à rembourser sur les dossiers annulés', '{amount} واجبة الإرجاع على الملفات الملغاة', '{amount} to refund on cancelled files'],
   'departures.col.balance': ['Reste à encaisser', 'الباقي للتحصيل', 'Still to collect'],
   'departures.seats.no_capacity': ['Capacité non fixée', 'السعة غير محددة', 'No capacity set'],
   'departures.seats.full': ['Complet', 'مكتملة', 'Full'],

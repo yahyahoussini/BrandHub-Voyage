@@ -373,3 +373,32 @@ describe('the list', () => {
     expect((await a.api.get('/bookings?status=nonsense')).status).toBe(400);
   });
 });
+
+describe('a departure sold in one tier', () => {
+  it('prices and books without asking for the tier, and still asks when there are two', async () => {
+    const a = await makeAgency();
+    const dep = await makeDeparture(a);
+    const twoTiers = await a.api.post('/bookings/price-preview', { departure_id: dep.departure.id, travellers: [{ occupancy: 2 }] });
+    expect(twoTiers.status).toBe(400);
+
+    const [eco, conf] = dep.tiers;
+    await a.tenant(async (db) => {
+      await db.exec('DELETE FROM departure_price WHERE tier_id = $1', [conf.id]);
+      await db.exec('DELETE FROM departure_tier WHERE id = $1', [conf.id]);
+    });
+    const preview = await a.api.post('/bookings/price-preview', { departure_id: dep.departure.id, travellers: [{ occupancy: 2 }, { occupancy: 2 }] });
+    expect(preview.status).toBe(200);
+    expect(preview.body.travellers.map((t: any) => [t.tier_id, t.price_minor])).toEqual([[eco.id, ECO.double], [eco.id, ECO.double]]);
+
+    const people = [await makePerson(a, { first_name: 'Youssef', birth_date: '1970-05-01' }), await makePerson(a, { first_name: 'Hafsa', sex: 'F', birth_date: '1972-08-12' })];
+    const created = await a.api.post('/bookings', {
+      kind: 'umrah',
+      departure_id: dep.departure.id,
+      customer_person_id: people[0]!.id,
+      travellers: people.map((p) => ({ person_id: p.id, occupancy: 2 })),
+    });
+    expect(created.status).toBe(200);
+    expect(created.body.tier_id).toBe(eco.id);
+    expect(created.body.total_minor).toBe(2 * ECO.double);
+  });
+});

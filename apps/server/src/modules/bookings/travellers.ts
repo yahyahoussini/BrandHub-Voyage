@@ -35,11 +35,16 @@ interface SeatWish {
   tier_id?: string | null;
 }
 
+/** The departure's tier when it has only one: nobody has to choose it. */
+export function soleTierId(dc: DepartureContext): string | null {
+  return dc.tiers.size === 1 ? ([...dc.tiers.keys()][0] ?? null) : null;
+}
+
 /** The seat asked for, at the grid's price. Refuses a tier of another departure and a combination that is not sold. */
 export function priceSeat(dc: DepartureContext, defaultTierId: string | null, wish: SeatWish): Seat {
   const paxType = wish.pax_type ?? 'adult';
   const occupancy = resolveOccupancy(paxType, wish.occupancy);
-  const tierId = wish.tier_id ?? defaultTierId;
+  const tierId = wish.tier_id ?? defaultTierId ?? soleTierId(dc);
   if (!tierId) throw badRequest('Choose a tier (tier_id) for the file or for each traveller');
   const tier = dc.tiers.get(tierId);
   if (!tier) throw ruleViolation('tier_invalid', 'This tier does not belong to the departure', { tier_id: tierId, departure_id: dc.departure.id });
