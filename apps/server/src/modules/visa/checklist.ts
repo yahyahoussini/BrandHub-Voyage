@@ -4,7 +4,7 @@
 // a requirement with no document_check row yet simply reads "missing" with a null id.
 import type { AgencySettings, DocumentCheckStatus } from '@voyage/shared';
 import type { Db } from '../../core/db';
-import { LIVE_TRAVELLER_SQL, newestDocumentSql } from './shared';
+import { LIVE_TRAVELLER_SQL, newestDocumentSql, TRAVELLER_FROM } from './shared';
 
 /** A condition on the aliases bt (booking_traveller), b (booking), p (person), d (departure, may be null), with its parameters. */
 export interface TravellerFilter {
@@ -13,24 +13,23 @@ export interface TravellerFilter {
 }
 
 export const byTraveller = (id: string): TravellerFilter => ({ where: 'bt.id = $1', params: [id] });
-export const byTravellers = (ids: string[]): TravellerFilter => ({ where: 'bt.id = ANY($1::uuid[])', params: [ids] });
 export const byBooking = (id: string): TravellerFilter => ({ where: 'b.id = $1', params: [id] });
 export const byDeparture = (id: string): TravellerFilter => ({ where: 'b.departure_id = $1', params: [id] });
 
+// A file without dates is judged on the agency's own day (not the database server's).
+const AGENCY_TODAY_SQL = `(SELECT (now() AT TIME ZONE ag.timezone)::date FROM agency ag WHERE ag.id = b.agency_id)`;
+
 // Adult = 18 on the day of departure. Without a birth date the kind of place sold is the only clue left.
 const IS_ADULT_SQL = `CASE WHEN p.birth_date IS NULL THEN bt.pax_type = 'adult'
-       ELSE p.birth_date <= (coalesce(d.departs_on, b.travel_start, current_date) - interval '18 years')::date END`;
+       ELSE p.birth_date <= (coalesce(d.departs_on, b.travel_start, ${AGENCY_TODAY_SQL}) - interval '18 years')::date END`;
 
 function travellersCte(where: string, liveOnly: boolean): string {
   return `trav AS (
     SELECT bt.id AS traveller_id, bt.person_id, bt.booking_id, b.kind AS booking_kind, b.departure_id, p.sex,
            ${IS_ADULT_SQL} AS is_adult,
-           coalesce(d.returns_on, b.travel_end, d.departs_on, b.travel_start, current_date) AS return_on,
+           coalesce(d.returns_on, b.travel_end, d.departs_on, b.travel_start, ${AGENCY_TODAY_SQL}) AS return_on,
            EXISTS (SELECT 1 FROM document_requirement own WHERE own.departure_id = b.departure_id) AS has_own_list
-    FROM booking_traveller bt
-    JOIN booking b ON b.id = bt.booking_id
-    JOIN person p ON p.id = bt.person_id
-    LEFT JOIN departure d ON d.id = b.departure_id
+    ${TRAVELLER_FROM}
     WHERE ${where}${liveOnly ? ` AND ${LIVE_TRAVELLER_SQL}` : ''}
   )`;
 }
@@ -52,7 +51,7 @@ export interface AutoHint {
   person_document_id: string | null;
   number: string | null;
   expires_on: string | null;
-  /** The day the document must still be valid on: the return date, plus the months a passport needs. */
+  /** The day the document must still be valid on: the return date, plus the months the requirement asks for. */
   required_until: string | null;
   valid: boolean;
   reason: 'not_on_file' | 'no_expiry_date' | 'expires_too_soon' | null;
@@ -103,6 +102,12 @@ function autoHint(row: Record<string, any>): AutoHint | null {
   };
 }
 
+// A passport without its own number of months takes the agency's rule; any other document must simply outlast the trip.
+function requiredUntilSql(monthsParam: string): string {
+  return `CASE WHEN r.document_kind IS NULL THEN NULL
+               ELSE (t.return_on + make_interval(months => coalesce(r.min_validity_months, CASE WHEN r.document_kind = 'passport' THEN ${monthsParam}::int ELSE 0 END)))::date END`;
+}
+
 /** One item per requirement that applies to each traveller of the filter, in the order of the checklist. */
 export async function loadChecklist(db: Db, settings: AgencySettings, filter: TravellerFilter, liveOnly: boolean): Promise<ChecklistItem[]> {
   const months = `$${filter.params.length + 1}`;
@@ -113,8 +118,7 @@ export async function loadChecklist(db: Db, settings: AgencySettings, filter: Tr
             dc.id AS check_id, coalesce(dc.status, 'missing') AS status, dc.person_document_id, dc.note, dc.checked_by, dc.checked_at,
             dc.created_at AS check_created_at, dc.updated_at AS check_updated_at,
             doc.id AS doc_id, doc.number AS doc_number, doc.expires_on AS doc_expires_on,
-            CASE WHEN r.document_kind = 'passport' THEN (t.return_on + make_interval(months => coalesce(r.min_validity_months, ${months}::int)))::date
-                 WHEN r.document_kind IS NOT NULL THEN t.return_on END AS required_until
+            ${requiredUntilSql(months)} AS required_until
      FROM trav t
      ${REQUIREMENT_JOIN}
      LEFT JOIN document_check dc ON dc.booking_traveller_id = t.traveller_id AND dc.requirement_id = r.id
@@ -160,6 +164,9 @@ export async function ensureChecks(db: Db, filter: TravellerFilter): Promise<num
   );
 }
 
+/** A check nobody acted on: it carries no status, note, document or signature. Safe to drop and to recreate. */
+export const UNTOUCHED_CHECK_SQL = `dc.status = 'missing' AND dc.note IS NULL AND dc.person_document_id IS NULL AND dc.checked_at IS NULL`;
+
 /**
  * Removes checks nobody ever touched for requirements that no longer apply (the list changed, the traveller
  * cancelled). A check someone acted on is kept as history; it simply no longer counts.
@@ -174,7 +181,7 @@ export async function pruneChecks(db: Db, filter: TravellerFilter): Promise<numb
      JOIN person p ON p.id = bt.person_id
      LEFT JOIN departure d ON d.id = b.departure_id
      WHERE dc.booking_traveller_id = bt.id AND ${filter.where}
-       AND dc.status = 'missing' AND dc.note IS NULL AND dc.person_document_id IS NULL AND dc.checked_at IS NULL
+       AND ${UNTOUCHED_CHECK_SQL}
        AND NOT EXISTS (SELECT 1 FROM applicable a WHERE a.traveller_id = dc.booking_traveller_id AND a.requirement_id = dc.requirement_id)`,
     filter.params,
   );

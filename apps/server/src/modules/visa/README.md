@@ -1,0 +1,261 @@
+# visa — document checklists, visa cases, passports in custody, manifests
+
+The paper chain of a trip: which documents each traveller owes and where each one stands, the visa cases, the passports
+the agency holds, and the lists handed to hotels and airlines.
+All addresses are under `/api`. Errors answer `{ error: { code, message, details? } }`. Dates are `YYYY-MM-DD`, instants ISO 8601.
+Permissions: `visa.read`, `visa.write`. Field names are the table columns (`db/migrations/0006_documents_visa.sql`, plus `0170_visa_case_cancellation.sql`).
+
+**Who travels**: an `active` traveller of a file in status `confirmed` or `completed`. Checks, visa cases, boards and manifests are
+for these travellers only. **Branches**: a departure or a file of a branch the user does not work in answers 404, like another agency's.
+**Today** is the agency's calendar day.
+
+## Document requirements
+
+Row: `id, agency_id, departure_id, booking_kind, code, label, label_ar, document_kind, applies_to, is_mandatory, min_validity_months, sort_order, created_at, updated_at`.
+
+- A row with `departure_id` null is an **agency default** for one `booking_kind` (`umrah`, `organised_tour`, `alacarte`, `umrah_service`, `single_service`).
+- A row with a `departure_id` belongs to that departure's **own list**. As soon as a departure has one row of its own, only its own
+  list applies to its travellers: the defaults are ignored for it. Start a departure's list with `copy-defaults`, then edit it.
+  A departure whose own list is emptied falls back on the defaults.
+- `applies_to`: `all`, `adult` (18 or more on the day of departure), `minor`, `woman` (adult, sex F), `man` (adult, sex M).
+  Without a birth date, the traveller's `pax_type` decides (`adult` or not). A traveller without recorded sex matches neither `woman` nor `man`.
+- `document_kind` (optional): the kind of `person_document` that satisfies the requirement (`passport`, `cin`, `residence_card`, `vaccination`, `photo`,
+  `family_book`, `marriage_certificate`, `birth_certificate`, `parental_authorisation`, `other`). It feeds the `auto` hint of the checklist.
+- `min_validity_months` (0–120, needs `document_kind`): the document must stay valid that many months after the return date. A passport
+  requirement without it uses the agency setting `passport_min_validity_months`.
+- `code`: letters, digits, `.`, `-`, `_` (40 at most), stored in small letters, unique inside its list.
+
+| method | address | permission | body / query | answers |
+|---|---|---|---|---|
+| GET | `/document-requirements` | `visa.read` | query `departure_id?`, `booking_kind?`, `q?` (code, label), `limit`, `offset` | Without `departure_id`: the agency defaults, `{ items, total }`. With it: the list that applies to that departure, `{ items, total, source }` — `source` is `departure` (its own list) or `defaults` (it has none: the defaults of its kind) |
+| POST | `/document-requirements` | `visa.write` | `code`*, `label`* (≤ 200), `departure_id?`, `booking_kind?` (required without `departure_id`; with it, the departure's kind is stored), `label_ar?`, `document_kind?`, `applies_to?` (`all`), `is_mandatory?` (`true`), `min_validity_months?`, `sort_order?` (default: last) | the row |
+| PATCH | `/document-requirements/:id` | `visa.write` | any of `code`, `label`, `label_ar`, `document_kind`, `applies_to`, `is_mandatory`, `min_validity_months`, `sort_order` | the row. Sending what is stored writes nothing |
+| DELETE | `/document-requirements/:id` | `visa.write` | — | `{ ok: true }`. Refused (`requirement_in_use`) once a check of this requirement was acted on: make it optional instead |
+| POST | `/departures/:id/document-requirements/copy-defaults` | `visa.write` | — | `{ items, total, source: "departure", copied }`. Copies into the departure's own list the defaults of its kind whose `code` it does not have yet. When the departure had no list of its own, the checks already recorded against the defaults move to the copies. Safe to repeat |
+
+Creating, deleting a requirement or changing its `applies_to` realigns the checks of the travellers concerned (those of the departure; for a
+default, those of files of that kind whose trip is not over): missing rows are created, untouched rows that no longer apply are removed.
+
+## Sync
+
+Safe to repeat. Also run by itself when the bookings module announces `confirmed`, `updated`, `traveller_cancelled` or `cancelled`.
+
+| method | address | permission | answers |
+|---|---|---|---|
+| POST | `/departures/:id/documents/sync` | `visa.write` | the result below, for every file of the departure |
+| POST | `/bookings/:id/documents/sync` | `visa.write` | the result below, for one file |
+
+Result: `{ travellers, checks_created, checks_removed, visa_cases_created, visa_cases_reopened, visa_cases_cancelled, visa_cases_to_cancel }`.
+
+- **Checks**: every traveller who travels gets a `document_check` (status `missing`) for each requirement that applies to them. A check
+  nobody acted on (status `missing`, no note, no document, never signed) is removed when its requirement no longer applies or its traveller
+  no longer travels; a check someone acted on is kept as history and no longer counts.
+- **Visa cases** (one per traveller and `kind`):
+  - every traveller of an **Umrah departure** gets a case `kind: umrah`, `destination_country: SA`, `supplier_id` = the departure's Saudi company.
+    Until the case is submitted, `supplier_id` follows the company the departure names;
+  - a **visa line** (`booking_line.kind = visa`, not cancelled) on any file gives a case to the traveller it names (`traveller_id`), or to every
+    traveller of the file when it names none. Its kind is `details.visa_kind` (`umrah`, `tourist`, `schengen`, `transit`, `other`); without it:
+    `schengen` or `transit` when the line's label says so, `umrah` on an `umrah` / `umrah_service` file, else `tourist`.
+    `destination_country` is `details.country` (or `details.destination_country`) when it is a 2-letter code, `SA` for an Umrah visa, else the
+    departure's country. `supplier_id` is the line's supplier. Two visa lines of the same kind for one traveller share one case.
+- **A traveller who no longer travels** (cancelled, replaced, file cancelled) or whose visa line was removed: the case becomes `cancelled`
+  (`cancel_source: sync`) unless it is `approved` or `rejected`. An **approved** case stays approved and raises the work item
+  `visa_to_cancel` (on the `visa_case`, priority `high`): someone cancels the visa with the issuer, then cancels the case.
+- **A traveller who travels again**: a case the sync closed goes back to `not_started` (`visa_cases_reopened`), and an open `visa_to_cancel` is
+  closed. A case a person cancelled (`cancel_source: user`) stays cancelled.
+
+## Checklist of a traveller
+
+The checklist is computed from the requirements that apply today, so it is right even before any sync has run.
+Item: `id` (null while no `document_check` row exists: run a sync), `booking_traveller_id`, `requirement_id`, `status`
+(`missing`, `received`, `verified`, `rejected`, `waived`), `person_document_id`, `note`, `checked_by`, `checked_at`, `created_at`, `updated_at`,
+`requirement` {id, code, label, label_ar, document_kind, applies_to, is_mandatory, min_validity_months, sort_order} and `auto`.
+
+`auto` (null when the requirement names no `document_kind`): `{ document_kind, present, person_document_id, number, expires_on, required_until, valid, reason }`,
+read from the person's **newest** document of that kind (the one that expires last). `required_until` = the return date + `min_validity_months`
+(a passport without it: the agency's `passport_min_validity_months`; any other kind: 0). `reason`: `not_on_file`, `no_expiry_date` (passport
+without expiry date), `expires_too_soon`, or null when `valid`. It is a hint: it never changes a status by itself.
+
+`completeness`: `{ mandatory_total, mandatory_done, complete, blocking[] {requirement_id, code, label, status} }`. A mandatory document counts
+once it is `verified` or `waived`; `received` is not yet checked.
+
+| method | address | permission | body | answers |
+|---|---|---|---|---|
+| GET | `/travellers/:id/document-checks` | `visa.read` | — | `{ traveller {id, booking_id, booking_ref, booking_kind, booking_status, departure_id, person_id, pax_type, status, names, sex, birth_date, nationality, phone, is_live}, items, total, completeness }` |
+| POST | `/document-checks/:id/status` | `verified`, `waived`, or changing a check that is verified / waived: `visa.write`. `received`, `rejected`, `missing`: `visa.write` or (`visa.read` + `bookings.write`) | `to`*, `note?`, `person_document_id?` (a document of the same person and, when the requirement names a kind, of that kind; null unlinks) | the item. `rejected` needs a `note`. A note is kept only while the status does not move; `missing` unlinks the document. Sending what is stored writes nothing |
+| POST | `/departures/:id/documents/auto-verify` | `visa.write` | — | `{ received, checks[] {id, booking_traveller_id, requirement_id, person_document_id}, not_valid[] {id, booking_traveller_id, requirement_id, reason, expires_on, required_until} }`. Passport checks still `missing` whose traveller has a valid passport on file become `received` and are linked to it — never `verified`: a person verifies. Creates missing check rows first |
+
+## Documents board of a departure
+
+| method | address | permission | answers |
+|---|---|---|---|
+| GET | `/departures/:id/documents` | `visa.read` | `{ departure {id, code, title, kind, status, departs_on, returns_on, documents_deadline, days_to_documents_deadline}, requirements_source, requirements[] (requirement + applies_to_count + counts per status), travellers[] {traveller_id, booking_id, booking_ref, person_id, pax_type, is_lead, names (Latin and Arabic), sex, birth_date, phone, cells[], completeness}, totals {travellers, complete, incomplete, mandatory_total, mandatory_done, percent}, blocking[] {traveller_id, booking_id, booking_ref, first_name, last_name, phone, missing[]} }` |
+
+`cells` has one entry per column of `requirements`, in the same order: the checklist item, or null where the requirement does not apply to
+that traveller. `blocking` lists the travellers with a mandatory document not yet verified or waived.
+
+## Visa cases
+
+Case as answered: the `visa_case` columns (`id, booking_traveller_id, departure_id, kind, destination_country, status, supplier_id, application_ref,
+submitted_on, decided_on, visa_no, issued_on, enter_by, max_stay_days, entered_on, exited_on, rejection_reason, fee_minor, fee_currency, notes,
+cancelled_at, cancelled_by, cancel_reason, cancel_source, created_at, updated_at`) + `supplier_name`, `travel_start`, `travel_end` (the departure's
+dates, else the file's), `departure` {id, code, title, kind, status, visa_deadline} or null, `traveller` {id, person_id, booking_id, booking_ref,
+pax_type, is_live, first_name, last_name, first_name_ar, last_name_ar, sex, birth_date, nationality, phone, passport_no, passport_expires_on}
+and `warnings[]` {code, message}.
+
+| method | address | permission | body / query | answers |
+|---|---|---|---|---|
+| GET | `/visa-cases` | `visa.read` | query `departure_id?` (also accepted as `departure`), `status?` (one or several, comma-separated), `kind?`, `q?` (traveller name / phone / CIN, file ref, application ref, visa number, passport number), `booking_id?`, `traveller_id?`, `limit`, `offset` | `{ items, total }`, by travel date then name |
+| GET | `/visa-cases/:id` | `visa.read` | — | the case |
+| GET | `/departures/:id/visas` | `visa.read` | — | `{ departure {id, code, title, kind, status, departs_on, returns_on, visa_deadline, days_to_visa_deadline}, chain (Umrah departures, else null), counts {one number per status}, total, not_submitted, travellers_without_case (Umrah: travellers the sync has not given a case yet), warnings[] {code, message, count, visa_case_ids}, items }` |
+| PATCH | `/visa-cases/:id` | `visa.write` | any of `application_ref`, `submitted_on`, `decided_on`, `visa_no`, `issued_on`, `enter_by`, `max_stay_days` (1–3650), `fee_minor`, `fee_currency`, `notes`, `supplier_id`, `destination_country` (2 letters) | the case. Corrects data, never the status. Sending what is stored writes nothing |
+| POST | `/visa-cases/:id/status` | `visa.write` | `to`* + the fields of that move (below) | the case |
+| POST | `/departures/:id/visas/bulk-status` | `visa.write` | `ids`* (1–500 cases of this departure), `to`*, the shared fields of that move (never `visa_no`), `visa_numbers?` {case id: number} when approving, `application_refs?` {case id: reference} when submitting (overrides the shared `application_ref`) | `{ to, changed, unchanged[] (ids already in that status), items }`. All or nothing: one refusal answers `bulk_refused` and nothing is written. An id that is not a case of this departure: 404 |
+
+`chain`: `{ ok, missing[], saudi_company {id, name, licence_no, is_active} | null, nusuk_contract {id, reference, season_label, starts_on, ends_on, status} | null }`.
+
+### The machine
+
+`not_started → documents_pending → ready_to_submit → submitted → approved | rejected`, one step at a time; any state `→ cancelled`.
+Three moves back exist: `ready_to_submit → documents_pending` (a document turned out wrong), `rejected → documents_pending` (the request is prepared
+again: `application_ref`, `submitted_on`, `decided_on`, `rejection_reason` are cleared) and `cancelled → not_started` (a person reopens the case: it
+starts empty). Any other move: `bad_status`. A traveller who no longer travels: the case can only be cancelled (`not_travelling`).
+A field that does not belong to the move is refused (400).
+
+| to | accepts | needs |
+|---|---|---|
+| `documents_pending` | — | — |
+| `ready_to_submit` | — | every mandatory check of the traveller `verified` or `waived` (`documents_incomplete`, `details.missing` lists them). For `kind: umrah`: the chain (`chain_incomplete`, `details.missing` names the links) |
+| `submitted` | `application_ref`, `submitted_on` | the two conditions of `ready_to_submit` again, and `application_ref` or `submitted_on`, sent or already stored (`submission_details_required`). `submitted_on` defaults to today |
+| `approved` | `visa_no`, `issued_on`, `decided_on`, `enter_by`, `max_stay_days` | `visa_no` and `issued_on`, sent or already stored (`approval_details_required`, `details.missing`). `decided_on` defaults to `issued_on`. `enter_by` and `max_stay_days` are stored as given: they are the issuer's decision, not a rule |
+| `rejected` | `reason`, `decided_on` | `reason` (`reason_required`), stored in `rejection_reason`. `decided_on` defaults to today |
+| `cancelled` | `reason` | — . Stores `cancelled_at`, `cancelled_by`, `cancel_reason`, `cancel_source: user`; closes an open `visa_to_cancel` |
+| `not_started` | — | from `cancelled` only |
+
+**The chain of an Umrah visa.** For a case of an Umrah departure: the departure's `saudi_company_id` and `nusuk_contract_id`. For an Umrah visa
+sold without an Umrah departure: the case's `supplier_id` and that company's Nusuk contract that best fits the travel dates. Links
+(`details.missing`): `saudi_company_missing`, `saudi_company_wrong_kind` (not a `saudi_umrah_company`), `saudi_company_inactive`,
+`nusuk_contract_missing`, `nusuk_contract_wrong_kind` (not `nusuk_agent`), `nusuk_contract_other_company`, `nusuk_contract_not_active`,
+`nusuk_contract_not_covering_dates` (its `starts_on`–`ends_on` must cover departure day to return day; an empty side covers everything).
+
+### Warnings
+
+On each case (`warnings`) and summed on the board. Cancelled and rejected cases, and cases of travellers who no longer travel, carry none.
+
+| code | when | work item |
+|---|---|---|
+| `enter_by_before_departure` | `enter_by` is before the departure day and no entry is recorded | kind `enter_by_before_departure` on the `visa_case`, priority `high` |
+| `stay_exceeds_visa` | the return day is after (start of stay) + `max_stay_days`, and no exit is recorded. Start of stay = `entered_on` once recorded; before that, the departure day, or `enter_by` when it is earlier | kind `stay_exceeds_visa` on the `visa_case`, priority `high` |
+| `visa_deadline_near` | the departure's `visa_deadline` is 7 days away or less (or passed), the case is `not_started`, `documents_pending` or `ready_to_submit`, and the departure is not completed or cancelled | none |
+
+The two work items are raised and closed by the server whenever a case is written (PATCH, status, bulk, entry, exit), by every sync, and by
+the job `visa.alerts` (every hour, for trips not over for more than 30 days), which is how a change of the departure's dates made in another
+module is picked up. Reading a board writes nothing; the warnings on the boards are always computed live.
+
+## Travel tracking
+
+| method | address | permission | body | answers |
+|---|---|---|---|---|
+| POST | `/visa-cases/:id/entry` | `visa.write` | `entered_on`* (a day, or null to remove) | the case. Needs an `approved` case (`not_approved`); not after today (`date_in_future`); not after a recorded exit (`exit_before_entry`); cannot be removed while an exit is recorded (`exit_recorded`) |
+| POST | `/visa-cases/:id/exit` | `visa.write` | `exited_on`* (a day, or null to remove) | the case. Needs an entry (`not_entered`), on or after it (`exit_before_entry`), not after today (`date_in_future`) |
+| GET | `/departures/:id/visas/still-abroad` | `visa.read` | — | `{ departure, today, items[], total, overstayed }`. Once today is after the return day: every case of the departure with an entry and no exit — `visa_case_id, kind, status, visa_no, entered_on, enter_by, max_stay_days, booking_traveller_id, person_id, booking_id, booking_ref, names, sex, phone, emergency_name, emergency_phone, passport_no, days_since_return, stay_until` (`entered_on + max_stay_days`, null when unknown), `overstayed`, `days_left`. Empty until the return day has passed |
+
+## Passports in custody
+
+Every hand-over is one line of `passport_custody`; the last line of a person says where their passport is (`v_passport_location`).
+`holder`: `agency`, `partner`, `guide`, `customer`, `lost`, or `none` when the passport was never handled.
+
+| action | holder after | rule |
+|---|---|---|
+| `received_from_customer` | `agency` | refused when the agency already holds it (`already_in_custody`) |
+| `returned_from_partner` | `agency` | refused when the agency already holds it (`already_in_custody`). Also the way a passport comes back from a guide, or is found after a loss. Without `counterparty`, the line takes the name of whoever had it |
+| `sent_to_partner` | `partner` | the agency must hold it (`not_in_custody`); `counterparty` required (`counterparty_required`) |
+| `handed_to_guide` | `guide` | the agency must hold it (`not_in_custody`); `counterparty` required (`counterparty_required`) |
+| `returned_to_customer` | `customer` | the agency must hold it (`not_in_custody`) |
+| `lost` | `lost` | always accepted. Raises the work item `passport_lost` on the `person`, priority `urgent`; it is closed when the passport comes in again |
+
+| method | address | permission | body / query | answers |
+|---|---|---|---|---|
+| POST | `/passports/moves` | `visa.write`; `received_from_customer` and `returned_to_customer` also with `visa.read` + `bookings.write` | `person_ids` or `traveller_ids`* (one of the two, 1–500), `action`*, `counterparty?` (≤ 200), `location?` (≤ 200), `note?` | `{ action, holder, moved, ids[], items[] }`. One line per person (a person named twice counts once), dated now, linked to the person's newest passport on file (or to none) and, with `traveller_ids`, to the traveller. All or nothing: if the rule refuses one person, nothing is recorded and `details.persons` lists who and their holder |
+| GET | `/passports` | `visa.read` | query `departure_id?`, `holder?`, `q?` (name, phone, CIN, passport number), `limit`, `offset` | `{ items, total, counts {one number per holder} }`. With `departure_id`: one row per traveller of the departure who travels, handled or not (`holder: none`). Without: every person whose passport was ever handled (`holder=none` then needs `departure_id`). Row: `person_id, first_name, last_name, first_name_ar, last_name_ar, nationality, phone, holder, last_action, last_at, counterparty, location, person_document_id, passport_no, passport_expires_on, booking_traveller_id, booking_id, booking_ref` (the last three with `departure_id` only). `counts` ignores the `holder` filter |
+| GET | `/persons/:id/passport-custody` | `visa.read` | — | `{ person, current {holder, last_action, last_at, counterparty, location, person_document_id, booking_traveller_id}, items[], total }`, newest line first |
+| GET | `/passports/slip` | `visa.read` | query `ids`* (comma-separated ids of custody lines, as answered by `moves`) | `{ agency {legal_name, trade_name, licence_type, licence_no, city, address, phone, email}, action, direction (incoming / outgoing), counterparty, location, date (agency day), handled_by[] {id, full_name}, passports[] {passport_custody_id, person_id, names (Latin and Arabic), nationality, passport_no, passport_expires_on, booking_ref, at, note}, total }`. The lines must be one hand-over: same action, same counterparty, same day (`slip_mixed`). An unknown id: 404 |
+
+Custody line (`items` of `moves` and of the history): `id, person_id, person_document_id, booking_traveller_id, action, holder, at, location, counterparty, user_id, user_name, note,
+created_at, first_name, last_name, first_name_ar, last_name_ar, nationality, phone, passport_no, passport_expires_on, booking_ref`.
+
+## Manifest
+
+One line per traveller who travels, by family name.
+
+| method | address | permission | query | answers |
+|---|---|---|---|---|
+| GET | `/departures/:id/manifest` | `visa.read` | `stay_id?`, `format?` `json` (default) or `csv` | json: `{ departure, stay (the stay asked for, else null), rooming_plan {id, version, status, published_at, sent_at} or null, stays[] (all stays of the departure), items[], total, totals {men, women, adults, children, infants, without_passport, without_visa, without_room} }`. Item: `no, traveller_id, booking_id, booking_ref, person_id, pax_type, is_lead, first_name, last_name, first_name_ar, last_name_ar, sex, birth_date, nationality, passport_no, passport_expires_on, visa_no, phone, tier_id, tier_code, tier_name, stay_id, stay_city, hotel_name, room_label, hotel_room_no, mahram_person_id, mahram_name`. csv: the file `manifeste-<code>[-<city>].csv` |
+| GET | `/departures/:id/manifest/airline` | `visa.read` | `format?` `json` (default) or `csv` | json: `{ departure, items[], total, incomplete }`. Item: `no, traveller_id, person_id, booking_ref, name, last_name, first_name, title, birth_date, passport_no, passport_expires_on, nationality, missing[]`. csv: the file `liste-compagnie-<code>.csv` with `NO;NAME;DATE OF BIRTH;PASSPORT NO;PASSPORT EXPIRY;NATIONALITY` |
+
+- **Passport**: the person's newest passport (the one that expires last). **Visa number**: the traveller's approved visa case.
+- **Room**: `room.label` and `room.hotel_room_no` from the newest plan of the stay whose status is `published`, `sent_to_hotel` or `locked`
+  (drafts and superseded plans are ignored); empty when the stay has no such plan or the traveller is not placed in it.
+  With `stay_id`: that stay, and when the stay belongs to one tier, only the travellers of that tier are listed. Without: each traveller's first stay.
+- **Airline name**: `LASTNAME/FIRSTNAME TITLE`, capital Latin letters and spaces only (accents removed). The names printed on the passport
+  (`surname_latin`, `given_names_latin`) are used when both are on file, else the person's names. `TITLE` by age on the day of departure:
+  `INF` under 2, `CHD` under 12, else `MR` / `MRS` from the person's sex (or civility when no sex is recorded). Without a birth date the
+  traveller's `pax_type` decides. When nothing says whether it is `MR` or `MRS`, the title is left out and `missing` contains `title`.
+- **CSV**: semicolon-separated, UTF-8 with a byte-order mark, CRLF line ends, dates `YYYY-MM-DD`. A cell a spreadsheet would run as a formula
+  is prefixed with an apostrophe (phone numbers keep their `+`).
+
+## Codes (422 unless said otherwise)
+
+| code | meaning | `details` |
+|---|---|---|
+| `duplicate` (409) | the list already has a requirement with this `code` | `field: "code"` |
+| `requirement_in_use` | deleting a requirement that checks were recorded against | `checks` |
+| `departure_locked` | the departure is completed or cancelled: its own list no longer changes | `status` |
+| `not_travelling` | the traveller no longer travels: their checks are closed, their visa case can only be cancelled | |
+| `check_not_applicable` | the check belongs to a requirement that no longer applies to the traveller | |
+| `note_required` | rejecting a document without saying why | |
+| `document_not_of_traveller` | `person_document_id` is on another person's file | |
+| `document_wrong_kind` | `person_document_id` is not of the kind the requirement names | `expected`, `got` |
+| `bad_status` | a move the machine does not have | `from`, `to`, `allowed` |
+| `documents_incomplete` | mandatory documents not verified or waived | `visa_case_id`, `booking_traveller_id`, `missing[]` {requirement_id, code, label, status} |
+| `chain_incomplete` | Umrah: the Saudi company or the Nusuk contract is missing or not valid on the travel dates | `visa_case_id`, `missing[]` (links), `saudi_company`, `nusuk_contract` |
+| `submission_details_required` | neither `application_ref` nor `submitted_on` | `missing` |
+| `approval_details_required` | `visa_no` or `issued_on` missing | `missing` |
+| `reason_required` | rejecting a visa case without a reason | |
+| `date_in_future` | `submitted_on`, `issued_on`, `decided_on`, `entered_on` or `exited_on` after today | `field`, `value`, `today` |
+| `bulk_refused` | at least one case of the batch cannot move; nothing was written | `to`, `failures[]` {id, traveller, booking_ref, code, message, details} |
+| `case_closed` | changing anything but `notes` on a cancelled case | |
+| `supplier_from_departure` | changing the supplier of an Umrah case of an Umrah departure (change the departure's Saudi company) | |
+| `not_approved` | recording an entry on a case that is not approved | `status` |
+| `not_entered` | recording an exit without an entry | |
+| `exit_before_entry` | the exit would be before the entry | |
+| `exit_recorded` | removing an entry while an exit is recorded | |
+| `not_in_custody` | sending, handing to a guide or giving back a passport the agency does not hold | `action`, `persons[]` {person_id, name, holder} |
+| `already_in_custody` | receiving a passport the agency already holds | `action`, `persons[]` {person_id, name, holder} |
+| `counterparty_required` | sending to a partner or handing to a guide without saying to whom | |
+| `slip_mixed` | the lines asked for are not one hand-over | `differs[]` (`action`, `counterparty`, `day`) |
+
+## Work items
+
+| kind | on | priority | raised when | closed when |
+|---|---|---|---|---|
+| `visa_to_cancel` | `visa_case` | high | a traveller with an approved visa no longer travels | the case is cancelled, or the traveller travels again |
+| `enter_by_before_departure` | `visa_case` | high | the warning of that name appears | it disappears |
+| `stay_exceeds_visa` | `visa_case` | high | the warning of that name appears | it disappears |
+| `passport_lost` | `person` | urgent | a passport is declared lost | it comes in again (`received_from_customer`, `returned_from_partner`) |
+
+## Journal
+
+`document_requirement.created`, `.updated` (`detail.changed`), `.deleted` (on the `document_requirement`); `departure.document_requirements_copied`
+(on the `departure`); `visa.documents_synced` (on the `departure` or the `booking`, with the result, only when something changed);
+`document_check.status_changed` (on the `document_check`; `detail.from`, `detail.to`, `auto: true` when auto-verify did it);
+`visa_case.status_changed` (on the `visa_case`; `detail.from`, `detail.to`, what the move stored, and `cancel_source: "sync"` or `by: "sync"` when
+the sync did it); `visa_case.updated` (`detail.changed` {field: {from, to}}); `visa_case.entry_recorded`, `visa_case.exit_recorded` (`detail.from`, `detail.to`);
+`passport.moved` (on the `person`, one line per passport; `detail.action`, `from_holder`, `to_holder`, `counterparty`, `location`, `passport_custody_id`, `person_document_id`).
+
+## Not built
+
+- A passport movement is always dated at the moment it is recorded: there is no way to record yesterday's hand-over with yesterday's date.
+- Entries and exits are recorded one case at a time (no group endpoint).
+- The slip is data for the screen that prints it; the server renders no PDF.
+- `visa_deadline_near` is a warning on the boards only: it raises no work item.

@@ -1,0 +1,11 @@
+{
+  "name": "@voyage/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The agencies' application driven end to end without a browser: the real screens in jsdom against the real server and a real database.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

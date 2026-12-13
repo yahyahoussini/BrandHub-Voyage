@@ -1,0 +1,27 @@
+# What never goes into the container build (see deploy/docker/Dockerfile: the build context is the repository root).
+
+# Version history and anything installed or built on this machine: the image builds its own.
+.git
+**/node_modules
+**/dist
+**/.vite
+**/.vite-temp
+**/*.tsbuildinfo
+release
+coverage
+
+# Data and secrets: never in an image.
+var
+data
+**/.env
+**/.env.*
+!**/.env.example
+**/voyage.env
+**/voyage.docker.env
+**/*.dump
+**/*.log
+
+# Not needed to build.
+**/.DS_Store
+.editorconfig
+.nvmrc

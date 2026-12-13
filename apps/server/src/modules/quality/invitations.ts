@@ -4,9 +4,10 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Row } from '../../core/db';
 import { notFound, ruleViolation } from '../../core/errors';
-import { type Ctx, branchClause, route, zId, zIdParams, zListQuery } from '../../core/http';
+import { type Ctx, RawResponse, branchClause, route, zId, zIdParams, zListQuery } from '../../core/http';
 import { newToken, sha256 } from '../../core/security';
-import { INVITATION_STATES, INVITATION_STATE_SQL, INVITATION_TTL_DAYS, SENT_VIA, type SentVia, TRIP_LABEL_SQL, agencyToday, invitationMessage, likePattern } from './shared';
+import { agencyToday } from '../../domain/clock';
+import { INVITATION_STATES, INVITATION_STATE_SQL, INVITATION_TTL_DAYS, SENT_VIA, type SentVia, TRIP_LABEL_SQL, invitationMessage, likePattern } from './shared';
 
 const PERSON_COLUMNS = 'p.id AS person_id, p.first_name, p.last_name, p.phone, p.phone2, p.whatsapp, p.email';
 
@@ -14,6 +15,15 @@ interface Recipient {
   booking: { id: string; ref: string; trip_label: string | null };
   travellerId: string | null;
   person: Row;
+}
+
+/**
+ * An answer that carries raw tokens. route() keeps the JSON answer of a POST sent with an Idempotency-Key in the
+ * database, which would store the tokens in clear; a RawResponse is not kept. Repeating the same key then answers
+ * { ok: true } without issuing a second link: the token was given once, and a lost one is replaced by inviting again.
+ */
+function answeredOnce(result: unknown): RawResponse {
+  return new RawResponse('application/json; charset=utf-8', JSON.stringify(result));
 }
 
 async function alreadyAnswered(ctx: Ctx, bookingId: string, personId: string): Promise<boolean> {
@@ -24,10 +34,9 @@ async function alreadyAnswered(ctx: Ctx, bookingId: string, personId: string): P
 async function issueInvitation(ctx: Ctx, recipient: Recipient, sentVia: SentVia | null): Promise<Row> {
   const { booking, person } = recipient;
   // Only the newest link of a person on a file works: a link sent again replaces the one that was lost.
-  const replaced = await ctx.db.exec('UPDATE feedback_invitation SET expires_at = $3 WHERE booking_id = $1 AND person_id = $2 AND used_at IS NULL AND expires_at > $3', [
+  const replaced = await ctx.db.exec('UPDATE feedback_invitation SET expires_at = now() WHERE booking_id = $1 AND person_id = $2 AND used_at IS NULL AND expires_at > now()', [
     booking.id,
     person.person_id,
-    ctx.now,
   ]);
   const token = newToken();
   const { token_hash: _hash, ...invitation } = await ctx.db.insert('feedback_invitation', {
@@ -47,13 +56,13 @@ async function issueInvitation(ctx: Ctx, recipient: Recipient, sentVia: SentVia 
     sentVia,
     person: { first_name: person.first_name, phone: person.phone, phone2: person.phone2, whatsapp: person.whatsapp, email: person.email },
   });
-  // Nothing leaves the system by itself: the line records what was prepared for the agent to send.
+  // Nothing leaves the system by itself: the line records what was prepared for the agent to send by hand.
   await ctx.db.insert('message_log', {
     channel: message.channel,
     to_address: message.to_address,
     template: 'feedback_invitation',
     body: message.body,
-    status: 'draft',
+    status: 'prepared',
     entity_type: 'feedback_invitation',
     entity_id: invitation.id,
     created_by: ctx.userId,
@@ -160,7 +169,7 @@ export function registerInvitationRoutes(app: FastifyInstance): void {
       if (await alreadyAnswered(ctx, booking.id, personId)) throw ruleViolation('already_answered', 'This person already gave feedback on this booking');
 
       const person = await ctx.db.one(`SELECT ${PERSON_COLUMNS} FROM person p WHERE p.id = $1`, [personId], 'Person');
-      return issueInvitation(ctx, { booking: { id: booking.id, ref: booking.ref, trip_label: booking.trip_label }, travellerId, person }, body.sent_via ?? null);
+      return answeredOnce(await issueInvitation(ctx, { booking: { id: booking.id, ref: booking.ref, trip_label: booking.trip_label }, travellerId, person }, body.sent_via ?? null));
     },
   });
 
@@ -178,7 +187,7 @@ export function registerInvitationRoutes(app: FastifyInstance): void {
       );
       if (!departure) throw notFound('Departure');
       if (departure.status === 'cancelled') throw ruleViolation('departure_cancelled', 'This departure was cancelled: there is no trip to review');
-      const { today } = await agencyToday(ctx.db, ctx.agencyId);
+      const today = await agencyToday(ctx.db, ctx.agencyId);
       if (!body.force && today <= departure.returns_on) {
         throw ruleViolation('trip_not_finished', 'Feedback is asked after the return date. Send force: true to invite before the group is back.', {
           returns_on: departure.returns_on,
@@ -213,7 +222,7 @@ export function registerInvitationRoutes(app: FastifyInstance): void {
         }
         items.push(await issueInvitation(ctx, { booking: { id: c.id, ref: c.ref, trip_label: departure.title }, travellerId: c.traveller_id, person: c }, body.sent_via ?? null));
       }
-      return { departure_id: departure.id, items, total: items.length, skipped };
+      return answeredOnce({ departure_id: departure.id, items, total: items.length, skipped });
     },
   });
 }

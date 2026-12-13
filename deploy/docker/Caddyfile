@@ -1,0 +1,32 @@
+# Caddy inside Docker Compose (service "caddy", started with --profile tls).
+# The names and the allowed address(es) come from voyage.docker.env; nothing to edit here.
+# Same rules as ../server-config/Caddyfile, with the program reached by its service name "app".
+
+# PUBLIC: the agencies' application.
+{$AGENCY_HOST} {
+	encode zstd gzip
+
+	request_body {
+		max_size 11MB
+	}
+
+	reverse_proxy app:8080 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Host {host}
+	}
+}
+
+# PRIVATE: the back office. Only the listed address(es) get in; everybody else gets "403 Forbidden".
+{$CONSOLE_HOST} {
+	encode zstd gzip
+
+	header X-Robots-Tag "noindex, nofollow, noarchive"
+
+	@not_me not remote_ip {$CONSOLE_PROXY_ALLOWED_IPS}
+	respond @not_me "Forbidden" 403
+
+	reverse_proxy app:8080 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Host {host}
+	}
+}

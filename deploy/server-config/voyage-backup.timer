@@ -1,0 +1,14 @@
+# BrandHub Voyage: starts voyage-backup.service every night.
+# Next run:  systemctl list-timers voyage-backup.timer
+
+[Unit]
+Description=BrandHub Voyage nightly backup
+
+[Timer]
+# Every night at 02:30, server time. Persistent: if the server was off at that time, the backup runs at the next start.
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

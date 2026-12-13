@@ -2,10 +2,10 @@
 // checkRoom / checkPlan / placementProblems, so a rule is written once.
 //
 // Vocabulary
-//   blocking  a placement that causes it is refused, unless the rule is overridable and the traveller placed carries an override
-//   warning   allowed; shown on the board
+//   blocking        a placement that causes it is refused, unless the rule is overridable and the placement carries an override for it
+//   warning         allowed; shown on the board
 //   blocks_publish  the plan cannot be published while it stands
-//   overridden  the violation still describes the room, but it no longer holds once the occupants carrying an override are set aside
+//   overridden      the violation still describes the room, but someone with the right accepted it, with a reason, for the travellers concerned
 import type { PaxType, RoomGenderTag } from '@voyage/shared';
 
 export type Sex = 'M' | 'F';
@@ -28,8 +28,8 @@ export interface RuleOccupant {
   /** The room size bought: 1 to 6, 0 = no bed. */
   occupancy: number;
   uses_bed: boolean;
-  /** A rule was knowingly overridden for this placement (room_assignment.override_reason is set). */
-  overridden: boolean;
+  /** The rules knowingly overridden for this placement (room_assignment.override_codes); empty when there is no override. */
+  overrides: readonly string[];
   /** No longer travels on this stay: cancelled, booking not confirmed any more, or moved to another tier. */
   gone?: boolean;
 }
@@ -57,17 +57,7 @@ export interface RuleContext {
   apart: readonly Pair[];
 }
 
-export const ROOM_VIOLATION_CODES = [
-  'over_capacity',
-  'traveller_gone',
-  'sex_unknown',
-  'gender_tag_mismatch',
-  'mixed_sex',
-  'child_without_family',
-  'apart_request',
-  'occupancy_mismatch',
-  'underfilled',
-] as const;
+export const ROOM_VIOLATION_CODES = ['over_capacity', 'traveller_gone', 'sex_unknown', 'gender_tag', 'mixed_sex', 'child_without_family', 'apart_request', 'occupancy_mismatch', 'underfilled'] as const;
 export const PLAN_VIOLATION_CODES = ['together_request', 'inventory_exceeded'] as const;
 export type ViolationCode = (typeof ROOM_VIOLATION_CODES)[number] | (typeof PLAN_VIOLATION_CODES)[number];
 
@@ -86,6 +76,10 @@ export interface Violation {
 }
 
 export const SIZE_NAMES: Record<number, string> = { 1: 'single', 2: 'double', 3: 'triple', 4: 'quad', 5: 'quint', 6: 'six-bed' };
+
+export function sizeName(capacity: number): string {
+  return SIZE_NAMES[capacity] ?? `${capacity}-bed`;
+}
 
 export function usesBed(paxType: PaxType): boolean {
   return paxType !== 'child_no_bed' && paxType !== 'infant';
@@ -160,10 +154,15 @@ function names(list: ReadonlyArray<RuleOccupant>): string {
   return list.map((o) => o.name ?? o.traveller_id).join(', ');
 }
 
+/** Two travellers of 12 or more, a man and a woman, who are not of one family. */
+function clash(a: RuleOccupant, b: RuleOccupant, groups: Map<string, number>): boolean {
+  return a.sex !== null && b.sex !== null && a.sex !== b.sex && isOfAge(a) && isOfAge(b) && groups.get(a.traveller_id) !== groups.get(b.traveller_id);
+}
+
 /** Men and women of 12 or more who share the room with someone of the other sex who is not of their family. */
-function mixedSexOffenders(present: readonly RuleOccupant[], groups: Map<string, number>): RuleOccupant[] {
-  const ofAge = present.filter((o) => o.sex !== null && isOfAge(o));
-  return ofAge.filter((o) => ofAge.some((p) => p.sex !== o.sex && groups.get(p.traveller_id) !== groups.get(o.traveller_id)));
+export function mixedSexOffenders<T extends RuleOccupant>(present: readonly T[], links: readonly FamilyLink[]): T[] {
+  const groups = familyGroups(present, links);
+  return present.filter((o) => present.some((p) => clash(o, p, groups)));
 }
 
 /** Occupants of a room tagged FAMILY who are not part of its family (the largest family group; the first one on a tie). */
@@ -218,6 +217,7 @@ export function checkRoom(room: RuleRoom, occupants: readonly RuleOccupant[], co
     message,
     ...(details ? { details } : {}),
   });
+  const accepted = (o: RuleOccupant, code: ViolationCode) => o.overrides.includes(code);
 
   // 1. Beds.
   const bedUsers = present.filter((o) => o.uses_bed);
@@ -230,31 +230,32 @@ export function checkRoom(room: RuleRoom, occupants: readonly RuleOccupant[], co
   const unknown = present.filter((o) => o.sex === null);
   if (unknown.length > 0) out.push(blocking('sex_unknown', unknown, `Sex is not recorded for ${names(unknown)}: complete the person record`));
 
-  // 7. A tag chosen by a person limits who may enter.
+  // 7. A tag chosen by a person limits who may enter. Children under 12 follow their family whatever the tag.
   if (!room.gender_tag_auto && (room.gender_tag === 'M' || room.gender_tag === 'F')) {
     const wrong = present.filter((o) => o.sex !== null && o.sex !== room.gender_tag && isOfAge(o));
     if (wrong.length > 0) {
-      out.push(blocking('gender_tag_mismatch', wrong, `${names(wrong)} cannot be placed in a ${room.gender_tag === 'M' ? "men's" : "women's"} room`, { gender_tag: room.gender_tag }));
+      out.push(blocking('gender_tag', wrong, `${names(wrong)} cannot be placed in a ${room.gender_tag === 'M' ? "men's" : "women's"} room`, { gender_tag: room.gender_tag }));
     }
   }
   if (!room.gender_tag_auto && room.gender_tag === 'FAMILY') {
     const outsiders = outsideTheFamily(present, groups);
-    if (outsiders.length > 0) out.push(blocking('gender_tag_mismatch', outsiders, `A family room takes one family: ${names(outsiders)} are not related to the others`, { gender_tag: 'FAMILY' }));
+    if (outsiders.length > 0) out.push(blocking('gender_tag', outsiders, `A family room takes one family: ${names(outsiders)} are not related to the others`, { gender_tag: 'FAMILY' }));
   }
 
-  // 2. Men and women.
-  const mixed = mixedSexOffenders(present, groups);
+  // 2. Men and women. Overridden when every man-woman pair outside one family has a placement that accepted it.
+  const mixed = present.filter((o) => present.some((p) => clash(o, p, groups)));
   if (mixed.length > 0) {
-    const kept = present.filter((o) => !o.overridden);
-    const stillMixed = mixedSexOffenders(kept, familyGroups(kept, context.familyLinks)).length > 0;
-    out.push(overridable('mixed_sex', 'blocking', mixed, !stillMixed, `Men and women who are not one family share this room: ${names(mixed)}`));
+    const open = mixed.some((o) => !accepted(o, 'mixed_sex') && mixed.some((p) => !accepted(p, 'mixed_sex') && clash(o, p, groups)));
+    out.push(overridable('mixed_sex', 'blocking', mixed, !open, `Men and women who are not one family share this room: ${names(mixed)}`));
   }
 
   // 3. Children sleep with an adult of their family.
   for (const child of present.filter(isChild)) {
     const group = groups.get(child.traveller_id);
     const hasFamilyAdult = present.some((o) => o !== child && isAdult(o) && groups.get(o.traveller_id) === group);
-    if (!hasFamilyAdult) out.push(overridable('child_without_family', 'blocking', [child], child.overridden, `${child.name ?? 'A child'} has no adult of their family in this room`));
+    if (!hasFamilyAdult) {
+      out.push(overridable('child_without_family', 'blocking', [child], accepted(child, 'child_without_family'), `${child.name ?? 'A child'} has no adult of their family in this room`));
+    }
   }
 
   // 4. Asked to be apart.
@@ -263,7 +264,7 @@ export function checkRoom(room: RuleRoom, occupants: readonly RuleOccupant[], co
     const first = byId.get(a);
     const second = byId.get(b);
     if (first && second && first !== second) {
-      out.push(overridable('apart_request', 'blocking', [first, second], first.overridden || second.overridden, `${names([first, second])} asked not to share a room`));
+      out.push(overridable('apart_request', 'blocking', [first, second], accepted(first, 'apart_request') || accepted(second, 'apart_request'), `${names([first, second])} asked not to share a room`));
     }
   }
 
@@ -271,7 +272,7 @@ export function checkRoom(room: RuleRoom, occupants: readonly RuleOccupant[], co
   for (const o of bedUsers) {
     if (o.occupancy >= 1 && o.occupancy !== room.capacity) {
       out.push(
-        overridable('occupancy_mismatch', 'warning', [o], o.overridden, `${o.name ?? 'A traveller'} bought a ${SIZE_NAMES[o.occupancy] ?? o.occupancy} and is in a ${SIZE_NAMES[room.capacity] ?? room.capacity}`, {
+        overridable('occupancy_mismatch', 'warning', [o], accepted(o, 'occupancy_mismatch'), `${o.name ?? 'A traveller'} bought a ${sizeName(o.occupancy)} and is in a ${sizeName(room.capacity)}`, {
           bought: o.occupancy,
           capacity: room.capacity,
         }),
@@ -296,34 +297,47 @@ export function checkRoom(room: RuleRoom, occupants: readonly RuleOccupant[], co
   return out;
 }
 
+export interface PlacementCheck {
+  /** Blocking violations no override lifts (beds, unknown sex, the room's own tag): the placement is refused. */
+  hard: Violation[];
+  /** Blocking violations a recorded override lifts: the placement is refused without one. */
+  needsOverride: Violation[];
+  /** Everything an override recorded with this placement covers: the ones above and the warnings that block publishing. */
+  overridable: Violation[];
+}
+
 /**
  * What stands in the way of one traveller being in a room. `occupantsAfter` is the room with the traveller in it.
- * A placement cannot lean on the overrides of the people already there: only the traveller's own override counts.
- *   refused        blocking violations that concern the traveller and that their own override does not cover
- *   needsOverride  overridable violations that concern the traveller (the reason given is recorded only when this is not empty)
+ * A placement cannot lean on the overrides of the people already there: only violations that concern the traveller
+ * count, judged as if nobody in the room carried an override.
  */
-export function placementProblems(room: RuleRoom, occupantsAfter: readonly RuleOccupant[], travellerId: string, context: RuleContext): { refused: Violation[]; needsOverride: Violation[] } {
-  const me = occupantsAfter.find((o) => o.traveller_id === travellerId);
+export function placementProblems(room: RuleRoom, occupantsAfter: readonly RuleOccupant[], travellerId: string, context: RuleContext): PlacementCheck {
   const raw = checkRoom(
     room,
-    occupantsAfter.map((o) => ({ ...o, overridden: false })),
+    occupantsAfter.map((o) => ({ ...o, overrides: [] })),
     context,
   );
   const mine = raw.filter((v) => v.traveller_ids.includes(travellerId));
   return {
-    refused: mine.filter((v) => v.level === 'blocking' && (!v.overridable || !me?.overridden)),
-    needsOverride: mine.filter((v) => v.overridable),
+    hard: mine.filter((v) => v.level === 'blocking' && !v.overridable),
+    needsOverride: mine.filter((v) => v.level === 'blocking' && v.overridable),
+    overridable: mine.filter((v) => v.overridable),
   };
 }
 
-/** The tag that describes a room's occupants: M, F, FAMILY (men and women of one family), MIXED (mixed by override), or null when it cannot be said. */
+/**
+ * The tag that describes a room's occupants: M, F, FAMILY (men and women of one family), MIXED (mixed by override),
+ * or null when it cannot be said. Children under 12 do not decide it while someone of 12 or more is in the room.
+ */
 export function deriveGenderTag(occupants: readonly RuleOccupant[], context: RuleContext): RoomGenderTag | null {
   const present = occupants.filter((o) => !o.gone);
   if (present.length === 0 || present.some((o) => o.sex === null)) return null;
   const ofAge = present.filter(isOfAge);
   const sexes = new Set((ofAge.length > 0 ? ofAge : present).map((o) => o.sex));
   if (sexes.size === 1) return [...sexes][0] as Sex;
-  return mixedSexOffenders(present, familyGroups(present, context.familyLinks)).length === 0 ? 'FAMILY' : 'MIXED';
+  if (mixedSexOffenders(present, context.familyLinks).length > 0) return 'MIXED';
+  // Boys and girls under 12 alone are a family room only when they are one family.
+  return ofAge.length > 0 || new Set(familyGroups(present, context.familyLinks).values()).size === 1 ? 'FAMILY' : 'MIXED';
 }
 
 export interface PlanInput {
@@ -385,7 +399,7 @@ export function checkPlan(input: PlanInput): Violation[] {
           blocks_publish: !input.inventoryOverridden,
           room_id: null,
           traveller_ids: [],
-          message: `${count} ${SIZE_NAMES[capacity] ?? capacity} rooms used, ${held} held`,
+          message: `${count} ${sizeName(capacity)} room${count > 1 ? 's' : ''} used, ${held} held`,
           details: { capacity, used: count, held },
         });
       }

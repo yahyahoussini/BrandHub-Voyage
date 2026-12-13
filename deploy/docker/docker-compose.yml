@@ -1,0 +1,90 @@
+# BrandHub Voyage with Docker Compose: the program + PostgreSQL 16, and Caddy for https if you ask for it.
+#
+# From this folder (deploy/docker):
+#   cp voyage.docker.env.example voyage.docker.env      then fill it in (it holds secrets: chmod 600, never committed)
+#   docker compose --env-file voyage.docker.env up -d --build                    program + database, reachable on 127.0.0.1:8080 only
+#   docker compose --env-file voyage.docker.env --profile tls up -d --build      the same + Caddy on ports 80 and 443 with certificates
+#
+# Without the "tls" profile, put your own web server in front of 127.0.0.1:8080 (the files in ../server-config work as they are).
+# Commands of the program:
+#   docker compose --env-file voyage.docker.env exec app node server.js create-admin you@example.com "Your Name"
+#   docker compose --env-file voyage.docker.env exec -e SEED_DEMO_ALLOW=1 app node server.js seed-demo
+# Backup of the database (uploaded files are in the volume "voyage-files"):
+#   docker compose --env-file voyage.docker.env exec -T db pg_dump -U voyage --format=custom voyage > voyage-db-$(date -u +%Y%m%d).dump
+
+name: voyage
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: voyage
+      POSTGRES_DB: voyage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in voyage.docker.env}
+    volumes:
+      - voyage-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voyage -d voyage"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        VOYAGE_COMMIT: ${VOYAGE_COMMIT:-unknown}
+    image: brandhub-voyage:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - voyage.docker.env
+    environment:
+      NODE_ENV: production
+      # Inside its container the program must listen on every interface; the port is published on 127.0.0.1 only (below).
+      HOST: 0.0.0.0
+      PORT: "8080"
+      DATABASE_URL: postgres://voyage:${POSTGRES_PASSWORD}@db:5432/voyage
+      DATA_DIR: /data
+      TRUST_PROXY: "1"
+      COOKIE_SECURE: "1"
+    volumes:
+      - voyage-files:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # Optional: https for both names, certificates by itself. Started only with "--profile tls".
+  caddy:
+    image: caddy:2
+    profiles: ["tls"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      AGENCY_HOST: ${AGENCY_HOST:?Set AGENCY_HOST in voyage.docker.env}
+      CONSOLE_HOST: ${CONSOLE_HOST:?Set CONSOLE_HOST in voyage.docker.env}
+      CONSOLE_PROXY_ALLOWED_IPS: ${CONSOLE_PROXY_ALLOWED_IPS:?Set CONSOLE_PROXY_ALLOWED_IPS in voyage.docker.env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  voyage-db:
+  voyage-files:
+  caddy-data:
+  caddy-config:

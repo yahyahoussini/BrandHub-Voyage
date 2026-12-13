@@ -1,0 +1,38 @@
+# BrandHub Voyage: one backup run (database + uploaded files). Started every night by voyage-backup.timer.
+#
+# Install:  sudo install -m 755 backup.sh /usr/local/bin/voyage-backup
+#           sudo install -d -o voyage -g voyage -m 750 /var/backups/voyage
+#           sudo cp voyage-backup.service voyage-backup.timer /etc/systemd/system/
+#           sudo systemctl daemon-reload && sudo systemctl enable --now voyage-backup.timer
+# By hand:  sudo systemctl start voyage-backup && sudo journalctl -u voyage-backup -n 20 --no-pager
+# A failed run shows in:  systemctl --failed
+
+[Unit]
+Description=BrandHub Voyage backup (database and uploaded files)
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=voyage
+Group=voyage
+# The database address and the uploaded-files folder: the same file the program reads.
+EnvironmentFile=/etc/voyage.env
+Environment=BACKUP_DIR=/var/backups/voyage
+# Archives older than this many days are deleted after each good backup.
+Environment=BACKUP_KEEP_DAYS=14
+ExecStart=/usr/local/bin/voyage-backup
+SyslogIdentifier=voyage-backup
+# A backup must not slow the application down.
+Nice=10
+IOSchedulingClass=idle
+
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/var/backups/voyage
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictSUIDSGID=true
+LockPersonality=true

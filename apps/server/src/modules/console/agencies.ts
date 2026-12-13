@@ -26,6 +26,7 @@ import {
   isOpen,
   likeEscape,
   zEmail,
+  zOptEmail,
   zPersonName,
   zReason,
   zSlug,
@@ -42,7 +43,7 @@ const createBody = z.strictObject({
   trade_name: zName,
   city: zOptText,
   phone: zOptText,
-  email: zEmail.nullish(),
+  email: zOptEmail,
   licence_type: zLicence.nullish(),
   licence_no: zOptText,
   owner_email: zEmail,
@@ -65,13 +66,16 @@ const identityBody = z.strictObject({
   city: zOptText,
   address: zOptText,
   phone: zOptText,
-  email: zEmail.nullish(),
+  email: zOptEmail,
   website: zOptText,
 });
 
-/** The account row, locked so two administrators cannot change its state at the same moment. */
+/**
+ * The account row, locked so two administrators cannot change its state at the same moment. NO KEY UPDATE: the
+ * agency's own people keep writing their rows (which only reference the agency) while the console holds it.
+ */
 async function lockAgency(db: Db, id: string): Promise<Row> {
-  return db.one(`SELECT ${AGENCY_COLUMNS.join(', ')} FROM agency WHERE id = $1 FOR UPDATE`, [id], 'Agency');
+  return db.one(`SELECT ${AGENCY_COLUMNS.join(', ')} FROM agency WHERE id = $1 FOR NO KEY UPDATE`, [id], 'Agency');
 }
 
 async function revokeAgencySessions(db: Db, agencyId: string): Promise<number> {

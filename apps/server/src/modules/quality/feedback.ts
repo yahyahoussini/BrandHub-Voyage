@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Row } from '../../core/db';
 import { notFound, ruleViolation } from '../../core/errors';
 import { type Ctx, branchClause, route, zDate, zId, zIdParams, zListQuery, zOptText, zQueryBool } from '../../core/http';
-import { REVIEW_STATUSES, type ReviewStatus, agencyToday, dayRangeClause, likePattern } from './shared';
+import { REVIEW_STATUSES, type ReviewStatus, dayRangeClause, likePattern } from './shared';
 
 const REVIEW_SELECT = `
   SELECT pr.*, f.rating_overall, f.comment, f.would_recommend, f.consent_publish, f.submitted_at, f.booking_id, f.departure_id,
@@ -19,9 +19,22 @@ function rate(part: number, whole: number): number | null {
   return whole > 0 ? Math.round((part * 10_000) / whole) : null;
 }
 
-async function moderate(ctx: Ctx, id: string, to: ReviewStatus, allowedFrom: ReviewStatus[]): Promise<Row> {
-  const review = await ctx.db.maybeOne('SELECT pr.id, pr.status, pr.display_name, f.consent_publish FROM public_review pr JOIN feedback f ON f.id = pr.feedback_id WHERE pr.id = $1 FOR UPDATE OF pr', [id]);
+// A review belongs to the branch of the file it is about, like the feedback it came from.
+const REVIEW_SCOPE_FROM = `FROM public_review pr JOIN feedback f ON f.id = pr.feedback_id LEFT JOIN booking b ON b.id = f.booking_id`;
+
+/** The review, held until the transaction ends. 404 when it is another agency's, or about a file of a branch the caller does not work in. */
+async function lockReview(ctx: Ctx, id: string): Promise<Row> {
+  const params: unknown[] = [id];
+  const review = await ctx.db.maybeOne(
+    `SELECT pr.id, pr.status, pr.display_name, f.consent_publish ${REVIEW_SCOPE_FROM} WHERE pr.id = $1${branchClause(ctx, 'b.branch_id', params)} FOR UPDATE OF pr`,
+    params,
+  );
   if (!review) throw notFound('Review');
+  return review;
+}
+
+async function moderate(ctx: Ctx, id: string, to: ReviewStatus, allowedFrom: ReviewStatus[]): Promise<Row> {
+  const review = await lockReview(ctx, id);
   if (!allowedFrom.includes(review.status)) {
     throw ruleViolation('bad_status', `A review that is ${review.status} cannot become ${to}`, { from: review.status, to });
   }
@@ -64,10 +77,8 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
         params.push(query.would_recommend);
         where += ` AND f.would_recommend = $${params.length}`;
       }
-      if (query.from || query.to) {
-        const { tz } = await agencyToday(ctx.db, ctx.agencyId);
-        where += dayRangeClause('f.submitted_at', params, tz, query.from, query.to);
-      }
+      // A day in the filter is a day on the agency's calendar.
+      where += dayRangeClause('f.submitted_at', params, ctx.agency.timezone, query.from, query.to);
       if (query.q) {
         params.push(likePattern(query.q));
         where += ` AND (lower(coalesce(f.comment, '')) LIKE $${params.length} OR lower(coalesce(b.ref, '')) LIKE $${params.length}
@@ -143,7 +154,7 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
     query: zListQuery.extend({ status: z.enum(REVIEW_STATUSES).optional() }),
     handler: async (ctx, { query }) => {
       const params: unknown[] = [];
-      let where = 'WHERE true';
+      let where = `WHERE true${branchClause(ctx, 'b.branch_id', params)}`;
       if (query.status) {
         params.push(query.status);
         where += ` AND pr.status = $${params.length}`;
@@ -152,7 +163,7 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
         params.push(likePattern(query.q));
         where += ` AND (lower(pr.display_name) LIKE $${params.length} OR lower(pr.body) LIKE $${params.length})`;
       }
-      const total = await ctx.db.scalar<number>(`SELECT count(*)::int FROM public_review pr ${where}`, params);
+      const total = await ctx.db.scalar<number>(`SELECT count(*)::int ${REVIEW_SCOPE_FROM} ${where}`, params);
       params.push(query.limit, query.offset);
       const items = await ctx.db.query(`${REVIEW_SELECT} ${where} ORDER BY pr.created_at DESC, pr.id LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
       return { items, total };
@@ -183,6 +194,7 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
     body: z.strictObject({ agency_reply: zOptText }),
     handler: async (ctx, { params, body }) => {
       const reply = body.agency_reply ?? null;
+      await lockReview(ctx, params.id);
       await ctx.db.update('public_review', params.id, { agency_reply: reply, moderated_by: ctx.userId }, 'Review');
       await ctx.audit(reply ? 'review.replied' : 'review.reply_removed', 'public_review', params.id, reply ? "Réponse de l'agence à un avis" : "Réponse de l'agence retirée");
       return ctx.db.one(`${REVIEW_SELECT} WHERE pr.id = $1`, [params.id], 'Review');

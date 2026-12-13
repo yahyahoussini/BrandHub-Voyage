@@ -1,7 +1,6 @@
-// Pieces the quality routes share: closed lists that live only in the schema, the agency's calendar day,
+// Pieces the quality routes share: closed lists that live only in the schema, day filters on the agency's calendar,
 // and the text of the message an agent sends with a feedback link.
 import type { Locale } from '@voyage/shared';
-import type { Db } from '../../core/db';
 
 // Identical to the CHECK constraints of 0010_quality.sql (these lists are not in @voyage/shared).
 export const SENT_VIA = ['whatsapp', 'sms', 'email', 'printed', 'other'] as const;
@@ -23,11 +22,6 @@ export const INVITATION_STATE_SQL = `CASE WHEN fi.used_at IS NOT NULL THEN 'used
 
 /** What a booking is called in front of the customer: the departure's title, else the destination typed on the file. */
 export const TRIP_LABEL_SQL = `coalesce(d.title, nullif(btrim(b.destination_label), ''))`;
-
-/** The agency's time zone and its calendar day: "after the return date" is judged on the agency's clock, not the server's. */
-export async function agencyToday(db: Db, agencyId: string): Promise<{ tz: string; today: string }> {
-  return db.one<{ tz: string; today: string }>(`SELECT a.timezone AS tz, (now() AT TIME ZONE a.timezone)::date AS today FROM agency a WHERE a.id = $1`, [agencyId], 'Agency');
-}
 
 /** `AND column falls on a day between from and to (inclusive) of the agency's calendar`. Pushes its parameters. */
 export function dayRangeClause(column: string, params: unknown[], tz: string, from: string | undefined, to: string | undefined): string {

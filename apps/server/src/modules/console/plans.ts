@@ -3,7 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db, Row } from '../../core/db';
-import { conflict } from '../../core/errors';
+import { conflict, ruleViolation } from '../../core/errors';
 import { zCurrency, zIdParams, zListQuery, zMoney, zQueryBool } from '../../core/http';
 import { adminRoute, coversToday, likeEscape } from './shared';
 
@@ -112,7 +112,7 @@ export function registerPlanRoutes(app: FastifyInstance): void {
     params: zIdParams,
     body: patchBody,
     handler: async (ctx, { params, body }) => {
-      const before = await ctx.db.one('SELECT * FROM plan WHERE id = $1 FOR UPDATE', [params.id], 'Plan');
+      const before = await ctx.db.one('SELECT * FROM plan WHERE id = $1 FOR NO KEY UPDATE', [params.id], 'Plan');
       const changes: Record<string, { from: unknown; to: unknown }> = {};
       const patch: Row = {};
       for (const [key, value] of Object.entries(body)) {
@@ -124,6 +124,10 @@ export function registerPlanRoutes(app: FastifyInstance): void {
       }
       if (Object.keys(patch).length === 0) return planRow(ctx.db, params.id);
       if (patch.code) await assertCodeFree(ctx.db, patch.code, params.id);
+      // A period's price is per month or per year according to its plan: switching would silently reprice every period sold.
+      if (patch.billing_period && (await ctx.db.maybeOne('SELECT 1 FROM agency_subscription WHERE plan_id = $1 LIMIT 1', [params.id]))) {
+        throw ruleViolation('plan_in_use', 'Agencies are or were on this plan: its billing period can no longer change. Create a new plan instead.');
+      }
       await ctx.db.update('plan', params.id, patch, 'Plan');
       await ctx.audit('plan.updated', 'plan', params.id, { code: before.code, changes });
       return planRow(ctx.db, params.id);

@@ -1,0 +1,45 @@
+# BrandHub Voyage behind Caddy: the simplest path. Caddy gets the two certificates by itself, renews them,
+# and sends http:// visitors to https://.
+#
+# Install:  sudo cp Caddyfile /etc/caddy/Caddyfile
+#           (replace 203.0.113.10 below with your own IP address first)
+#           sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+#
+# Both names must already point to this server (DNS) and ports 80 and 443 must be open,
+# or Caddy cannot get the certificates.
+#
+# The two "header_up" lines replace whatever a visitor sent in those headers with what Caddy itself saw:
+# the program believes them (TRUST_PROXY=1), so they must never come from the visitor.
+
+# PUBLIC: the agencies' application.
+voyage.brandhub.ma {
+	encode zstd gzip
+
+	# The program accepts files up to 10 MB; a little above, so that a slightly larger file gets the application's own message.
+	request_body {
+		max_size 11MB
+	}
+
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Host {host}
+	}
+}
+
+# PRIVATE: your back office. Only your own IP address gets in; everybody else gets "403 Forbidden".
+voyage.brandhubos.cloud {
+	encode zstd gzip
+
+	# Search engines must never list this name.
+	header X-Robots-Tag "noindex, nofollow, noarchive"
+
+	# REPLACE WITH YOUR OWN IP. Several addresses: write them one after the other, separated by spaces.
+	# Keep the same address(es) in CONSOLE_ALLOWED_IPS in /etc/voyage.env: the program checks them a second time.
+	@not_me not remote_ip 203.0.113.10
+	respond @not_me "Forbidden" 403
+
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Host {host}
+	}
+}

@@ -1,6 +1,26 @@
-// Module "visa". Routes are declared with route(app, …) from core/http. See docs/ENGINEERING.md.
+// Module "visa": the paper chain of a trip. Which documents each traveller owes and where each one stands, the visa
+// cases up to the traveller's entry and exit, the passports the agency holds, and the manifests handed to hotels and airlines.
+// Endpoints and rule codes are listed in README.md.
 import type { FastifyInstance } from 'fastify';
+import { onBookingEvent } from '../../domain/hooks';
+import { registerJob } from '../../domain/jobs';
+import { refreshTripAlerts } from './alerts';
+import { registerCaseRoutes } from './cases';
+import { registerCheckRoutes } from './checks';
+import { registerManifestRoutes } from './manifest';
+import { registerPassportRoutes } from './passports';
+import { registerRequirementRoutes } from './requirements';
+import { onBookingChanged, registerSyncRoutes } from './sync';
+import { registerTravelRoutes } from './travel';
 
-export default async function visaModule(_app: FastifyInstance): Promise<void> {
-  // not built yet
+export default async function visaModule(app: FastifyInstance): Promise<void> {
+  onBookingEvent('visa', onBookingChanged);
+  registerJob('visa.alerts', 60, refreshTripAlerts);
+  registerRequirementRoutes(app);
+  registerSyncRoutes(app);
+  registerCheckRoutes(app);
+  registerCaseRoutes(app);
+  registerTravelRoutes(app);
+  registerPassportRoutes(app);
+  registerManifestRoutes(app);
 }

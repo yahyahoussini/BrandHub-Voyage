@@ -1,9 +1,10 @@
 // Exchange rates: one rate per currency and day, "1 unit = rate MAD". The dirham itself is always 1.
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { notFound, ruleViolation } from '../../core/errors';
+import { badRequest, notFound, ruleViolation } from '../../core/errors';
 import { route, zCurrency, zDate, zIdParams, zListQuery, zOptText } from '../../core/http';
-import { agencyClock, latestRate, zRate } from './shared';
+import { agencyToday } from '../../domain/clock';
+import { latestRate, likePattern, zRate } from './shared';
 
 const rateBody = z.strictObject({
   currency: zCurrency,
@@ -19,7 +20,8 @@ export function registerFxRoutes(app: FastifyInstance): void {
     handler: async (ctx, { query }) => {
       const params: unknown[] = [];
       let where = 'WHERE true';
-      if (query.q) { params.push(`%${query.q.toLowerCase()}%`); where += ` AND (lower(currency) LIKE $${params.length} OR lower(coalesce(source, '')) LIKE $${params.length})`; }
+      if (query.q) { params.push(likePattern(query.q)); where += ` AND (lower(currency) LIKE $${params.length} OR lower(coalesce(source, '')) LIKE $${params.length})`; }
+      if (query.from && query.to && query.from > query.to) throw badRequest('"from" is after "to"');
       if (query.currency) { params.push(query.currency); where += ` AND currency = $${params.length}`; }
       if (query.from) { params.push(query.from); where += ` AND valid_on >= $${params.length}::date`; }
       if (query.to) { params.push(query.to); where += ` AND valid_on <= $${params.length}::date`; }
@@ -34,7 +36,7 @@ export function registerFxRoutes(app: FastifyInstance): void {
     method: 'GET', url: '/fx-rates/latest', permission: 'finance.read',
     query: z.object({ currency: zCurrency, on: zDate.optional() }),
     handler: async (ctx, { query }) => {
-      const on = query.on ?? (await agencyClock(ctx.db, ctx.agencyId)).today;
+      const on = query.on ?? await agencyToday(ctx.db, ctx.agencyId);
       const rate = await latestRate(ctx.db, query.currency, on);
       if (!rate) throw notFound('Exchange rate');
       return { ...rate, on };
@@ -46,7 +48,7 @@ export function registerFxRoutes(app: FastifyInstance): void {
     method: 'POST', url: '/fx-rates', permission: 'finance.write', body: rateBody,
     handler: async (ctx, { body }) => {
       if (body.currency === 'MAD') throw ruleViolation('mad_rate_fixed', 'The dirham is always 1: it has no exchange rate');
-      const validOn = body.valid_on ?? (await agencyClock(ctx.db, ctx.agencyId)).today;
+      const validOn = body.valid_on ?? await agencyToday(ctx.db, ctx.agencyId);
       const row = await ctx.db.one(
         `INSERT INTO fx_rate (agency_id, currency, rate_to_mad, valid_on, source) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (agency_id, currency, valid_on) DO UPDATE SET rate_to_mad = EXCLUDED.rate_to_mad, source = EXCLUDED.source

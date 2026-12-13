@@ -3,18 +3,16 @@
 // handed over by a colleague has to be replaced before any work.
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { createPlatformAdmin } from '../../core/console';
+import { consoleRoute, createPlatformAdmin } from '../../core/console';
 import type { Db, Row } from '../../core/db';
 import { ruleViolation } from '../../core/errors';
 import { zIdParams, zListQuery, zQueryBool } from '../../core/http';
 import { hashPassword, temporaryPassword } from '../../core/security';
-import { adminRoute, likeEscape, zEmail, zPersonName } from './shared';
+import { ADMIN_STATE_COLUMNS, adminRoute, likeEscape, zEmail, zPersonName } from './shared';
 
 // Never the password hashes nor the authenticator secret.
 const ADMIN_COLUMNS = `
-  a.id, a.email, a.full_name, a.totp_enabled, a.is_active, a.last_login_at, a.created_at, a.updated_at,
-  (a.temporary_password_hash IS NOT NULL AND a.temporary_password_hash = a.password_hash) AS must_change_password,
-  (a.must_enrol_totp AND NOT a.totp_enabled) AS must_enrol_totp`;
+  a.id, a.email, a.full_name, a.totp_enabled, a.is_active, a.last_login_at, a.created_at, a.updated_at, ${ADMIN_STATE_COLUMNS}`;
 
 async function adminRow(db: Db, id: string): Promise<Row> {
   return db.one(`SELECT ${ADMIN_COLUMNS} FROM platform_admin a WHERE a.id = $1`, [id], 'Administrator');
@@ -30,12 +28,14 @@ function assertNotSelf(targetId: string, actorId: string, message: string): void
 
 /**
  * Switches an administrator off and signs them out. Never the caller, and never the last one who can still sign in:
- * two administrators switching each other off at the same moment are taken one after the other, and the second is refused.
+ * two administrators switching each other off at the same moment are taken one after the other, and when nobody
+ * else is active the second is refused.
  */
 export async function deactivateAdmin(db: Db, targetId: string, actorId: string): Promise<{ sessions_revoked: number }> {
   assertNotSelf(targetId, actorId, 'You cannot deactivate your own account');
-  // Same lock order for everyone, so concurrent calls queue instead of deadlocking.
-  await db.query('SELECT id FROM platform_admin ORDER BY id FOR UPDATE');
+  // Same lock order for everyone, so concurrent calls queue instead of deadlocking. NO KEY UPDATE: enough to keep two
+  // of these apart, and it does not wait for journal lines being written under an administrator's id.
+  await db.query('SELECT id FROM platform_admin ORDER BY id FOR NO KEY UPDATE');
   const target = await db.one('SELECT id, is_active FROM platform_admin WHERE id = $1', [targetId], 'Administrator');
   if (!target.is_active) throw ruleViolation('bad_status', 'This administrator is already deactivated');
   const others = await db.scalar<number>('SELECT count(*)::int FROM platform_admin WHERE is_active AND id <> $1', [targetId]);
@@ -45,12 +45,20 @@ export async function deactivateAdmin(db: Db, targetId: string, actorId: string)
 }
 
 async function activeTarget(db: Db, id: string): Promise<Row> {
-  const target = await db.one('SELECT id, email, is_active, totp_enabled FROM platform_admin WHERE id = $1 FOR UPDATE', [id], 'Administrator');
+  const target = await db.one('SELECT id, email, is_active, totp_enabled FROM platform_admin WHERE id = $1 FOR NO KEY UPDATE', [id], 'Administrator');
   if (!target.is_active) throw ruleViolation('admin_inactive', 'This administrator is deactivated: reactivate the account first');
   return target;
 }
 
 export function registerAdminRoutes(app: FastifyInstance): void {
+  // The caller's own account. The one endpoint of this module that answers while a temporary password or a missing
+  // authenticator holds the administrator back: it is how the screen learns which of the two to put right.
+  consoleRoute(app, {
+    method: 'GET',
+    url: '/admins/me',
+    handler: async (ctx) => adminRow(ctx.db, ctx.admin.id),
+  });
+
   adminRoute(app, {
     method: 'GET',
     url: '/admins',
@@ -108,7 +116,7 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     url: '/admins/:id/reactivate',
     params: zIdParams,
     handler: async (ctx, { params }) => {
-      const target = await ctx.db.one('SELECT id, email, is_active FROM platform_admin WHERE id = $1 FOR UPDATE', [params.id], 'Administrator');
+      const target = await ctx.db.one('SELECT id, email, is_active FROM platform_admin WHERE id = $1 FOR NO KEY UPDATE', [params.id], 'Administrator');
       if (target.is_active) throw ruleViolation('bad_status', 'This administrator is already active');
       await ctx.db.exec('UPDATE platform_admin SET is_active = true WHERE id = $1', [params.id]);
       await ctx.audit('admin.reactivated', 'platform_admin', params.id, { email: target.email });

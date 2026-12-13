@@ -43,6 +43,51 @@ export async function anonymousConsole(): Promise<Client> {
   return makeClient(await getApp(), '', CONSOLE);
 }
 
+export type EndpointCall = [method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown];
+
+/**
+ * Every endpoint of the console module, each with a body that passes validation, so that what answers is the
+ * door (sign-in, account hold) and not the form. `id` stands in for any record.
+ */
+export function moduleEndpoints(id = '00000000-0000-4000-8000-000000000000'): EndpointCall[] {
+  return [
+    ['GET', '/stats'],
+    ['GET', '/agencies'],
+    ['POST', '/agencies', { slug: uniq('porte-'), legal_name: 'Porte SARL', trade_name: 'Porte', owner_email: `${uniq('porte')}@example.test`, owner_full_name: 'Amal Porte' }],
+    ['GET', `/agencies/${id}`],
+    ['PATCH', `/agencies/${id}`, { city: 'Tanger' }],
+    ['POST', `/agencies/${id}/activate`],
+    ['POST', `/agencies/${id}/suspend`, { reason: 'Essai de porte' }],
+    ['POST', `/agencies/${id}/reactivate`],
+    ['POST', `/agencies/${id}/close`, { reason: 'Essai de porte' }],
+    ['POST', `/agencies/${id}/reset-owner-password`],
+    ['GET', `/agencies/${id}/usage`],
+    ['POST', `/agencies/${id}/subscriptions`, { plan_id: id, starts_on: '2027-01-01' }],
+    ['GET', '/plans'],
+    ['POST', '/plans', { code: uniq('porte-'), name: 'Porte', price_minor: 100 }],
+    ['GET', `/plans/${id}`],
+    ['PATCH', `/plans/${id}`, { name: 'Porte' }],
+    ['DELETE', `/plans/${id}`],
+    ['GET', '/subscriptions'],
+    ['GET', `/subscriptions/${id}`],
+    ['PATCH', `/subscriptions/${id}`, { notes: 'Porte' }],
+    ['GET', '/admins/me'],
+    ['GET', '/admins'],
+    ['POST', '/admins', { email: `${uniq('porte')}@example.test`, full_name: 'Amal Porte' }],
+    ['POST', `/admins/${id}/deactivate`],
+    ['POST', `/admins/${id}/reactivate`],
+    ['POST', `/admins/${id}/reset-totp`],
+    ['POST', `/admins/${id}/reset-password`],
+    ['GET', '/audit-log'],
+  ];
+}
+
+export function callEndpoint(client: Client, [method, url, body]: EndpointCall): Promise<{ status: number; body: any }> {
+  if (method === 'GET') return client.get(url);
+  if (method === 'DELETE') return client.del(url);
+  return method === 'PATCH' ? client.patch(url, body) : client.post(url, body);
+}
+
 /** A date on the platform's calendar, `offsetDays` from today. */
 export async function platformDate(offsetDays = 0): Promise<string> {
   return (await withOwner((db) => db.scalar<string>(`SELECT (now() AT TIME ZONE 'Africa/Casablanca')::date + $1::int`, [offsetDays]))) as string;

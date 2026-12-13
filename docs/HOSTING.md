@@ -1,0 +1,680 @@
+# Hosting BrandHub Voyage on your own server
+
+These are the steps to put BrandHub Voyage on your own VPS: the agencies' application at
+`https://voyage.brandhub.ma` and your back office at `https://voyage.brandhubos.cloud`.
+One program serves both names, with a PostgreSQL database beside it. Follow the steps in order.
+
+## Read this first: what has been tried and what has not
+
+**This package has run only on the machine that built it. It has never been installed on a real server.**
+Nothing was deployed, registered or bought for you. The table says exactly what was tried there.
+
+| Tried on the build machine (Ubuntu 24.04, Node 22.23, PostgreSQL 16.15) | Result |
+|---|---|
+| Making the release (`npm run release`): folder and zip | worked |
+| Unpacking the zip in an empty folder and starting `node server.js` from it, with only the settings of `voyage.env.example` | worked; the database tables were created by the program at start |
+| Health address, the agencies' page on the public name, the back office page on the private name | answered as steps 8 and 13 say |
+| The back office refused on the public name, the agencies' API refused on the private name | refused (404) |
+| The back office refused for an address that is not in `CONSOLE_ALLOWED_IPS` | refused (404 from the program itself) |
+| First administrator with the setup code; `create-admin`, `create-agency`, `migrate`, `seed-demo` from the release folder, also through `voyage-cli.sh` as an unprivileged user | worked; the agency owner and the administrator then signed in |
+| A database user with only the rights step 5.3 gives yours (it may create neither databases nor roles; the role `voyage_tenant` is granted to it; it owns its database): start, `create-agency`, sign-in, `seed-demo`, `backup.sh` | worked; the program created all its tables with that user |
+| `backup.sh`, then a restore of its two archives into a second database and folder, then the program started on the restored copy | worked: sign-in and download of an uploaded file from the restored copy |
+| `voyage.service`, `voyage-backup.service`, `voyage-backup.timer` read by `systemd-analyze verify` | no mistake found in the files |
+| `docker-compose.yml` read by `docker compose config` | no mistake found in the file |
+
+| NOT tried anywhere | What it means for you |
+|---|---|
+| A real VPS, DNS, the firewall, certificates | Steps 3, 4 and 9 are written from how these tools work, not from a run |
+| `npm install --omit=dev` (step 6.4) | On the build machine the five packages were linked from the project's own folder instead of being installed. The `package-lock.json` in the release was made by the release script and checked with `npm ls` only |
+| systemd actually starting the program | The service files were only read for mistakes. The protection settings in `voyage.service` have never run with Node |
+| `Caddyfile` and the two nginx files | Neither Caddy, nginx nor certbot exists on the build machine: `caddy validate` and `nginx -t` were not run. You run them in step 9; if one reports a mistake, stop and send the message to your engineer |
+| `docker build`, `docker compose up` | The build machine has no running Docker service |
+| The system commands of steps 4 to 16: `apt`, the NodeSource, PostgreSQL and Caddy package sources, `ufw`, `useradd`, `scp`, `certbot`, every `systemctl` and `journalctl` line, `reboot`, and `sudo` itself | The build machine is not a server: nothing may be installed on it, systemd does not run there and the work is done as root. These lines are the tools' usual commands, written from memory of their documentation |
+| The lines of step 5.3 typed as the `postgres` superuser, and `\password` | The build machine gives no superuser. The same three things (user, grant of `voyage_tenant`, database owned by the user) were made there by another database user with `CREATE ROLE ... LOGIN PASSWORD`, and the program ran on the result (see the table above) |
+| The screens in a browser | Only the server's answers were checked, with `curl`. Nobody clicked through the pages on this build |
+| Ubuntu 22.04 | Everything above was on 24.04 |
+
+**The rule for every key and password:** it lives in `/etc/voyage.env` on your server and nowhere else.
+Not in a chat, not in an e-mail, not in the repository (the repository is public).
+
+How to read the steps: every grey block is typed on the server, over SSH, as your usual user. `sudo` asks for
+your password. Words in CAPITALS inside a command are for you to replace.
+
+---
+
+## Step 1. What you need
+
+1. A VPS with **Ubuntu 24.04** (22.04 also fits; step 5.1 differs there and says how), **2 GB of memory or more**,
+   20 GB of disk or more, a fixed public IPv4 address, and SSH access with a user that may use `sudo`.
+2. The two domains in your own DNS account: `brandhub.ma` and `brandhubos.cloud`.
+3. **Your own public IP address**: the address your office or home connection shows to the internet. Once you
+   are connected to the server over SSH, this prints it exactly as the server sees it:
+
+   ```
+   echo $SSH_CLIENT
+   ```
+
+   The first number group (for example `203.0.113.10`) is your address. Write it down.
+4. An authenticator app on your phone (Google Authenticator, Microsoft Authenticator, Aegis or similar): the
+   back office asks for its 6-digit code at every sign-in.
+5. The release: `brandhub-voyage-VERSION.zip` and `brandhub-voyage-VERSION.zip.sha256`
+   (made in the repository with `npm run release`).
+
+Node 22 and PostgreSQL 16 are installed in steps 4 and 5.
+
+## Step 2. Mind the two names
+
+The first word is the same on both. The domain is not.
+
+| Name | Who it is for | Who can open it |
+|---|---|---|
+| `voyage.brandhub.ma` | the agencies: their daily application | everybody (they sign in) |
+| `voyage.brandhubos.cloud` | you: the back office where agencies are created | **only your own IP address** |
+
+If you type the wrong one you will think something is broken: the back office does not exist on
+`voyage.brandhub.ma`, and an agency cannot sign in on `voyage.brandhubos.cloud`.
+
+## Step 3. DNS
+
+1. In the DNS of `brandhub.ma`, add: type **A**, name `voyage`, value = the server's IPv4 address.
+2. In the DNS of `brandhubos.cloud`, add: type **A**, name `voyage`, value = the same address.
+3. Do **not** add an AAAA (IPv6) record for these names. The rule that keeps the back office private compares
+   exact addresses; with an IPv6 record your browser may arrive from an address you did not list.
+4. If your DNS provider offers to "proxy" the name (Cloudflare's orange cloud), switch it **off** ("DNS only").
+   Behind such a proxy the server sees the provider's address instead of yours and the back office locks you out.
+5. Check from the server, a few minutes later. Both must print the server's address:
+
+   ```
+   getent hosts voyage.brandhub.ma
+   getent hosts voyage.brandhubos.cloud
+   ```
+
+## Step 4. Prepare the server
+
+1. Bring the system up to date and install the small tools:
+
+   ```
+   sudo apt update && sudo apt upgrade -y
+   sudo apt install -y unzip curl openssl ufw
+   ```
+
+2. Firewall: only SSH and the web are open. The program's own port (8080) stays closed to the outside.
+
+   ```
+   sudo ufw allow OpenSSH
+   sudo ufw allow 80/tcp
+   sudo ufw allow 443/tcp
+   sudo ufw enable
+   sudo ufw status
+   ```
+
+3. Node 22 (NodeSource's package):
+
+   ```
+   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+   sudo apt install -y nodejs
+   node --version
+   ```
+
+   The last line must print `v22.` followed by numbers. The service file expects Node at `/usr/bin/node`;
+   `command -v node` must print exactly that.
+
+## Step 5. PostgreSQL 16, the database and its user
+
+1. Install PostgreSQL 16.
+
+   Ubuntu 24.04:
+
+   ```
+   sudo apt install -y postgresql
+   ```
+
+   Ubuntu 22.04 (its own package is version 14, so PostgreSQL's repository is added first):
+
+   ```
+   sudo apt install -y postgresql-common
+   sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
+   sudo apt install -y postgresql-16
+   ```
+
+   Check: `psql --version` must print `16.` followed by a number.
+
+2. Choose the database password. This prints a long random one (letters and digits only, which keeps step 7
+   simple). Keep the terminal open; you need it twice in the next minutes and then never again.
+
+   ```
+   openssl rand -hex 24
+   ```
+
+3. Create the user, the role the program switches to for each agency's work, and the database:
+
+   ```
+   sudo -u postgres psql
+   ```
+
+   You are now inside PostgreSQL (the prompt ends with `=#`). Type these lines one by one. `\password` asks
+   for the password twice without showing it: paste the one from 5.2.
+
+   ```
+   CREATE ROLE voyage LOGIN;
+   \password voyage
+   CREATE ROLE voyage_tenant NOLOGIN;
+   GRANT voyage_tenant TO voyage;
+   CREATE DATABASE voyage OWNER voyage;
+   \q
+   ```
+
+4. Check that the user can connect (it asks for the password; it must print `voyage`):
+
+   ```
+   psql -h 127.0.0.1 -U voyage -d voyage -c "select current_user"
+   ```
+
+The password goes into `/etc/voyage.env` in step 7 and nowhere else.
+
+## Step 6. Install the program
+
+1. Create the system user the program runs as (no password, cannot sign in):
+
+   ```
+   sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin voyage
+   ```
+
+2. Copy the two release files to the server. From **your own computer**, not the server:
+
+   ```
+   scp brandhub-voyage-VERSION.zip brandhub-voyage-VERSION.zip.sha256 YOUR-USER@SERVER-ADDRESS:~
+   ```
+
+3. On the server: check the file arrived whole, unpack it, put it in place.
+
+   ```
+   cd ~
+   sha256sum -c brandhub-voyage-VERSION.zip.sha256
+   unzip -q brandhub-voyage-VERSION.zip
+   cat brandhub-voyage/VERSION
+   sudo mkdir -p /opt/voyage
+   sudo mv brandhub-voyage /opt/voyage/app
+   sudo chown -R root:root /opt/voyage
+   ```
+
+   `sha256sum` must answer `OK`. `VERSION` must say `back office app: included`; a release that says
+   `NOT INCLUDED` is a test release: do not install it.
+
+4. Install the packages the program needs (five, listed in `package.json`, with what they need themselves).
+   This step needs the internet and was **not run on the build machine**.
+
+   ```
+   cd /opt/voyage/app
+   sudo npm install --omit=dev
+   ```
+
+   It must end with a line like `added 66 packages` and no line that starts with `npm error` or `npm ERR!`.
+   If it complains about `package-lock.json`, run `sudo rm package-lock.json` and the same command again, and
+   tell your engineer.
+
+5. Install the command helper, the backup script and the service file:
+
+   ```
+   sudo install -m 755 /opt/voyage/app/server-config/voyage-cli.sh /usr/local/bin/voyage-cli
+   sudo install -m 755 /opt/voyage/app/server-config/backup.sh /usr/local/bin/voyage-backup
+   sudo cp /opt/voyage/app/server-config/voyage.service /etc/systemd/system/voyage.service
+   sudo systemctl daemon-reload
+   ```
+
+Where things are from now on:
+
+| Place | What | Replaced by an update? |
+|---|---|---|
+| `/opt/voyage/app` | the program | yes |
+| `/etc/voyage.env` | your settings and secrets | **never** |
+| `/var/lib/voyage/files` | files the agencies upload (passport scans, receipts) | **never** |
+| the PostgreSQL database `voyage` | all the data | **never** (the program adds what a new version needs) |
+| `/var/backups/voyage` | backups | **never** |
+
+## Step 7. The settings file
+
+1. Create it from the example and close it to everybody but root:
+
+   ```
+   sudo cp /opt/voyage/app/server-config/voyage.env.example /etc/voyage.env
+   sudo chown root:root /etc/voyage.env
+   sudo chmod 600 /etc/voyage.env
+   ```
+
+2. Make the one-time setup code for step 10 and keep it on screen:
+
+   ```
+   openssl rand -hex 16
+   ```
+
+3. Open the file (`sudo nano /etc/voyage.env`; save with Ctrl+O then Enter, leave with Ctrl+X) and change
+   exactly three lines:
+
+   | Line | Put |
+   |---|---|
+   | `DATABASE_URL=` | replace `PUT-THE-DATABASE-PASSWORD-HERE` with the password of step 5.2 |
+   | `CONSOLE_ALLOWED_IPS=` | replace `203.0.113.10` with your own IP address (step 1.3). Several addresses: separate them with commas, no spaces |
+   | `CONSOLE_SETUP_CODE=` | the code of 7.2 |
+
+   Leave every other line as it is. The file explains each one. No spaces around `=`, no quotes.
+
+4. Close the terminal window that showed the password and the code, or type `clear`.
+
+## Step 8. First start
+
+1. Start the program and make it start again by itself after a reboot:
+
+   ```
+   sudo systemctl enable --now voyage
+   sudo systemctl status voyage --no-pager
+   ```
+
+   `status` must show `active (running)`.
+
+2. Read the log:
+
+   ```
+   sudo journalctl -u voyage -n 60 --no-pager
+   ```
+
+   On the first start the program creates its tables by itself. On the build machine the log read:
+
+   ```
+   [migrate] applying 0001_platform_identity.sql
+   ...one line per file...
+   [migrate] 24 migration(s) applied
+   {"level":30,...,"msg":"Server listening at http://127.0.0.1:8080"}
+   [jobs] bookings.expire-options
+   ```
+
+   The number of migrations is the one in `VERSION`; the `[jobs]` line names the work the program does by
+   itself. After that, each line that starts with `{` is one request:
+   `"statusCode":200` is a good answer, `"level":30` is information, `40` a warning, `50` an error.
+   Add `-f` to the command to watch the log live (Ctrl+C to leave).
+
+3. Ask the program whether it is alive and reaches its database:
+
+   ```
+   curl -s http://127.0.0.1:8080/healthz
+   ```
+
+   It must print `{"ok":true}`.
+
+If it does not start, the log says why:
+
+| The log says | Cause |
+|---|---|
+| `Missing environment variable DATABASE_URL` | `/etc/voyage.env` is missing or that line is empty |
+| `password authentication failed for user "voyage"` | the password in `DATABASE_URL` is not the one of step 5 |
+| `ECONNREFUSED 127.0.0.1:5432` | PostgreSQL is not running: `sudo systemctl start postgresql` |
+| `EADDRINUSE` | another program uses port 8080 |
+| `Cannot find package` | step 6.4 was skipped or failed |
+| `Migration ... failed:` | stop here and send that line to your engineer. Nothing is half-done: each file is applied whole or not at all |
+| nothing from the program in the log, and `systemctl status` shows `status=203/EXEC` | Node is not at `/usr/bin/node` (step 4.3) |
+| the same with `status=217/USER` | the user `voyage` does not exist (step 6.1) |
+| the same with `status=200/CHDIR` | `/opt/voyage/app` does not exist (step 6.3) |
+| the same with `status=226/NAMESPACE` or another number above 200 | a protection setting in `voyage.service` does not fit your system (they were never run, see the top). Send the `status` output to your engineer |
+
+## Step 9. Certificates and the web server in front
+
+The program listens only inside the server (127.0.0.1:8080). A web server in front receives the visitors,
+holds the https certificates and passes requests on. It also keeps the back office closed to every address but
+yours. Choose **one** of the two paths. Path A is the simplest. Both names must already answer in DNS (step 3).
+
+Neither path was run on the build machine (see the top). Each has a command that checks the file before it is
+used: do not skip it.
+
+### Path A: Caddy (certificates by themselves)
+
+1. Install Caddy from its own repository (the lines of Caddy's documentation for Ubuntu; if one fails, take the
+   current lines from `caddyserver.com/docs/install`):
+
+   ```
+   sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
+   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+   sudo apt update
+   sudo apt install -y caddy
+   ```
+
+2. Put the file in place and write your IP address in it (replace `203.0.113.10`, one place):
+
+   ```
+   sudo cp /opt/voyage/app/server-config/Caddyfile /etc/caddy/Caddyfile
+   sudo nano /etc/caddy/Caddyfile
+   ```
+
+3. Check the file, then load it:
+
+   ```
+   sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+   sudo systemctl reload caddy
+   sudo journalctl -u caddy -n 40 --no-pager
+   ```
+
+   `validate` must end with `Valid configuration`. In the log, Caddy says for each name that it obtained a
+   certificate; this takes up to a minute. If it cannot, the cause is almost always DNS (step 3) or the
+   firewall (step 4.2).
+
+### Path B: nginx and certbot
+
+1. Install both:
+
+   ```
+   sudo apt install -y nginx certbot python3-certbot-nginx
+   ```
+
+2. Get one certificate per name. certbot asks for an e-mail address and for your agreement to Let's Encrypt's
+   terms: those answers are yours. `certonly` means it fetches the certificate and does not rewrite any file.
+
+   ```
+   sudo certbot certonly --nginx -d voyage.brandhub.ma --deploy-hook "systemctl reload nginx"
+   sudo certbot certonly --nginx -d voyage.brandhubos.cloud --deploy-hook "systemctl reload nginx"
+   ```
+
+3. Put the two files in place, write your IP address in the back office one (replace `203.0.113.10`, one place):
+
+   ```
+   sudo cp /opt/voyage/app/server-config/nginx-voyage.brandhub.ma.conf /etc/nginx/sites-available/voyage.brandhub.ma.conf
+   sudo cp /opt/voyage/app/server-config/nginx-voyage.brandhubos.cloud.conf /etc/nginx/sites-available/voyage.brandhubos.cloud.conf
+   sudo nano /etc/nginx/sites-available/voyage.brandhubos.cloud.conf
+   sudo ln -s /etc/nginx/sites-available/voyage.brandhub.ma.conf /etc/nginx/sites-enabled/
+   sudo ln -s /etc/nginx/sites-available/voyage.brandhubos.cloud.conf /etc/nginx/sites-enabled/
+   ```
+
+4. Check the files, then load them, then rehearse a renewal:
+
+   ```
+   sudo nginx -t
+   sudo systemctl reload nginx
+   sudo certbot renew --dry-run
+   ```
+
+   `nginx -t` must end with `test is successful`. If it names a line, stop and send the message to your engineer.
+
+Do not replace the forwarding lines in these files with ones from a tutorial. The program believes the
+visitor's address that the web server passes on; the usual tutorial line (`$proxy_add_x_forwarded_for`) lets a
+visitor invent that address and walk past the back office rule. The files in this package pass on only what the
+web server saw itself.
+
+## Step 10. The back office: first visit
+
+Do this from the connection whose IP address you put in step 7 and step 9.
+
+1. Open `https://voyage.brandhubos.cloud`. With no administrator yet, the first screen asks for the **setup
+   code** (step 7.2), your e-mail address, your name and a password of at least 10 characters.
+2. Sign in with that e-mail address and password.
+3. Link your authenticator app: the screen shows a QR code, you scan it with the app and type the 6-digit code
+   the app shows. From now on every sign-in asks for a code.
+4. Switch the setup code off again: open `/etc/voyage.env`, empty the line so it reads `CONSOLE_SETUP_CODE=`,
+   then:
+
+   ```
+   sudo systemctl restart voyage
+   ```
+
+   (The code only works while no administrator exists, so it is already useless; an empty line is tidier.)
+
+The command-line way, instead of the setup code or for a second administrator:
+
+```
+sudo voyage-cli create-admin YOU@EXAMPLE.COM "Your Name"
+```
+
+It prints a one-time password once. Sign in with it, then change it on your account page and link your
+authenticator app straight away: for an administrator made this way the program does not insist on either.
+
+## Step 11. The first agency
+
+From the back office: open **Agences** (Agencies) in the menu and create an agency: a short name for
+addresses made of small letters, digits and dashes, the agency's names, the owner's e-mail address and name.
+The screen shows the owner's **one-time password once**. Give it to the owner yourself: the product sends no
+e-mail (step 17). The screens are in French first; the language can be switched to English or Arabic.
+
+The command-line way:
+
+```
+sudo voyage-cli create-agency atlas-voyages "Atlas Voyages" OWNER@EXAMPLE.COM "Owner Name"
+```
+
+It prints the owner's one-time password once. The owner signs in at `https://voyage.brandhub.ma` with the
+e-mail address and that password, and is told to choose a new one.
+
+All commands of the program: `sudo voyage-cli help`. The plain form, which `voyage-cli` wraps so that the
+settings are read and nothing is written as root, is `node server.js <command>` in `/opt/voyage/app`.
+
+## Step 12. The demonstration agency
+
+`seed-demo` creates one fictional agency, "Al Manar Voyages (démonstration)", with suppliers, departures,
+customers, bookings and payments, so that you can look around. All names in it are invented.
+
+Load it. On a production server the program refuses unless you say it is on purpose, hence the first word:
+
+```
+sudo SEED_DEMO_ALLOW=1 voyage-cli seed-demo | tail -n 6
+```
+
+It works through a few hundred requests (4 seconds on the build machine); `| tail -n 6` hides them and keeps the end.
+The last lines are in French: `Propriétaire :` is the demonstration owner's e-mail address and
+`Mot de passe à usage unique :` the one-time password, shown once. If it stops instead, the last line says
+which request was refused: send it to your engineer. Running it a second time changes nothing.
+
+Removing it. **There is no command that removes one agency.** Two ways:
+
+- **Before any real agency exists** (the recommended moment to try the demonstration): empty everything and
+  start again. This erases the whole database, your back office administrator included.
+
+  ```
+  sudo systemctl stop voyage
+  sudo -u postgres dropdb voyage
+  sudo -u postgres createdb -O voyage voyage
+  sudo rm -rf /var/lib/voyage/files
+  sudo systemctl start voyage
+  ```
+
+  The program creates its tables again. Then redo step 10 (put a setup code back in `/etc/voyage.env` first,
+  or use `create-admin`).
+- **Once real agencies exist:** close the demonstration agency in the back office. Its users can no longer sign
+  in. Its rows stay in the database.
+
+## Step 13. Checks that prove it works
+
+Do all of them. Each says what you must see.
+
+1. On the server: `curl -s http://127.0.0.1:8080/healthz` prints `{"ok":true}`.
+2. From your computer: `https://voyage.brandhub.ma/healthz` shows `{"ok":true}`, with a padlock (valid certificate).
+3. `http://voyage.brandhub.ma` (no `s`) sends you to `https://`.
+4. `https://voyage.brandhub.ma` shows the agencies' sign-in page, and the owner of step 11 can sign in.
+5. `https://voyage.brandhubos.cloud` from your own connection shows the back office and you can sign in with
+   your authenticator code.
+6. **From a phone on mobile data, Wi-Fi switched off:** `https://voyage.brandhubos.cloud` must show
+   **403 Forbidden** (that answer comes from the web server in front; the program behind it would answer 404).
+   If the phone shows the back office sign-in page instead, the IP rule is not active: stop and correct step 9
+   before anything else.
+7. `https://voyage.brandhub.ma/console-api/auth/state` shows `{"error":{"code":"not_found",...}}`: the back
+   office does not exist on the public name.
+8. From your computer, `curl -m 5 http://SERVER-ADDRESS:8080/healthz` must **fail** (no answer). If it prints
+   `{"ok":true}`, port 8080 is open to the world: check `HOST=127.0.0.1` in `/etc/voyage.env` and the firewall.
+9. `sudo reboot`, wait a minute, then check 1 and 4 again: everything came back by itself.
+
+## Step 14. Backups, and a restore drill
+
+One backup is two files in `/var/backups/voyage`: `voyage-db-DATE.dump` (the whole database) and
+`voyage-files-DATE.tar.gz` (the uploaded files). The script keeps 14 days and deletes older ones only after a
+good backup.
+
+1. Switch the nightly backup on (02:30, server time) and run one now:
+
+   ```
+   sudo install -d -o voyage -g voyage -m 750 /var/backups/voyage
+   sudo cp /opt/voyage/app/server-config/voyage-backup.service /opt/voyage/app/server-config/voyage-backup.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now voyage-backup.timer
+   sudo systemctl start voyage-backup
+   sudo journalctl -u voyage-backup -n 20 --no-pager
+   sudo ls -lh /var/backups/voyage
+   ```
+
+   The log must end with `[backup] done: ...`. Until an agency uploads its first file the log says
+   `no uploaded-files folder yet` and there is only the `.dump` file: that is normal.
+   `systemctl list-timers voyage-backup.timer` shows the next run; `systemctl --failed` lists a backup that failed.
+
+2. **These files sit on the same server. If the server is lost, they are lost with it.** Copy the newest pair
+   somewhere else regularly (your computer, or a storage service you choose and open yourself):
+
+   ```
+   sudo cp /var/backups/voyage/voyage-db-DATE.dump /var/backups/voyage/voyage-files-DATE.tar.gz ~/
+   sudo chown $USER ~/voyage-db-DATE.dump ~/voyage-files-DATE.tar.gz
+   ```
+
+   then, from your own computer: `scp 'YOUR-USER@SERVER-ADDRESS:~/voyage-*' .` and delete the two copies in
+   your home folder on the server. A backup holds everything the agencies entered: keep it as carefully as the server.
+
+3. **Restore drill** (do it once now, and again from time to time). It restores the newest dump into a second,
+   empty database and never touches the live one. `pg_restore` and `psql` ask for the database password
+   (it is in `/etc/voyage.env`).
+
+   ```
+   LATEST=$(sudo ls -t /var/backups/voyage | grep '^voyage-db-' | head -1); echo $LATEST
+   sudo -u postgres createdb -O voyage voyage_restore_test
+   sudo cat /var/backups/voyage/$LATEST | pg_restore -h 127.0.0.1 -U voyage -d voyage_restore_test --no-owner --exit-on-error
+   psql -h 127.0.0.1 -U voyage -d voyage_restore_test -c "select count(*) as agencies from agency" -c "select count(*) as migrations from schema_migration"
+   sudo -u postgres dropdb voyage_restore_test
+   ```
+
+   `pg_restore` must print nothing. The two counts must be your number of agencies and the number of migrations
+   in `VERSION`.
+
+4. **A real restore** (the server was lost, or the data was damaged). On a new server do steps 1 to 7 first
+   (same `/etc/voyage.env`), do **not** start the program, then:
+
+   ```
+   sudo systemctl stop voyage
+   sudo -u postgres dropdb --if-exists voyage
+   sudo -u postgres createdb -O voyage voyage
+   sudo cat voyage-db-DATE.dump | pg_restore -h 127.0.0.1 -U voyage -d voyage --no-owner --exit-on-error
+   sudo mkdir -p /var/lib/voyage/files
+   sudo tar -xzf voyage-files-DATE.tar.gz -C /var/lib/voyage/files
+   sudo chown -R voyage:voyage /var/lib/voyage
+   sudo systemctl enable --now voyage
+   ```
+
+   `dropdb` erases the database that is there: on the old server, only when you have decided to go back to the
+   backup. Everything entered after that backup is gone.
+
+## Step 15. Updating to a new release
+
+The settings file, the uploaded files, the database and the backups are never part of an update. Only
+`/opt/voyage/app` is replaced. The agencies see the application stop for about a minute.
+
+1. Copy the new zip and its `.sha256` to the server (step 6.2), then:
+
+   ```
+   cd ~
+   sha256sum -c brandhub-voyage-VERSION.zip.sha256
+   unzip -q brandhub-voyage-VERSION.zip
+   cat brandhub-voyage/VERSION
+   ```
+
+2. Back up first, and check it ended well:
+
+   ```
+   sudo systemctl start voyage-backup
+   sudo journalctl -u voyage-backup -n 5 --no-pager
+   ```
+
+3. Stop, replace, start. The previous program is kept beside the new one.
+
+   ```
+   sudo systemctl stop voyage
+   sudo rm -rf /opt/voyage/app-previous
+   sudo mv /opt/voyage/app /opt/voyage/app-previous
+   sudo mv ~/brandhub-voyage /opt/voyage/app
+   sudo chown -R root:root /opt/voyage/app
+   cd /opt/voyage/app
+   sudo npm install --omit=dev
+   sudo systemctl start voyage
+   sudo journalctl -u voyage -n 40 --no-pager
+   curl -s http://127.0.0.1:8080/healthz
+   ```
+
+   The log shows `[migrate] applying ...` for whatever the new version adds to the database, then
+   `Server listening`. The health line must print `{"ok":true}`.
+
+4. If the new `voyage.env.example` has a setting your file does not have, add it. This prints the names that
+   are only in the new example (nothing printed = nothing to add):
+
+   ```
+   sudo bash -c "comm -23 <(grep -o '^[A-Z_]*=' /opt/voyage/app/server-config/voyage.env.example | sort) <(grep -o '^[A-Z_]*=' /etc/voyage.env | sort)"
+   ```
+
+5. If the release notes say a server file changed (`voyage.service`, `backup.sh`, `voyage-cli.sh`), repeat
+   step 6.5 for it and `sudo systemctl restart voyage`.
+
+Going back to the previous program: a new version may have changed the database, and the old program does not
+know those changes. So going back means: stop, put `app-previous` back as `app`, **and** do the real restore of
+step 14.4 with the backup taken in 15.2. What was entered since the update is lost. Ask your engineer first.
+
+## Step 16. When your IP address changes
+
+The sign: the back office answers **403 Forbidden** from your usual place. SSH still works (this guide does not
+limit SSH by address).
+
+1. Connect over SSH and read your new address: `echo $SSH_CLIENT` (first number group).
+2. Change it in **two** places:
+   - `/etc/voyage.env`, line `CONSOLE_ALLOWED_IPS=`, then `sudo systemctl restart voyage`;
+   - the web server: `/etc/caddy/Caddyfile` (line `@not_me not remote_ip ...`), then
+     `sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy`;
+     or `/etc/nginx/sites-available/voyage.brandhubos.cloud.conf` (line `allow ...;`), then
+     `sudo nginx -t && sudo systemctl reload nginx`.
+3. Do check 6 of step 13 again.
+
+If your address changes often, ask your internet provider for a fixed one. Listing several addresses works too
+(commas in the settings file; spaces in the Caddy line; one `allow` line each in nginx).
+
+## Step 17. What is NOT in this product yet
+
+Checked in the program's code for this release, not assumed:
+
+| Not there | What the product does instead | The account that would be yours to open, if you want it later |
+|---|---|---|
+| **Online card payment** | A card payment is typed in as a payment method, like cash or a cheque. No link to any bank or payment company | A merchant account with a payment provider |
+| **WhatsApp or SMS sending** | WhatsApp numbers are kept on customers. Where a message is needed (a feedback link), the program writes the text and a person copies it into WhatsApp or an SMS and sends it by hand. The program itself sends nothing | A WhatsApp Business or SMS provider account |
+| **A link to Nusuk** | Nusuk contract references are typed in by hand | The agencies' own Nusuk access stays theirs |
+| **A link to a GDS** (Amadeus, Sabre, Travelport) | Flights and tickets are typed in | A GDS contract |
+| **E-mail sending** | The server has **no e-mail setting at all** (there is no SMTP variable to fill): it never sends an e-mail. One-time passwords appear on screen and a person hands them over. There is no "forgot my password" e-mail: an agency's administrator, or you in the back office, sets a new one-time password | A sending e-mail account (SMTP), once the program can use one |
+| **Plan limits** | The back office shows an agency's use against its plan; nothing is blocked automatically | none |
+| **A copy of the backups outside the server, and an alert when the site is down** | Step 14.2 is by hand. Nothing watches the site | A storage place and a monitoring service of your choice |
+
+Accounts that are yours today: the VPS, the DNS of the two domains, and (path B) the e-mail address you give
+certbot. Nothing else is needed to run this release.
+
+## Hosting with Docker instead (alternative to steps 4 to 9)
+
+For a host who prefers containers. **Not built or run on the build machine** (no Docker service there); only the
+compose file was read for mistakes. It needs the repository on the server, Docker and its compose plugin.
+
+```
+cd brandhub-voyage/deploy/docker
+cp voyage.docker.env.example voyage.docker.env
+chmod 600 voyage.docker.env
+nano voyage.docker.env
+docker compose --env-file voyage.docker.env --profile tls up -d --build
+docker compose --env-file voyage.docker.env ps
+docker compose --env-file voyage.docker.env logs app --tail 60
+```
+
+In `voyage.docker.env`: a database password (`openssl rand -hex 24`), your IP address on **both** address
+lines, a setup code. `--profile tls` adds Caddy with certificates on ports 80 and 443; without it the program is
+on `127.0.0.1:8080` only and you put your own web server in front. The database and the uploaded files live in
+the Docker volumes `voyage_voyage-db` and `voyage_voyage-files`: never remove them (`docker compose down` keeps
+them; `down -v` erases them). Commands of the program:
+
+```
+docker compose --env-file voyage.docker.env exec app node server.js create-admin YOU@EXAMPLE.COM "Your Name"
+docker compose --env-file voyage.docker.env exec -T db pg_dump -U voyage --format=custom voyage > voyage-db-$(date -u +%Y%m%d).dump
+```
+
+Steps 2, 3, 10 to 13, 16 and 17 apply unchanged. The nightly backup of step 14 is written for the installation
+without Docker.

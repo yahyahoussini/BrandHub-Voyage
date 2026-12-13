@@ -1,5 +1,5 @@
-// Pieces every area of the finance module needs: the agency's clock, exchange rates, amounts in dirhams,
-// the departure or booking as the caller may see it, and the drawer a cash payment comes out of.
+// Pieces every area of the finance module needs: exchange rates, amounts in dirhams, the departure or booking as the
+// caller may see it, and the drawer a cash payment comes out of.
 import { toMad } from '@voyage/shared';
 import { z } from 'zod';
 import type { Db, Row } from '../../core/db';
@@ -22,15 +22,14 @@ export const zQuantity = z
   .max(1_000_000)
   .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'At most two decimals');
 
-export interface AgencyClock {
-  /** IANA name of the agency's time zone: a "day" in a filter or a report is a day there. */
-  tz: string;
-  /** Today's date in that zone, 'YYYY-MM-DD'. */
-  today: string;
+/** What the user typed, as a LIKE pattern that matches it anywhere: their % and _ are searched as text, not as wildcards. */
+export function likePattern(q: string): string {
+  return `%${q.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
-export async function agencyClock(db: Db, agencyId: string): Promise<AgencyClock> {
-  return db.one<AgencyClock>(`SELECT timezone AS tz, to_char(now() AT TIME ZONE timezone, 'YYYY-MM-DD') AS today FROM agency WHERE id = $1`, [agencyId], 'Agency');
+/** A document of the agency is never dated after the agency's own today. */
+export function assertNotInFuture(day: string, today: string, field: string): void {
+  if (day > today) throw badRequest('Invalid body', { issues: [{ path: field, message: 'This date is in the future' }] });
 }
 
 /**
@@ -109,6 +108,8 @@ export async function sessionForCash(ctx: Ctx, cashSessionId: string | null | un
   if (cashSessionId) {
     const session = await ctx.db.maybeOne(`${SESSION_SQL} WHERE s.id = $1 FOR UPDATE OF s`, [cashSessionId]);
     if (!session) throw notFound('Cash session');
+    // A supervisor limited to some branches does not reach into the drawer of another one.
+    if (ctx.branchIds && session.cash_desk_branch_id && !ctx.branchIds.includes(session.cash_desk_branch_id)) throw notFound('Cash session');
     if (session.opened_by !== ctx.userId && !ctx.can('cash.supervise')) throw forbidden('This cash session belongs to someone else');
     if (session.status !== 'open') throw ruleViolation('session_closed', 'This cash session is closed', { cash_session_id: session.id });
     return session;
@@ -116,6 +117,11 @@ export async function sessionForCash(ctx: Ctx, cashSessionId: string | null | un
   const own = await ctx.db.maybeOne(`${SESSION_SQL} WHERE s.opened_by = $1 AND s.status = 'open' ORDER BY s.opened_at DESC LIMIT 1 FOR UPDATE OF s`, [ctx.userId]);
   if (!own) throw ruleViolation('no_open_session', 'Open a cash session first');
   return own;
+}
+
+/** The session open on a desk right now (whoever opened it), held until the transaction ends, or null. */
+export async function openSessionOfDesk(db: Db, cashDeskId: string): Promise<Row | null> {
+  return db.maybeOne(`${SESSION_SQL} WHERE s.cash_desk_id = $1 AND s.status = 'open' FOR UPDATE OF s`, [cashDeskId]);
 }
 
 /** Cash cannot be handed over if the drawer does not hold it: opening float plus every movement of the session. */

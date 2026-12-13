@@ -7,7 +7,10 @@ import { z } from 'zod';
 import type { Db, Row } from '../../core/db';
 import { badRequest, ruleViolation } from '../../core/errors';
 import { type Ctx, route, zCurrency, zDate, zId, zIdParams, zListQuery, zOptText, zQueryBool, zText } from '../../core/http';
-import { agencyClock, assertDrawerHolds, madMinor, mustExist, resolveRate, sessionForCash, usableBankAccount, zAmount, zRate } from './shared';
+import { agencyToday } from '../../domain/clock';
+import {
+  assertDrawerHolds, assertNotInFuture, likePattern, madMinor, mustExist, openSessionOfDesk, resolveRate, sessionForCash, usableBankAccount, zAmount, zRate,
+} from './shared';
 
 const invoiceCreate = z.strictObject({
   supplier_id: zId,
@@ -152,7 +155,7 @@ export function registerSupplierRoutes(app: FastifyInstance): void {
     handler: async (ctx, { query }) => {
       const params: unknown[] = [];
       let where = 'WHERE true';
-      if (query.q) { params.push(`%${query.q.toLowerCase()}%`); where += ` AND (lower(coalesce(i.number, '')) LIKE $${params.length} OR lower(coalesce(i.label, '')) LIKE $${params.length} OR lower(s.name) LIKE $${params.length})`; }
+      if (query.q) { params.push(likePattern(query.q)); where += ` AND (lower(coalesce(i.number, '')) LIKE $${params.length} OR lower(coalesce(i.label, '')) LIKE $${params.length} OR lower(s.name) LIKE $${params.length})`; }
       if (query.supplier_id) { params.push(query.supplier_id); where += ` AND i.supplier_id = $${params.length}`; }
       if (query.status === 'unpaid') where += ` AND i.status IN ('open', 'partial')`;
       else if (query.status) { params.push(query.status); where += ` AND i.status = $${params.length}`; }
@@ -182,7 +185,7 @@ export function registerSupplierRoutes(app: FastifyInstance): void {
       await mustExist(ctx.db, 'departure', body.departure_id, 'Departure');
       await mustExist(ctx.db, 'booking', body.booking_id, 'Booking');
       await mustExist(ctx.db, 'attachment', body.attachment_id, 'Attachment');
-      const issuedOn = body.issued_on ?? (await agencyClock(ctx.db, ctx.agencyId)).today;
+      const issuedOn = body.issued_on ?? (await agencyToday(ctx.db, ctx.agencyId));
       if (body.due_on && body.due_on < issuedOn) throw badRequest('The due date is before the invoice date');
       await assertNumberFree(ctx.db, supplier.id, body.number, null);
       const currency = body.currency ?? (supplier.default_currency as string);
@@ -290,7 +293,7 @@ export function registerSupplierRoutes(app: FastifyInstance): void {
     handler: async (ctx, { query }) => {
       const params: unknown[] = [];
       let where = 'WHERE true';
-      if (query.q) { params.push(`%${query.q.toLowerCase()}%`); where += ` AND (lower(coalesce(p.reference, '')) LIKE $${params.length} OR lower(coalesce(p.exchange_file_ref, '')) LIKE $${params.length} OR lower(s.name) LIKE $${params.length})`; }
+      if (query.q) { params.push(likePattern(query.q)); where += ` AND (lower(coalesce(p.reference, '')) LIKE $${params.length} OR lower(coalesce(p.exchange_file_ref, '')) LIKE $${params.length} OR lower(s.name) LIKE $${params.length})`; }
       if (query.supplier_id) { params.push(query.supplier_id); where += ` AND p.supplier_id = $${params.length}`; }
       if (query.supplier_invoice_id) { params.push(query.supplier_invoice_id); where += ` AND p.supplier_invoice_id = $${params.length}`; }
       if (query.departure_id) { params.push(query.departure_id); where += ` AND p.departure_id = $${params.length}`; }
@@ -317,7 +320,9 @@ export function registerSupplierRoutes(app: FastifyInstance): void {
       await mustExist(ctx.db, 'departure', body.departure_id, 'Departure');
       const invoice = body.supplier_invoice_id ? await invoiceForPayment(ctx.db, body.supplier_invoice_id, supplier.id, body.currency ?? null, body.amount_minor) : null;
       const currency = body.currency ?? ((invoice?.currency ?? supplier.default_currency) as string);
-      const paidOn = body.paid_on ?? (await agencyClock(ctx.db, ctx.agencyId)).today;
+      const today = await agencyToday(ctx.db, ctx.agencyId);
+      const paidOn = body.paid_on ?? today;
+      assertNotInFuture(paidOn, today, 'paid_on');
       const rate = await resolveRate(ctx.db, currency, body.fx_rate, paidOn);
 
       let session: Row | null = null;
@@ -383,18 +388,18 @@ export function registerSupplierRoutes(app: FastifyInstance): void {
     },
   });
 
-  // The row stays, marked reversed. Cash paid from a drawer comes back into an open one as an adjustment.
+  // The row stays, marked reversed. Cash comes back into the drawer it left, in the session open on that desk now.
   route(app, {
-    method: 'POST', url: '/supplier-payments/:id/reverse', permission: 'finance.write', params: zIdParams,
-    body: z.strictObject({ reason: zText, cash_session_id: zId.nullish() }),
+    method: 'POST', url: '/supplier-payments/:id/reverse', permission: 'finance.write', params: zIdParams, body: reasonBody,
     handler: async (ctx, { params, body }) => {
       const payment = await ctx.db.one('SELECT * FROM supplier_payment WHERE id = $1 FOR UPDATE', [params.id], 'Supplier payment');
       if (payment.reversed_at) throw ruleViolation('already_reversed', 'This payment was already reversed');
       const supplier = await ctx.db.get('supplier', payment.supplier_id, 'Supplier');
       let session: Row | null = null;
       if (payment.method === 'cash') {
-        session = await sessionForCash(ctx, body.cash_session_id);
-        assertDrawerCurrency(session, payment.currency);
+        const original = await ctx.db.one('SELECT cash_desk_id FROM cash_session WHERE id = $1', [payment.cash_session_id], 'Cash session');
+        session = await openSessionOfDesk(ctx.db, original.cash_desk_id);
+        if (!session) throw ruleViolation('no_open_session', 'No session is open on the cash desk this payment was made from', { cash_desk_id: original.cash_desk_id });
         await ctx.db.insert('cash_movement', {
           cash_session_id: session.id,
           kind: 'adjustment',
@@ -403,8 +408,6 @@ export function registerSupplierRoutes(app: FastifyInstance): void {
           at: ctx.now,
           user_id: ctx.userId,
         });
-      } else if (body.cash_session_id) {
-        throw badRequest('Only a cash payment goes back into a cash session');
       }
       await ctx.db.update('supplier_payment', payment.id, { reversed_at: ctx.now, reversed_by: ctx.userId, reverse_reason: body.reason });
       if (payment.supplier_invoice_id) {
@@ -442,12 +445,10 @@ export function registerSupplierRoutes(app: FastifyInstance): void {
          ORDER BY p.paid_on, p.created_at`,
         range,
       );
-      // Per currency: what was already open before the period, what the period added, each side also in dirhams
-      // at the rate recorded on each document.
-      const sides = await ctx.db.query<{ side: 'invoice' | 'payment'; currency: string; before_minor: number; before_mad_minor: number; period_minor: number; period_mad_minor: number }>(
+      // Per currency: what was already open before the period and what the period added.
+      const sides = await ctx.db.query<{ side: 'invoice' | 'payment'; currency: string; before_minor: number; period_minor: number; period_mad_minor: number }>(
         `SELECT 'invoice' AS side, currency,
                 coalesce(sum(amount_minor) FILTER (WHERE $2::date IS NOT NULL AND issued_on < $2::date), 0)::bigint AS before_minor,
-                coalesce(sum(amount_mad_minor) FILTER (WHERE $2::date IS NOT NULL AND issued_on < $2::date), 0)::bigint AS before_mad_minor,
                 coalesce(sum(amount_minor) FILTER (WHERE $2::date IS NULL OR issued_on >= $2::date), 0)::bigint AS period_minor,
                 coalesce(sum(amount_mad_minor) FILTER (WHERE $2::date IS NULL OR issued_on >= $2::date), 0)::bigint AS period_mad_minor
          FROM supplier_invoice
@@ -456,7 +457,6 @@ export function registerSupplierRoutes(app: FastifyInstance): void {
          UNION ALL
          SELECT 'payment' AS side, currency,
                 coalesce(sum(amount_minor) FILTER (WHERE $2::date IS NOT NULL AND paid_on < $2::date), 0)::bigint,
-                coalesce(sum(amount_mad_minor) FILTER (WHERE $2::date IS NOT NULL AND paid_on < $2::date), 0)::bigint,
                 coalesce(sum(amount_minor) FILTER (WHERE $2::date IS NULL OR paid_on >= $2::date), 0)::bigint,
                 coalesce(sum(amount_mad_minor) FILTER (WHERE $2::date IS NULL OR paid_on >= $2::date), 0)::bigint
          FROM supplier_payment
@@ -464,19 +464,38 @@ export function registerSupplierRoutes(app: FastifyInstance): void {
          GROUP BY currency`,
         range,
       );
-      const byCurrency = new Map<string, { currency: string; opening_minor: number; invoiced_minor: number; paid_minor: number; balance_minor: number; opening_mad_minor: number; invoiced_mad_minor: number; paid_mad_minor: number; balance_mad_minor: number }>();
+      // The closing balance in dirhams is what is still owed, valued at the rate each open invoice was booked at, less
+      // the payments not matched to an invoice at theirs. A foreign invoice paid in full therefore weighs nothing,
+      // whatever rate its transfers were made at: the exchange difference is not a debt.
+      const worth = await ctx.db.query<{ currency: string; balance_mad_minor: number }>(
+        `WITH inv AS (
+           SELECT i.id, i.currency, i.amount_minor, i.amount_mad_minor,
+                  coalesce((SELECT sum(sp.amount_minor) FROM supplier_payment sp
+                            WHERE sp.supplier_invoice_id = i.id AND sp.reversed_at IS NULL AND ($2::date IS NULL OR sp.paid_on <= $2::date)), 0) AS paid
+           FROM supplier_invoice i
+           WHERE i.supplier_id = $1 AND i.status <> 'void' AND ($2::date IS NULL OR i.issued_on <= $2::date)
+         ), parts AS (
+           SELECT currency, round(amount_mad_minor::numeric * (amount_minor - paid) / amount_minor) AS mad FROM inv
+           UNION ALL
+           SELECT sp.currency, -sp.amount_mad_minor FROM supplier_payment sp
+           WHERE sp.supplier_id = $1 AND sp.reversed_at IS NULL AND ($2::date IS NULL OR sp.paid_on <= $2::date)
+             AND NOT EXISTS (SELECT 1 FROM inv WHERE inv.id = sp.supplier_invoice_id)
+         )
+         SELECT currency, coalesce(sum(mad), 0)::bigint AS balance_mad_minor FROM parts GROUP BY currency`,
+        [supplier.id, to],
+      );
+      const worthOf = new Map(worth.map((w) => [w.currency, w.balance_mad_minor]));
+      const byCurrency = new Map<string, { currency: string; opening_minor: number; invoiced_minor: number; paid_minor: number; balance_minor: number; invoiced_mad_minor: number; paid_mad_minor: number; balance_mad_minor: number }>();
       for (const row of sides) {
         const entry = byCurrency.get(row.currency) ?? {
-          currency: row.currency, opening_minor: 0, invoiced_minor: 0, paid_minor: 0, balance_minor: 0,
-          opening_mad_minor: 0, invoiced_mad_minor: 0, paid_mad_minor: 0, balance_mad_minor: 0,
+          currency: row.currency, opening_minor: 0, invoiced_minor: 0, paid_minor: 0, balance_minor: 0, invoiced_mad_minor: 0, paid_mad_minor: 0, balance_mad_minor: 0,
         };
-        const sign = row.side === 'invoice' ? 1 : -1;
-        entry.opening_minor += sign * row.before_minor;
-        entry.opening_mad_minor += sign * row.before_mad_minor;
         if (row.side === 'invoice') {
+          entry.opening_minor += row.before_minor;
           entry.invoiced_minor += row.period_minor;
           entry.invoiced_mad_minor += row.period_mad_minor;
         } else {
+          entry.opening_minor -= row.before_minor;
           entry.paid_minor += row.period_minor;
           entry.paid_mad_minor += row.period_mad_minor;
         }
@@ -485,7 +504,7 @@ export function registerSupplierRoutes(app: FastifyInstance): void {
       const balances = [...byCurrency.values()].sort((x, y) => x.currency.localeCompare(y.currency));
       for (const b of balances) {
         b.balance_minor = b.opening_minor + b.invoiced_minor - b.paid_minor;
-        b.balance_mad_minor = b.opening_mad_minor + b.invoiced_mad_minor - b.paid_mad_minor;
+        b.balance_mad_minor = worthOf.get(b.currency) ?? 0;
       }
       return {
         supplier: { id: supplier.id, name: supplier.name, kind: supplier.kind, default_currency: supplier.default_currency, payment_terms: supplier.payment_terms },
@@ -499,12 +518,13 @@ export function registerSupplierRoutes(app: FastifyInstance): void {
     },
   });
 
-  // What is owed, by supplier and by age. An invoice without a due date is due the day it was issued.
+  // What is owed, by supplier and by age: not due yet, then 0–30, 31–60 and more than 60 days past the due date
+  // (due today counts in 0–30). An invoice without a due date is due the day it was issued.
   route(app, {
     method: 'GET', url: '/payables', permission: 'finance.read',
     query: z.object({ supplier_id: zId.optional() }),
     handler: async (ctx, { query }) => {
-      const { today } = await agencyClock(ctx.db, ctx.agencyId);
+      const today = await agencyToday(ctx.db, ctx.agencyId);
       const supplierId = query.supplier_id ?? null;
       // What is left on a part-paid invoice is valued in dirhams in proportion to the invoice's own dirham amount.
       const open = `SELECT i.id, i.supplier_id, i.currency, coalesce(i.due_on, i.issued_on) AS due_on,
@@ -514,24 +534,24 @@ export function registerSupplierRoutes(app: FastifyInstance): void {
                     LEFT JOIN LATERAL (
                       SELECT sum(sp.amount_minor) AS paid FROM supplier_payment sp WHERE sp.supplier_invoice_id = i.id AND sp.reversed_at IS NULL
                     ) p ON true
-                    WHERE i.status IN ('open', 'partial') AND ($2::uuid IS NULL OR i.supplier_id = $2::uuid)`;
+                    WHERE i.status IN ('open', 'partial') AND ($1::uuid IS NULL OR i.supplier_id = $1::uuid)`;
       const rows = await ctx.db.query(
         `WITH open AS (${open})
          SELECT o.supplier_id, s.name AS supplier_name, count(*)::int AS invoices, min(o.due_on) AS oldest_due_on,
                 coalesce(sum(o.remaining_mad_minor), 0)::bigint AS total_mad_minor,
-                coalesce(sum(o.remaining_mad_minor) FILTER (WHERE $1::date - o.due_on <= 0), 0)::bigint AS not_due_mad_minor,
-                coalesce(sum(o.remaining_mad_minor) FILTER (WHERE $1::date - o.due_on BETWEEN 1 AND 30), 0)::bigint AS late_0_30_mad_minor,
-                coalesce(sum(o.remaining_mad_minor) FILTER (WHERE $1::date - o.due_on BETWEEN 31 AND 60), 0)::bigint AS late_31_60_mad_minor,
-                coalesce(sum(o.remaining_mad_minor) FILTER (WHERE $1::date - o.due_on > 60), 0)::bigint AS late_over_60_mad_minor
+                coalesce(sum(o.remaining_mad_minor) FILTER (WHERE $2::date - o.due_on < 0), 0)::bigint AS not_due_mad_minor,
+                coalesce(sum(o.remaining_mad_minor) FILTER (WHERE $2::date - o.due_on BETWEEN 0 AND 30), 0)::bigint AS late_0_30_mad_minor,
+                coalesce(sum(o.remaining_mad_minor) FILTER (WHERE $2::date - o.due_on BETWEEN 31 AND 60), 0)::bigint AS late_31_60_mad_minor,
+                coalesce(sum(o.remaining_mad_minor) FILTER (WHERE $2::date - o.due_on > 60), 0)::bigint AS late_over_60_mad_minor
          FROM open o JOIN supplier s ON s.id = o.supplier_id
          GROUP BY o.supplier_id, s.name
          ORDER BY total_mad_minor DESC, s.name`,
-        [today, supplierId],
+        [supplierId, today],
       );
       const currencies = await ctx.db.query<{ supplier_id: string; currency: string; remaining_minor: number }>(
         `WITH open AS (${open})
          SELECT supplier_id, currency, sum(remaining_minor)::bigint AS remaining_minor FROM open GROUP BY supplier_id, currency ORDER BY currency`,
-        [today, supplierId],
+        [supplierId],
       );
       // Paid but not matched to any invoice yet: shown beside what is owed, never netted silently.
       const advances = await ctx.db.query<{ supplier_id: string; advances_mad_minor: number }>(

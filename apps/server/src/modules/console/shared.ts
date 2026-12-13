@@ -135,15 +135,17 @@ export async function platformToday(db: Db): Promise<string> {
   return (await db.scalar<string>(`SELECT ${TODAY}`)) as string;
 }
 
+/**
+ * SQL for the two things that hold an administrator (alias `a`) back. Both are computed, so nothing has to clear them:
+ * core's change-password writes a new password_hash, core's authenticator enrolment sets totp_enabled.
+ */
+export const ADMIN_STATE_COLUMNS = `
+  (a.temporary_password_hash IS NOT NULL AND a.temporary_password_hash = a.password_hash) AS must_change_password,
+  (a.must_enrol_totp AND NOT a.totp_enabled) AS must_enrol_totp`;
+
 /** Refuses the request while the administrator still works on a password someone else knows, or has to link an authenticator again. */
 async function assertAccountReady(ctx: ConsoleCtx): Promise<void> {
-  const row = await ctx.db.one(
-    `SELECT (temporary_password_hash IS NOT NULL AND temporary_password_hash = password_hash) AS must_change_password,
-            (must_enrol_totp AND NOT totp_enabled) AS must_enrol_totp
-     FROM platform_admin WHERE id = $1`,
-    [ctx.admin.id],
-    'Administrator',
-  );
+  const row = await ctx.db.one(`SELECT ${ADMIN_STATE_COLUMNS} FROM platform_admin a WHERE a.id = $1`, [ctx.admin.id], 'Administrator');
   if (row.must_change_password) throw new AppError(403, 'password_change_required', 'Replace your temporary password before working in the back office');
   if (row.must_enrol_totp) throw new AppError(403, 'totp_enrolment_required', 'Link your authenticator app again before working in the back office');
 }
@@ -171,5 +173,14 @@ export const zSlug = z
   .trim()
   .regex(/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/, 'Use 3 to 50 lowercase letters, digits or hyphens, not starting or ending with a hyphen');
 export const zEmail = z.string().trim().toLowerCase().email().max(200);
+/** Optional e-mail of a form: '' and null both mean "none". */
+export const zOptEmail = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(200)
+  .nullish()
+  .transform((v) => (v === '' ? null : v))
+  .refine((v) => v == null || z.email().safeParse(v).success, 'Invalid e-mail address');
 export const zPersonName = z.string().trim().min(2).max(120);
 export const zReason = z.string().trim().min(3).max(500);

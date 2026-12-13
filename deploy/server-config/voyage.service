@@ -1,0 +1,62 @@
+# BrandHub Voyage: the one program that serves the agencies' application and the back office.
+#
+# Install:  sudo cp voyage.service /etc/systemd/system/voyage.service
+#           sudo systemctl daemon-reload && sudo systemctl enable --now voyage
+# Log:      sudo journalctl -u voyage -n 100 --no-pager        (add -f to follow it live)
+#
+# It runs as the system user "voyage" (no password, no shell), from /opt/voyage/app, with the settings
+# of /etc/voyage.env. Only one copy may run: the program also does scheduled work by itself.
+
+[Unit]
+Description=BrandHub Voyage (agencies' application and back office)
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=voyage
+Group=voyage
+WorkingDirectory=/opt/voyage/app
+# Read by systemd as root before the program starts, so the file can stay readable by root only (chmod 600).
+EnvironmentFile=/etc/voyage.env
+# A safety net if NODE_ENV were missing from the file: this program never runs in development mode here.
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node --enable-source-maps /opt/voyage/app/server.js
+Restart=on-failure
+RestartSec=5
+# The program closes open requests and its database connections when asked to stop.
+TimeoutStopSec=30
+SyslogIdentifier=voyage
+
+# /var/lib/voyage is created for the user "voyage"; uploaded files live in /var/lib/voyage/files (DATA_DIR).
+StateDirectory=voyage
+StateDirectoryMode=0750
+# New files are readable by "voyage" only.
+UMask=0027
+
+# ── Hardening: the program needs the network, its own folder (read) and /var/lib/voyage (write). Nothing else.
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectProc=invisible
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+# Not used on purpose: MemoryDenyWriteExecute (Node compiles JavaScript at run time and would not start)
+# and SystemCallFilter (a filter that was never tried with this Node version can stop the program at start).
+
+[Install]
+WantedBy=multi-user.target

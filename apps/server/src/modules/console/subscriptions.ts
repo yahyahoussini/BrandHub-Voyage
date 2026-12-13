@@ -5,9 +5,11 @@ import { z } from 'zod';
 import type { Db, Row } from '../../core/db';
 import { notFound, ruleViolation } from '../../core/errors';
 import { zCurrency, zDate, zId, zIdParams, zListQuery, zMoney, zOptText } from '../../core/http';
-import { OPEN_STATUSES, SUBSCRIPTION_SELECT, adminRoute, agencyJournal, effectiveStatus, isOpen, likeEscape } from './shared';
+import { OPEN_STATUSES, SUBSCRIPTION_SELECT, adminRoute, agencyJournal, effectiveStatus, isOpen, likeEscape, platformToday } from './shared';
 
 const STORED_STATUSES = ['trial', 'active', 'past_due', 'cancelled', 'expired'] as const;
+// `expired` is never written by hand: a period reads expired once its end date has passed.
+const WRITABLE_STATUSES = ['trial', 'active', 'past_due', 'cancelled'] as const;
 
 const createBody = z.strictObject({
   plan_id: zId,
@@ -24,7 +26,7 @@ const patchBody = z.strictObject({
   ends_on: zDate.nullish(),
   price_minor: zMoney.optional(),
   currency: zCurrency.optional(),
-  status: z.enum(STORED_STATUSES).optional(),
+  status: z.enum(WRITABLE_STATUSES).optional(),
   notes: zOptText,
 });
 
@@ -97,7 +99,7 @@ export function registerSubscriptionRoutes(app: FastifyInstance): void {
     body: createBody,
     handler: async (ctx, { params, body }) => {
       // The agency row is the lock: two periods for one agency are never written at the same moment.
-      const agency = await ctx.db.one('SELECT id, status FROM agency WHERE id = $1 FOR UPDATE', [params.id], 'Agency');
+      const agency = await ctx.db.one('SELECT id, status FROM agency WHERE id = $1 FOR NO KEY UPDATE', [params.id], 'Agency');
       if (agency.status === 'closed') throw ruleViolation('agency_closed', 'This agency account is closed: it can no longer be changed');
       const plan = await ctx.db.maybeOne('SELECT id, code, price_minor, currency, is_active FROM plan WHERE id = $1', [body.plan_id]);
       if (!plan) throw notFound('Plan');
@@ -157,9 +159,10 @@ export function registerSubscriptionRoutes(app: FastifyInstance): void {
         replaced_subscription_ids: replacedIds,
       });
 
-      // Recording a paid period is the decision that ends a trial.
+      // Recording a paid period that has started is the decision that ends a trial. One that starts later leaves the
+      // account on trial: POST /agencies/:id/activate ends it when the time comes.
       let agencyActivated = false;
-      if (agency.status === 'trial' && body.status === 'active') {
+      if (agency.status === 'trial' && body.status === 'active' && body.starts_on <= (await platformToday(ctx.db))) {
         await ctx.db.exec(`UPDATE agency SET status = 'active' WHERE id = $1`, [params.id]);
         await ctx.audit('agency.activated', 'agency', params.id, { previous_status: 'trial', subscription_id: row.id });
         await agencyJournal(ctx.db, params.id, 'platform.account_activated', 'Trial ended: account made active by BrandHub');
@@ -176,7 +179,7 @@ export function registerSubscriptionRoutes(app: FastifyInstance): void {
     body: patchBody,
     handler: async (ctx, { params, body }) => {
       const found = await ctx.db.one('SELECT agency_id FROM agency_subscription WHERE id = $1', [params.id], 'Subscription');
-      const agency = await ctx.db.one('SELECT id, status FROM agency WHERE id = $1 FOR UPDATE', [found.agency_id], 'Agency');
+      const agency = await ctx.db.one('SELECT id, status FROM agency WHERE id = $1 FOR NO KEY UPDATE', [found.agency_id], 'Agency');
       if (agency.status === 'closed') throw ruleViolation('agency_closed', 'This agency account is closed: it can no longer be changed');
       const before = await ctx.db.one('SELECT * FROM agency_subscription WHERE id = $1 FOR UPDATE', [params.id], 'Subscription');
 

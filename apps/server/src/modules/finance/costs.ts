@@ -5,7 +5,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db, Row } from '../../core/db';
 import { route, zCurrency, zId, zIdParams, zMoney, zOptText, zText } from '../../core/http';
-import { agencyClock, lineAmountMinor, loadDeparture, madMinor, mustExist, resolveRate, zQuantity, zRate } from './shared';
+import { agencyToday } from '../../domain/clock';
+import { lineAmountMinor, loadDeparture, madMinor, mustExist, resolveRate, zQuantity, zRate } from './shared';
 
 // Identical to the CHECK constraints of departure_cost.
 export const COST_KINDS = ['flight', 'hotel', 'visa', 'transfer', 'guide', 'ziyara', 'insurance', 'meal', 'marketing', 'other'] as const;
@@ -127,7 +128,7 @@ export function registerCostRoutes(app: FastifyInstance): void {
     handler: async (ctx, { params, body }) => {
       const departure = await loadDeparture(ctx, params.id);
       await mustExist(ctx.db, 'supplier', body.supplier_id, 'Supplier');
-      const rate = await resolveRate(ctx.db, body.currency, body.fx_rate, (await agencyClock(ctx.db, ctx.agencyId)).today);
+      const rate = await resolveRate(ctx.db, body.currency, body.fx_rate, await agencyToday(ctx.db, ctx.agencyId));
       // A per-traveller line without a quantity starts at the number of confirmed travellers.
       const quantity = body.quantity ?? (body.basis === 'per_pax' ? await paxConfirmed(ctx.db, departure.id) : 1);
       const row = await ctx.db.insert('departure_cost', {
@@ -161,7 +162,7 @@ export function registerCostRoutes(app: FastifyInstance): void {
       // Changing the currency without giving a rate takes the newest recorded one; otherwise the line keeps its rate.
       const rate =
         body.fx_rate !== undefined || currency !== before.currency
-          ? await resolveRate(ctx.db, currency, body.fx_rate, (await agencyClock(ctx.db, ctx.agencyId)).today)
+          ? await resolveRate(ctx.db, currency, body.fx_rate, await agencyToday(ctx.db, ctx.agencyId))
           : currency === 'MAD' ? 1 : (before.fx_rate as number);
       const unit = body.unit_cost_minor ?? (before.unit_cost_minor as number);
       const quantity = body.quantity ?? (before.quantity as number);

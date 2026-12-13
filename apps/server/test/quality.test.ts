@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { withOwner } from '../src/core/db';
 import { sha256 } from '../src/core/security';
-import { type TestAgency, makeAgency, makeBooking, makeClient, makeDeparture } from './helpers';
+import { type TestAgency, makeAgency, makeBooking, makeClient, makeDeparture, uniq } from './helpers';
 
 async function slugOf(a: TestAgency): Promise<string> {
   return (await a.api.get('/auth/me')).body.agency.slug as string;
@@ -43,7 +43,8 @@ describe('feedback by one-time link', () => {
       expect(row.token_hash).toBe(sha256(token));
       expect(row.token_hash).not.toContain(token);
       const log = await db.one(`SELECT * FROM message_log WHERE entity_type = 'feedback_invitation' AND entity_id = $1`, [created.body.id]);
-      expect(log).toMatchObject({ channel: 'whatsapp', to_address: '0611223344', status: 'draft', template: 'feedback_invitation', created_by: a.ownerId });
+      // Nothing was sent: the line is the text prepared for the agent, never queued for the server to send.
+      expect(log).toMatchObject({ channel: 'whatsapp', to_address: '0611223344', status: 'prepared', template: 'feedback_invitation', created_by: a.ownerId, sent_at: null });
       expect(log.body).not.toContain(token);
       const leaks = await db.scalar<number>(
         `SELECT (SELECT count(*) FROM audit_log WHERE detail::text LIKE $1 OR coalesce(summary, '') LIKE $1)
@@ -255,6 +256,36 @@ describe('feedback by one-time link', () => {
     expect((await a.api.post('/feedback-invitations', { booking_id: '00000000-0000-4000-8000-000000000000' })).status).toBe(404);
   });
 
+  it('never keeps the token in the stored answer of a request sent with an Idempotency-Key', async () => {
+    const a = await makeAgency();
+    const dep = await makeDeparture(a);
+    const bk = await makeBooking(a, dep, [{ first_name: 'Imane', sex: 'F' }]);
+    const key = uniq('idem-');
+
+    const first = await a.api.post('/feedback-invitations', { booking_id: bk.booking.id }, { 'idempotency-key': key });
+    expect(first.status).toBe(200);
+    const token = first.body.token as string;
+    expect(token.length).toBeGreaterThanOrEqual(40);
+
+    // The same request again: no second link, and no token either. It was answered once and is stored nowhere.
+    const replay = await a.api.post('/feedback-invitations', { booking_id: bk.booking.id }, { 'idempotency-key': key });
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual({ ok: true });
+    expect((await a.api.get(`/feedback-invitations?booking_id=${bk.booking.id}`)).body.total).toBe(1);
+
+    const group = await a.api.post(`/departures/${dep.departure.id}/feedback-invitations`, { force: true }, { 'idempotency-key': uniq('idem-') });
+    expect(group.status).toBe(200);
+    expect(group.body.skipped).toEqual([{ booking_id: bk.booking.id, booking_ref: bk.booking.ref, reason: 'already_invited' }]);
+
+    await a.tenant(async (db) => {
+      const stored = await db.query('SELECT key, response_body FROM idempotency_key');
+      expect(stored).toHaveLength(2);
+      expect(stored.every((row) => row.response_body === null)).toBe(true);
+      const leaks = await db.scalar<number>(`SELECT count(*)::int FROM idempotency_key WHERE coalesce(response_body::text, '') LIKE $1`, [`%${token}%`]);
+      expect(leaks).toBe(0);
+    });
+  });
+
   it('invites a whole departure once, after the return date unless forced, and summarises what came back', async () => {
     const a = await makeAgency();
     const anon = makeClient(a.app);
@@ -374,5 +405,26 @@ describe('feedback by one-time link', () => {
     expect(list.body.total).toBe(1);
     expect(list.body.items[0].booking_id).toBe(mine.booking.id);
     expect((await a.api.get('/feedback-invitations')).body.total).toBe(2);
+
+    // The same limit holds for what came back and for the reviews made from it.
+    const anon = makeClient(a.app);
+    const theirToken = (await a.api.post('/feedback-invitations', { booking_id: theirs.booking.id })).body.token as string;
+    const myToken = (await ops.api.post('/feedback-invitations', { booking_id: mine.booking.id })).body.token as string;
+    expect((await anon.post(`/public/feedback/${theirToken}`, { rating_overall: 5, consent_publish: true, display_name: 'Client du siège' })).status).toBe(200);
+    expect((await anon.post(`/public/feedback/${myToken}`, { rating_overall: 4, consent_publish: true, display_name: 'Client de Fès' })).status).toBe(200);
+    expect((await a.api.get('/feedback')).body.total).toBe(2);
+    const myFeedback = await ops.api.get('/feedback');
+    expect(myFeedback.body.items.map((f: any) => f.booking_id)).toEqual([mine.booking.id]);
+    const all = await a.api.get('/reviews');
+    expect(all.body.total).toBe(2);
+    const theirReview = all.body.items.find((r: any) => r.booking_id === theirs.booking.id);
+    const myReviews = await ops.api.get('/reviews');
+    expect(myReviews.body.total).toBe(1);
+    expect(myReviews.body.items[0].display_name).toBe('Client de Fès');
+    expect((await ops.api.post(`/reviews/${theirReview.id}/publish`)).status).toBe(404);
+    expect((await ops.api.post(`/reviews/${theirReview.id}/hide`)).status).toBe(404);
+    expect((await ops.api.post(`/reviews/${theirReview.id}/reply`, { agency_reply: 'Merci' })).status).toBe(404);
+    expect((await ops.api.post(`/reviews/${myReviews.body.items[0].id}/publish`)).body.status).toBe('published');
+    expect((await a.api.get(`/reviews?status=pending`)).body.items.map((r: any) => r.id)).toEqual([theirReview.id]);
   });
 });
