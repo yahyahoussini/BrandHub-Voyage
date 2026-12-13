@@ -35,8 +35,23 @@ export default async function setup() {
     await closePool();
     const again = new pg.Client({ connectionString: ADMIN_URL });
     await again.connect();
-    await again.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-    await again.end();
-    rmSync(dataDir, { recursive: true, force: true });
+    // FORCE ends the other sessions, but a role that is not a superuser may not end an autovacuum worker busy inside
+    // the database ("permission denied to terminate process", 42501), and one that starts at that moment can still
+    // hold it (55006). The worker leaves by itself within seconds: try again rather than end a passing run in error.
+    try {
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await again.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+          break;
+        } catch (error) {
+          const code = (error as { code?: string }).code;
+          if (attempt >= 30 || (code !== '42501' && code !== '55006')) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      }
+    } finally {
+      await again.end();
+      rmSync(dataDir, { recursive: true, force: true });
+    }
   };
 }

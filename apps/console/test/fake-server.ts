@@ -753,7 +753,7 @@ export class FakeServer {
         this.addSubscription(agency, chosen, { status: trialDays === 0 ? 'active' : 'trial', starts_on: TODAY, ends_on: trialDays > 0 ? addDays(TODAY, trialDays) : null });
       }
       this.log(me, 'agency.created', 'agency', agency.id, { slug: agency.slug, trade_name: agency.trade_name, owner_user_id: owner.id, owner_email: owner.email, plan_code: chosen?.code ?? null, trial_days: trialDays });
-      return { ...this.agencySummary(agency), owner: { id: owner.id, email: owner.email, full_name: owner.full_name, must_change_password: true }, temporary_password: password };
+      return { ...this.agencySummary(agency), owner: { id: owner.id, email: owner.email, full_name: owner.full_name, must_change_password: true }, temporary_password: password, sign_in_url: 'https://voyage.example.test/' };
     });
 
     this.on('GET', '/agencies/:id', ({ params }) => {
@@ -874,7 +874,7 @@ export class FakeServer {
       const password = this.temporaryPassword();
       chosen.must_change_password = true;
       this.log(me, 'agency.owner_password_reset', 'agency', agency.id, { user_id: chosen.id, email: chosen.email, sessions_revoked: 1 });
-      return { user: { id: chosen.id, email: chosen.email, full_name: chosen.full_name, must_change_password: true }, temporary_password: password };
+      return { user: { id: chosen.id, email: chosen.email, full_name: chosen.full_name, must_change_password: true }, temporary_password: password, sign_in_url: 'https://voyage.example.test/' };
     });
 
     this.on('GET', '/agencies/:id/usage', ({ params }) => {

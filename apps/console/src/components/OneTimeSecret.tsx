@@ -9,6 +9,8 @@ export interface OneTimeSecretValue {
   name: string;
   email: string;
   password: string;
+  /** Where the person signs in with it, when known. */
+  signInUrl?: string | null;
 }
 
 export function OneTimeSecretDialog({ title, secret, onClose }: { title: string; secret: OneTimeSecretValue | null; onClose: () => void }) {
@@ -53,6 +55,14 @@ export function OneTimeSecretDialog({ title, secret, onClose }: { title: string;
               {t('console.secret.copy')}
             </Button>
           </div>
+          {secret.signInUrl ? (
+            <p>
+              {t('console.secret.sign_in_at')}{' '}
+              <code dir="ltr" data-testid="sign-in-url">
+                {secret.signInUrl}
+              </code>
+            </p>
+          ) : null}
           <p className="con-secret__status bv-muted" role="status">
             {copied === 'yes' ? t('console.secret.copied') : copied === 'failed' ? t('console.secret.copy_failed') : t('console.secret.must_change')}
           </p>

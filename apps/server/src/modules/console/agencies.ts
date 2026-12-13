@@ -7,6 +7,7 @@ import type { ConsoleCtx } from '../../core/console';
 import type { Db, Row } from '../../core/db';
 import { badRequest, conflict, notFound, ruleViolation } from '../../core/errors';
 import { zId, zIdParams, zListQuery, zOptText } from '../../core/http';
+import { loadConfig } from '../../core/config';
 import { hashPassword, temporaryPassword } from '../../core/security';
 import { provisionAgency } from '../../domain/provision';
 import {
@@ -152,7 +153,14 @@ async function createAgency(ctx: ConsoleCtx, body: z.infer<typeof createBody>): 
     ...(await agencySummary(ctx.db, created.agency_id)),
     owner: { id: created.owner_user_id, email: body.owner_email, full_name: body.owner_full_name, must_change_password: true },
     temporary_password: password,
+    sign_in_url: agencySignInUrl(),
   };
+}
+
+/** Where the agency's people sign in, to hand over with a one-time password; null when AGENCY_HOST is not set. */
+function agencySignInUrl(): string | null {
+  const { agencyHost } = loadConfig();
+  return agencyHost ? `https://${agencyHost}/` : null;
 }
 
 async function agencyDetail(db: Db, id: string): Promise<Row> {
@@ -365,7 +373,7 @@ export function registerAgencyRoutes(app: FastifyInstance): void {
       const sessionsRevoked = await ctx.db.exec('UPDATE user_session SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [owner.id]);
       await ctx.audit('agency.owner_password_reset', 'agency', params.id, { user_id: owner.id, email: owner.email, sessions_revoked: sessionsRevoked });
       await agencyJournal(ctx.db, params.id, 'platform.owner_password_reset', `Password of ${owner.full_name} reset by BrandHub`);
-      return { user: { id: owner.id, email: owner.email, full_name: owner.full_name, must_change_password: true }, temporary_password: password };
+      return { user: { id: owner.id, email: owner.email, full_name: owner.full_name, must_change_password: true }, temporary_password: password, sign_in_url: agencySignInUrl() };
     },
   });
 

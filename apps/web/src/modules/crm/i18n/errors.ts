@@ -1,11 +1,8 @@
 // What each rule code of the crm and files endpoints means, in words. The kit already words the general codes
 // (validation, forbidden, not_found, duplicate, still_referenced, bad_status…); those are not repeated here.
 export const fr = {
-  'error.possible_duplicate': 'Cette personne existe peut-être déjà. Vérifiez les fiches proposées.',
   'error.civility_sex_mismatch': 'La civilité et le sexe ne concordent pas.',
-  'error.passport_incomplete': "Un passeport a besoin de son numéro et de sa date d'expiration.",
   'error.bad_mrz': 'Chaque ligne MRZ du passeport compte 44 caractères.',
-  'error.bad_dates': "La date d'expiration doit être postérieure à la date de délivrance.",
   'error.bad_attachment': 'Le scan doit être un fichier envoyé pour cette personne ou pour ce document.',
   'error.document_has_files': 'Retirez les fichiers joints à ce document avant de le supprimer.',
   'error.self_relation': 'Une personne ne peut pas être liée à elle-même.',
@@ -14,18 +11,11 @@ export const fr = {
   'error.booking_required': 'Un prospect est gagné quand son dossier lui est rattaché.',
   'error.person_name_required': 'Indiquez le prénom et le nom de la personne à enregistrer.',
   'error.lead_already_linked': 'Ce prospect est déjà relié à une fiche client.',
-  'error.user_inactive': 'Un prospect ne peut pas être confié à un utilisateur désactivé.',
-  'error.unsupported_file': 'Seuls les fichiers PDF, JPEG, PNG et WebP sont acceptés.',
-  'error.empty_file': 'Ce fichier est vide.',
-  'error.file_too_large': 'Ce fichier dépasse 10 Mo.',
 };
 
 export const ar: typeof fr = {
-  'error.possible_duplicate': 'قد يكون هذا الشخص مسجَّلًا من قبل. راجع الملفات المقترحة.',
   'error.civility_sex_mismatch': 'اللقب والجنس غير متطابقين.',
-  'error.passport_incomplete': 'يحتاج جواز السفر إلى رقمه وتاريخ انتهاء صلاحيته.',
   'error.bad_mrz': 'كل سطر MRZ في جواز السفر يتكون من 44 رمزًا.',
-  'error.bad_dates': 'يجب أن يكون تاريخ انتهاء الصلاحية بعد تاريخ الإصدار.',
   'error.bad_attachment': 'يجب أن تكون النسخة الممسوحة ملفًا أُرسل لهذا الشخص أو لهذه الوثيقة.',
   'error.document_has_files': 'احذف الملفات المرفقة بهذه الوثيقة قبل حذفها.',
   'error.self_relation': 'لا يمكن ربط شخص بنفسه.',
@@ -34,18 +24,11 @@ export const ar: typeof fr = {
   'error.booking_required': 'يُعتبر العميل المحتمل رابحًا عند ربط ملف حجزه به.',
   'error.person_name_required': 'أدخل الاسم الشخصي والاسم العائلي للشخص المراد تسجيله.',
   'error.lead_already_linked': 'هذا العميل المحتمل مرتبط من قبل بملف عميل.',
-  'error.user_inactive': 'لا يمكن إسناد عميل محتمل إلى مستخدم معطَّل.',
-  'error.unsupported_file': 'لا تُقبل إلا ملفات PDF و JPEG و PNG و WebP.',
-  'error.empty_file': 'هذا الملف فارغ.',
-  'error.file_too_large': 'حجم هذا الملف يتجاوز 10 ميغابايت.',
 };
 
 export const en: typeof fr = {
-  'error.possible_duplicate': 'This person may already be recorded. Check the files suggested.',
   'error.civility_sex_mismatch': 'The title and the sex do not agree.',
-  'error.passport_incomplete': 'A passport needs its number and its expiry date.',
   'error.bad_mrz': 'Each MRZ line of a passport has 44 characters.',
-  'error.bad_dates': 'The expiry date must be after the issue date.',
   'error.bad_attachment': 'The scan must be a file uploaded for this person or this document.',
   'error.document_has_files': 'Remove the files attached to this document before deleting it.',
   'error.self_relation': 'A person cannot be linked to themselves.',
@@ -54,8 +37,4 @@ export const en: typeof fr = {
   'error.booking_required': 'A lead is won when its booking is attached to it.',
   'error.person_name_required': 'Give the first and last name of the person to record.',
   'error.lead_already_linked': 'This lead is already linked to a customer file.',
-  'error.user_inactive': 'A lead cannot be given to a deactivated user.',
-  'error.unsupported_file': 'Only PDF, JPEG, PNG and WebP files are accepted.',
-  'error.empty_file': 'This file is empty.',
-  'error.file_too_large': 'This file is larger than 10 MB.',
 };

@@ -33,31 +33,10 @@ export const ERRORS: Texts = {
     'هذا القسط لا ينتمي إلى الملف أو تم إلغاؤه. حدّث الصفحة.',
     'This instalment does not belong to the file or was cancelled. Refresh the page.',
   ],
-  'error.currency_mismatch': [
-    "Les devises ne correspondent pas : le dossier, la caisse et le compte bancaire doivent être dans la même devise.",
-    'العملات غير متطابقة: يجب أن يكون الملف والصندوق والحساب البنكي بالعملة نفسها.',
-    'The currencies do not match: the file, the cash desk and the bank account must use the same currency.',
-  ],
-  'error.no_open_session': [
-    "Aucune session de caisse n'est ouverte pour cette opération. Ouvrez la caisse puis recommencez.",
-    'لا توجد جلسة صندوق مفتوحة لهذه العملية. افتح الصندوق ثم أعد المحاولة.',
-    'No cash session is open for this. Open the cash desk and try again.',
-  ],
-  'error.session_closed': [
-    'Cette session de caisse est clôturée : elle ne peut plus recevoir de mouvement.',
-    'جلسة الصندوق هذه مغلقة: لا يمكن تسجيل حركات فيها.',
-    'This cash session is closed: nothing more can be recorded in it.',
-  ],
-  'error.bank_account_inactive': ["Ce compte bancaire n'est plus utilisé.", 'هذا الحساب البنكي لم يعد مستعملًا.', 'This bank account is no longer in use.'],
   'error.bank_account_in_use': [
     'Des opérations existent déjà sur ce compte : sa devise ne peut plus changer.',
     'توجد عمليات مسجلة على هذا الحساب: لا يمكن تغيير عملته.',
     'Money was already recorded on this account: its currency can no longer change.',
-  ],
-  'error.bad_status': [
-    "Cette action n'est plus possible : l'état de l'élément a changé. Actualisez la page.",
-    'هذا الإجراء لم يعد ممكنًا: تغيّرت حالة العنصر. حدّث الصفحة.',
-    'This is no longer possible: the record has changed. Refresh the page.',
   ],
   'error.instrument_not_in_hand': [
     "Ce chèque ou cet effet n'est plus en portefeuille : son reçu ne peut plus être annulé ni remis en banque.",
@@ -106,11 +85,6 @@ export const ERRORS: Texts = {
     'هذا هو الصندوق النشط الوحيد في فرعه: لا يمكن تعطيله ولا نقله.',
     'This is the only active cash desk of its branch: it cannot be switched off or moved.',
   ],
-  'error.not_enough_cash': [
-    'La caisse ne contient que {drawer} : impossible de sortir {requested}.',
-    'الصندوق لا يحتوي إلا على {drawer}: لا يمكن إخراج {requested}.',
-    'The drawer only holds {drawer}: {requested} cannot be taken out.',
-  ],
   'error.variance_needs_note': [
     "Le comptage ({counted}) diffère du montant attendu ({expected}) : expliquez l'écart de {variance}.",
     'المبلغ المعدود ({counted}) يختلف عن المبلغ المنتظر ({expected}): اشرح الفارق البالغ {variance}.',
@@ -150,10 +124,5 @@ export const ERRORS: Texts = {
     "Il ne reste que {remaining} à créditer sur cette facture : l'avoir demandé est de {requested}.",
     'لم يبق في هذه الفاتورة سوى {remaining} قابلة للإلغاء: إشعار الدائن المطلوب قيمته {requested}.',
     'Only {remaining} is left to credit on this invoice: the credit note asked for is {requested}.',
-  ],
-  'error.conflict': [
-    'Cette demande a déjà été envoyée sous une autre forme. Rechargez la page avant de recommencer.',
-    'سبق إرسال هذا الطلب بصيغة أخرى. أعد تحميل الصفحة قبل المحاولة من جديد.',
-    'This request was already sent in another form. Reload the page before trying again.',
   ],
 };

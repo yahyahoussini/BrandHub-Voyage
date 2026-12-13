@@ -1,5 +1,6 @@
 import fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
+import { resetConfig } from '../src/core/config';
 import { withOwner } from '../src/core/db';
 import { hashPassword } from '../src/core/security';
 import consoleModule from '../src/modules/console/index';
@@ -403,6 +404,9 @@ describe('console: changing an agency', () => {
     expect(res.body.user).toEqual({ id: agency.owner.id, email: agency.owner.email, full_name: 'Yassine El Amrani', must_change_password: true });
     expect(res.body.temporary_password).toMatch(TEMP_PASSWORD);
     expect(res.body.temporary_password).not.toBe(agency.temporary_password);
+    // No AGENCY_HOST in the tests: the console is not told an address it would have to guess.
+    expect(res.body.sign_in_url).toBeNull();
+    expect(agency.sign_in_url).toBeNull();
     expectNoSecrets(res.body);
 
     expect((await owner.get('/auth/me')).status).toBe(401);
@@ -489,5 +493,22 @@ describe('console: who may call it', () => {
     const noHeader = await admin.app.inject({ method: 'POST', url: `${CONSOLE}/agencies/${agency.id}/suspend`, headers: { cookie: admin.api.cookie, 'content-type': 'application/json' }, payload: JSON.stringify({ reason: 'Sans en-tête' }) });
     expect(noHeader.statusCode).toBe(403);
     expect(JSON.parse(noHeader.body).error.code).toBe('csrf');
+  });
+});
+
+describe('the address handed over with a one-time password', () => {
+  it('is the agency application on AGENCY_HOST, when the server knows it', async () => {
+    const admin = await makeAdmin();
+    const agency = await makeConsoleAgency(admin);
+    process.env.AGENCY_HOST = 'Voyage.Example.Test';
+    resetConfig();
+    try {
+      const res = await admin.api.post(`/agencies/${agency.id}/reset-owner-password`);
+      expect(res.status).toBe(200);
+      expect(res.body.sign_in_url).toBe('https://voyage.example.test/');
+    } finally {
+      delete process.env.AGENCY_HOST;
+      resetConfig();
+    }
   });
 });

@@ -256,7 +256,6 @@ const TEXTS: Record<string, Tri> = {
   ],
 
   // The server's refusals (rule codes of apps/server/src/modules/rooming)
-  'error.departure_locked': ['Ce départ est terminé ou annulé : son rooming ne change plus.', 'هذه الرحلة منتهية أو ملغاة: لم يعد توزيع غرفها يتغير.', 'This departure is completed or cancelled: its rooming no longer changes.'],
   'error.plan_not_editable': ['Seul un brouillon se modifie : préparez une nouvelle version.', 'لا تُعدَّل إلا المسودة: أعدّ نسخة جديدة.', 'Only a draft can be changed: prepare a new version.'],
   'error.draft_exists': ['Ce séjour a déjà un brouillon (v{version}) : travaillez dessus ou supprimez-le.', 'لهذه الإقامة مسودة من قبل (النسخة {version}): اشتغل عليها أو احذفها.', 'This stay already has a draft (v{version}): work on it or delete it.'],
   'error.plan_locked': ['La liste de ce séjour est verrouillée : déverrouillez-la d’abord.', 'لائحة هذه الإقامة مقفلة: افتح قفلها أولًا.', 'The list of this stay is locked: unlock it first.'],

@@ -113,12 +113,15 @@ export interface OwnerRef {
 export interface CreatedAgency extends Agency {
   owner: OwnerRef & { must_change_password: boolean };
   temporary_password: string;
+  /** Where the owner signs in (from AGENCY_HOST); null when the server does not know it. */
+  sign_in_url: string | null;
 }
 
 /** POST /agencies/:id/reset-owner-password */
 export interface OwnerPasswordReset {
   user: OwnerRef & { must_change_password: boolean };
   temporary_password: string;
+  sign_in_url: string | null;
 }
 
 export const AGENCIES_KEY = ['agencies'] as const;

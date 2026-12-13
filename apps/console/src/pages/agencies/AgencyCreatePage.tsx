@@ -222,7 +222,7 @@ export function AgencyCreatePage() {
 
       <OneTimeSecretDialog
         title={t('agencies.secret.owner_title')}
-        secret={created ? { name: created.owner.full_name, email: created.owner.email, password: created.temporary_password } : null}
+        secret={created ? { name: created.owner.full_name, email: created.owner.email, password: created.temporary_password, signInUrl: created.sign_in_url } : null}
         onClose={() => {
           if (!created) return;
           // Leaving the page drops the answer, and the password with it.

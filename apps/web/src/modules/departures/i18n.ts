@@ -637,11 +637,6 @@ const TEXTS: Record<string, Tri> = {
     'رحلة طيران هذه الرحلة تقع بين {departs_on} و{returns_on}.',
     'A flight of this departure is between {departs_on} and {returns_on}.',
   ],
-  'error.departure_locked': [
-    'Ce départ est terminé ou annulé : il ne peut plus être modifié.',
-    'هذه الرحلة منتهية أو ملغاة: لم يعد بالإمكان تعديلها.',
-    'This departure is completed or cancelled: it can no longer be changed.',
-  ],
   'error.not_ready': [
     'Un départ en vente a au moins une formule, un prix adulte et une capacité.',
     'الرحلة المعروضة للبيع لها باقة واحدة على الأقل وسعر للبالغين وسعة محددة.',
@@ -672,11 +667,6 @@ const TEXTS: Record<string, Tri> = {
     '{held} places sont déjà prises par des dossiers confirmés et des options : la capacité ne peut pas descendre en dessous.',
     '{held} مقعدًا محجوزة بملفات مؤكدة وحجوزات مؤقتة: لا يمكن أن تقل السعة عن ذلك.',
     '{held} seats are already held by confirmed files and options: the capacity cannot go below that.',
-  ],
-  'error.bad_dates': [
-    'Les dates ne se suivent pas : la fin doit être après le début.',
-    'التواريخ غير متتابعة: يجب أن تكون النهاية بعد البداية.',
-    'The dates are out of order: the end must be after the start.',
   ],
   'error.min_pax_over_capacity': [
     'Le minimum de voyageurs dépasse la capacité.',
@@ -709,11 +699,6 @@ const TEXTS: Record<string, Tri> = {
     'Ce contrat Nusuk appartient à une autre société saoudienne.',
     'عقد نسك هذا يخص شركة سعودية أخرى.',
     'This Nusuk contract belongs to another Saudi company.',
-  ],
-  'error.supplier_archived': [
-    'Ce fournisseur est archivé. Restaurez-le avant de le choisir.',
-    'هذا المورّد مؤرشف. استرجعه قبل اختياره.',
-    'This supplier is archived. Restore it before choosing it.',
   ],
   'error.stay_outside_trip': [
     'Un séjour se trouverait en dehors des dates du voyage. Déplacez-le d’abord, ou changez les dates du voyage entier.',
@@ -766,7 +751,6 @@ const TEXTS: Record<string, Tri> = {
     'Choose a user or a person, or give a name.',
   ],
   'error.already_assigned': ['Cette personne a déjà ce rôle sur le départ.', 'هذا الشخص له هذا الدور في الرحلة من قبل.', 'This person already has this role on the departure.'],
-  'error.user_inactive': ["Cet utilisateur n'est plus actif.", 'هذا المستخدم لم يعد نشطًا.', 'This user is no longer active.'],
 };
 
 const COUNTED: Record<string, Counted> = {

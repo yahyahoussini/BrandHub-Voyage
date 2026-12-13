@@ -218,6 +218,7 @@ export const SHELL_TEXTS: Record<string, Tri> = {
     'سيُطلب من الشخص تغييرها عند أول دخول.',
     'The person will have to replace it at first sign-in.',
   ],
+  'console.secret.sign_in_at': ['Adresse de connexion :', 'عنوان الدخول:', 'Sign-in address:'],
   'console.secret.copy': ['Copier le mot de passe', 'نسخ كلمة المرور', 'Copy the password'],
   'console.secret.copied': ['Copié dans le presse-papiers', 'تم النسخ إلى الحافظة', 'Copied to the clipboard'],
   'console.secret.copy_failed': [

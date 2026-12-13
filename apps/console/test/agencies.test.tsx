@@ -223,6 +223,9 @@ describe("an agency's page", () => {
 
     const secret = await screen.findByRole('dialog', { name: 'Mot de passe provisoire du gérant' });
     expect(within(secret).getByTestId('one-time-password').textContent).toBe(server.issuedPasswords[0]);
+    // Where the owner signs in goes with the password.
+    expect(within(secret).getByText('Adresse de connexion :')).toBeTruthy();
+    expect(within(secret).getByTestId('sign-in-url').textContent).toBe('https://voyage.example.test/');
     expect(server.callsTo('POST', `/agencies/${agency.id}/reset-owner-password`)[0]?.body).toEqual({ user_id: owner?.id });
     await user.click(within(secret).getByRole('button', { name: "C'est noté, fermer" }));
     await waitFor(() => expect(screen.queryByTestId('one-time-password')).toBeNull());

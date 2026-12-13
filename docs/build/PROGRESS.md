@@ -1,6 +1,6 @@
 # BrandHub Voyage: build progress
 
-Last updated: 2026-12-13 20:10 UTC. Overall: about 86% (my own estimate: what is left is checking, fixing and hosting, not new modules).
+Last updated: 2026-12-13 20:20 UTC. Overall: about 87% (my own estimate: what is left is checking, fixing and hosting, not new modules).
 
 ## Steps
 
@@ -9,9 +9,9 @@ Last updated: 2026-12-13 20:10 UTC. Overall: about 86% (my own estimate: what is
 | 1 | Read the owner's specification, research how Moroccan agencies work, challenge the concept | Done (docs/build/SCHEMA-AND-DECISIONS.md) |
 | 2 | Schema: 75 tables in 10 areas, each agency walled off by row-level security | Done (db/migrations) |
 | 3 | Server core: agencies, branches, users, roles, sign-in, audit journal | Done, tested |
-| 4 | Server modules: settings, files, crm, catalogue, departures, bookings, rooming, money, finance, commissions, visa, quality, dashboard, console API, demo data | Done: 572 tests in 51 files pass together (2026-12-13 20:05 UTC) |
+| 4 | Server modules: settings, files, crm, catalogue, departures, bookings, rooming, money, finance, commissions, visa, quality, dashboard, console API, demo data | Done: 573 tests in 51 files pass together (2026-12-13 20:13 UTC) |
 | 5 | Shared UI kit (packages/ui) and web shell | Done, tested |
-| 6 | Agencies' screens (apps/web): every module above has its pages | Done: 230 tests in 15 files pass together, typecheck clean, build passes (2026-12-13 16:40 UTC). Never yet seen in a real browser. |
+| 6 | Agencies' screens (apps/web): every module above has its pages | Done: 231 tests in 16 files pass together, typecheck clean (2026-12-13 20:12 UTC); build last checked 16:40 UTC. Never yet seen in a real browser. |
 | 7 | Back office app (apps/console) for voyage.brandhubos.cloud | Done: 48 tests pass; checked in a real browser against the real server on 2026-12-13 19:50 UTC (first admin set-up, authenticator, every page, plan, agency creation with the owner's one-time password, owner password reset, trial to active, suspend, close, second admin with forced password change, journal, overview): no refused request, no page error. |
 | 8 | End-to-end tests (apps/e2e, jsdom against the real server) | Done: 26 pass, 3 todo (2026-12-13 17:00 UTC) |
 | 9 | Hosting package (deploy/, scripts/make-release.mjs, docs/HOSTING.md) | Written and tried on the build machine by its author; not rechecked. npm install --omit=dev, nginx, caddy, docker build and systemd never actually run. |
@@ -20,11 +20,11 @@ Last updated: 2026-12-13 20:10 UTC. Overall: about 86% (my own estimate: what is
 ## Next steps (in order)
 
 1. ~~Check the back office app against the real server.~~ Done 2026-12-13 (step 7 above).
-2. Fix the core defects listed below, with tests. The security, rooming and booking ones are done (2026-12-13); the web, test-setup, e-mail and error-text ones are next.
+2. ~~Fix the core defects listed below, with tests.~~ Done 2026-12-13 (see the "Fixed on" lists). Sending e-mail needs a mail account the owner sets up, so it moved to step 6.
 3. Fill the server gaps the screens reported (below), then let the screens use them.
 4. Recheck the hosting package yourself; make the release zip (`npm run release`); keep docs/HOSTING.md exact.
 5. Write README.md (what it is, how to run, how to host), docs/SCHEMA.md and docs/DECISIONS.md (from docs/build/SCHEMA-AND-DECISIONS.md plus the decisions below).
-6. Not yet built at all: plan and seat limits per agency subscription, online card payment, WhatsApp/SMS sending, Nusuk and GDS links, the public review page `/avis/<token>`. Each needs an outside account the owner must set up; build the parts that do not need one.
+6. Not yet built at all: plan and seat limits per agency subscription, online card payment, e-mail sending (no mail setting yet: one-time passwords are shown once on screen and handed over by the admin), WhatsApp/SMS sending, Nusuk and GDS links, the public review page `/avis/<token>`. Each needs an outside account the owner must set up; build the parts that do not need one.
 Steps 7 to 14 are in the order the owner chose on 2026-12-13: what agencies feel on day one first, the offline app last.
 
 7. Excel import of customers, travellers and a departure's list. Brief: docs/build/briefs/26-field-and-paperwork.md, part G.
@@ -38,10 +38,13 @@ Steps 7 to 14 are in the order the owner chose on 2026-12-13: what agencies feel
 
 ## Known defects (reported while building; check each before fixing)
 
-- Web: the cash desk "opened" message never shows; core/registry.ts loads every module eagerly, so one broken module breaks the whole app.
-- test/global-setup.ts: DROP DATABASE … WITH (FORCE) can fail when autovacuum is inside.
-- AGENCY_HOST is read but unused; there is no e-mail setting.
-- Shared `error.<code>` sentences merge across screen modules, so two modules wording the same code differently overwrite each other. Modules work around it with their own keys (e.g. `departures.rule.*`).
+None open. The ones found while building were fixed on 2026-12-13, as listed below.
+
+Fixed on 2026-12-13 (20:20 UTC), screens and test set-up, with tests:
+- Cash desk: opening a session now always says so ("Caisse … est ouverte : vous pouvez encaisser.") and shows the open session. The message was attached to the form, which closes as soon as the session exists, so it could be lost.
+- One wording per error code: a code several modules share (conflict, user_inactive, supplier_archived, bad_dates, possible_duplicate, passport_incomplete, traveller_cancelled, departure_locked, currency_mismatch, no_open_session, session_closed, not_enough_cash, bank_account_inactive, file errors) is now worded once in the shared kit (packages/ui/src/i18n/common.ts), and the modules' differing copies are gone. apps/web/test/dictionaries.test.ts loads the app as the browser does and fails if any key has two wordings, or if a module folder is not loaded.
+- AGENCY_HOST is now used: the back office shows "Sign-in address: https://<agency host>/" beside the owner's one-time password, when an agency is made and when the owner's password is reset.
+- Server test set-up: dropping the test database waits and retries (up to 30 s) when another connection, such as autovacuum, is still inside.
 
 Fixed on 2026-12-13 (20:15 UTC), with tests in apps/server/test/hardening.test.ts:
 - TRUST_PROXY now means a number of proxies (1 = the web server on the same machine), never "trust anyone"; the host check reads only the last forwarded host name.
@@ -76,6 +79,7 @@ Fixed on 2026-12-13 (20:05 UTC), bookings and money, with tests:
 
 - 2026-12-13: no money on an option. An option holds seats for free and for a short time; an advance means the customer has decided, so the file is confirmed first, which writes the payment plan the money lands on. This also keeps a paid file from lapsing back into a quote when its option runs out. To overrule: allow options in money/payments.ts and decide what an expiring paid option does.
 - 2026-12-13: a lead linked at creation is won even if it was marked lost: the customer came back and bought.
+- 2026-12-13: the screen modules stay loaded all at once (core/registry.ts), not one by one on demand. A page that fails while drawing shows its own error page and the rest of the app works (the route's error page); a module that fails while loading is caught before release by the typecheck and the tests, which load every module. Loading on demand would make the first visit to each page slower, which matters on agency connections. To overrule: switch registry.ts to lazy imports.
 - 2026-12-13: mixed rooms follow the mahram rule read directly from the person records (spouse, parent, child, grandparent, grandchild, sibling, a relation recorded as mahram, and a spouse's parent or a child's spouse). Uncles, aunts, nieces and nephews have no relation type of their own: record them as `mahram`.
 
 - 2026-12-13: every back-office administrator works with an authenticator app; an account without one can only link one. A stolen password alone never opens the back office.
@@ -83,6 +87,6 @@ Fixed on 2026-12-13 (20:05 UTC), bookings and money, with tests:
 
 - The design and scope decisions taken before the build are in docs/build/SCHEMA-AND-DECISIONS.md, "Decisions I made for you".
 - Screens are tested with jsdom and Testing Library, and end-to-end tests run the real server through Fastify's inject, because a real browser (Playwright) could not be installed on the build machine.
-- Each screen module keeps its own copy of rule sentences (e.g. `visa.rule.*`, `commissions.rule_text.*`, `catalogue.rule.bad_dates`) instead of overriding the shared `error.*` ones.
+- An `error.<code>` wording lives in one place only: the module that owns the code, or the shared kit when several modules' rules use it. A module that needs a more precise sentence uses its own key (e.g. `visa.rule.*`, `commissions.rule_text.*`, `catalogue.rule.bad_dates`). apps/web/test/dictionaries.test.ts enforces it.
 - A new agency has no exchange rate: GET /fx-rates/latest answers 404 by contract and the screen says "no rate"; the navigation e2e test allows that one answer.
 - Commissions screen includes partner management (create, edit, archive), since partner rules need partners and no other page made them.

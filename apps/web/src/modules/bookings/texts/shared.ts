@@ -172,11 +172,6 @@ export const SHARED = {
   ],
 
   // ── the server's rules, as sentences ──
-  'error.conflict': [
-    'Ce dossier a été modifié par quelqu’un d’autre pendant que vous travailliez. Rechargez-le, puis refaites votre modification.',
-    'تم تعديل هذا الملف من طرف شخص آخر أثناء عملك. أعد تحميله ثم أعد تعديلك.',
-    'Someone else changed this file while you were working. Reload it, then make your change again.',
-  ],
   'error.departure_not_open': [
     'Ce départ n’accepte pas cette opération : son statut est « {departure_status} ».',
     'هذه المغادرة لا تقبل هذه العملية: حالتها «{departure_status}».',
@@ -233,7 +228,6 @@ export const SHARED = {
     'هذا آخر مسافر في الملف: ألغِ الملف بدلًا من ذلك.',
     'This is the last traveller of the file: cancel the file instead.',
   ],
-  'error.traveller_cancelled': ['Ce voyageur est annulé.', 'هذا المسافر ملغى.', 'This traveller is cancelled.'],
   'error.traveller_not_priced': [
     'Les voyageurs n’ont un prix que sur un dossier vendu sur un départ : modifiez plutôt les lignes.',
     'لا يحمل المسافرون ثمنًا إلا في ملف مبيع على مغادرة: عدّل الأسطر بدلًا من ذلك.',
@@ -279,14 +273,7 @@ export const SHARED = {
     'No rate is recorded for {currency}: enter the rate on the line.',
   ],
   'error.partner_inactive': ['Ce partenaire est archivé.', 'هذا الشريك مؤرشف.', 'This partner is archived.'],
-  'error.user_inactive': ['Cet utilisateur est désactivé.', 'هذا المستخدم معطّل.', 'This user is disabled.'],
   'error.supplier_inactive': ['Ce fournisseur est archivé.', 'هذا المورّد مؤرشف.', 'This supplier is archived.'],
   'error.service_inactive': ['Cette prestation est archivée.', 'هذه الخدمة مؤرشفة.', 'This service is archived.'],
-  'error.possible_duplicate': ['Cette personne existe peut-être déjà.', 'قد يكون هذا الشخص مسجلًا من قبل.', 'This person may already be recorded.'],
   'error.civility_sex_mismatch': ['La civilité et le sexe ne concordent pas.', 'اللقب والجنس غير متطابقين.', 'The title and the sex do not agree.'],
-  'error.passport_incomplete': [
-    'Un passeport demande son numéro et sa date d’expiration.',
-    'جواز السفر يتطلب رقمه وتاريخ انتهائه.',
-    'A passport needs its number and its expiry date.',
-  ],
 } satisfies Record<string, Tri>;

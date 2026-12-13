@@ -105,7 +105,7 @@ export function ResetOwnerDialog({ agency, onClose, onSecret }: { agency: Agency
     mutationFn: () => api.post<OwnerPasswordReset>(`/agencies/${agency.id}/reset-owner-password`, ownerId === '' ? {} : { user_id: ownerId }),
     onSuccess: (answer) => {
       changed();
-      onSecret({ name: answer.user.full_name, email: answer.user.email, password: answer.temporary_password });
+      onSecret({ name: answer.user.full_name, email: answer.user.email, password: answer.temporary_password, signInUrl: answer.sign_in_url });
       onClose();
     },
     onError: changed,

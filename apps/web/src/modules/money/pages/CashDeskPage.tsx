@@ -138,16 +138,15 @@ function OpenSessionForm({ onOpened, onShowDesks }: { onOpened: () => void; onSh
     setErrors(found);
     setFailure('');
     if (found.desk || found.float || float === null) return;
-    openSession.mutate(
-      { cash_desk_id: chosenId, opening_float_minor: float },
-      {
-        onSuccess: (sheet) => {
-          toast.success(t('money.cash.opened_done', { name: sheet.cash_desk.name }));
-          onOpened();
-        },
-        onError: (error) => setFailure(say(error)),
-      },
-    );
+    // The open session replaces this form as soon as the desks are read again, so the form is gone before a
+    // mutate-level onSuccess would run: the promise still settles, and the message is shown from it.
+    openSession
+      .mutateAsync({ cash_desk_id: chosenId, opening_float_minor: float })
+      .then((sheet) => {
+        toast.success(t('money.cash.opened_done', { name: sheet.cash_desk.name }));
+        onOpened();
+      })
+      .catch((error: unknown) => setFailure(say(error)));
   };
 
   return (

@@ -15,9 +15,6 @@ export const fr = {
   'error.role_beyond_own_rights': "Ce rôle contient des droits que vous n'avez pas vous-même.",
   'error.system_role': 'Les rôles standards ne peuvent être ni modifiés ni supprimés. Créez votre propre rôle.',
   'error.role_in_use': "Des utilisateurs détiennent encore ce rôle. Retirez-le-leur d'abord.",
-  'error.unsupported_file': 'Seuls les fichiers PDF, JPEG, PNG et WebP sont acceptés.',
-  'error.empty_file': 'Ce fichier est vide.',
-  'error.file_too_large': 'Ce fichier dépasse 10 Mo.',
 };
 
 export const ar: typeof fr = {
@@ -35,9 +32,6 @@ export const ar: typeof fr = {
   'error.role_beyond_own_rights': 'يتضمن هذا الدور صلاحيات لا تتوفر عليها أنت.',
   'error.system_role': 'الأدوار الأساسية لا تُعدَّل ولا تُحذف. أنشئ دورًا خاصًّا بك.',
   'error.role_in_use': 'ما زال مستخدمون يحملون هذا الدور. اسحبه منهم أولًا.',
-  'error.unsupported_file': 'تُقبل فقط ملفات PDF وJPEG وPNG وWebP.',
-  'error.empty_file': 'هذا الملف فارغ.',
-  'error.file_too_large': 'حجم هذا الملف يتجاوز 10 ميغابايت.',
 };
 
 export const en: typeof fr = {
@@ -55,7 +49,4 @@ export const en: typeof fr = {
   'error.role_beyond_own_rights': 'This role holds rights you do not have yourself.',
   'error.system_role': 'Standard roles cannot be changed or deleted. Create your own role instead.',
   'error.role_in_use': 'Some users still hold this role. Take it from them first.',
-  'error.unsupported_file': 'Only PDF, JPEG, PNG and WebP files are accepted.',
-  'error.empty_file': 'This file is empty.',
-  'error.file_too_large': 'This file is larger than 10 MB.',
 };

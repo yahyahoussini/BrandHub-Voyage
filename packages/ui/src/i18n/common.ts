@@ -218,6 +218,67 @@ const WORDS: Record<string, Tri> = {
     'هذا الإجراء غير ممكن في الحالة الراهنة للعنصر.',
     'This action is not possible in the current state.',
   ],
+  // Codes that several modules' rules share: one wording each, here, so that no module's copy hides another's.
+  'error.conflict': [
+    'Cet élément a été modifié entre-temps, ou cette demande a déjà été envoyée. Rechargez la page, puis recommencez.',
+    'تم تعديل هذا العنصر في الأثناء، أو سبق إرسال هذا الطلب. أعد تحميل الصفحة ثم أعد المحاولة.',
+    'This was changed meanwhile, or this request was already sent. Reload the page, then try again.',
+  ],
+  'error.user_inactive': ["Cet utilisateur n'est plus actif.", 'هذا المستخدم لم يعد نشطًا.', 'This user is no longer active.'],
+  'error.supplier_archived': [
+    "Ce fournisseur est archivé. Remettez-le en service avant de l'utiliser.",
+    'هذا المورّد مؤرشف. أعده إلى الاستعمال قبل استخدامه.',
+    'This supplier is archived. Put it back in use before using it.',
+  ],
+  'error.bad_dates': [
+    "Les dates ne se suivent pas : la fin doit être après le début, l'expiration après la délivrance.",
+    'التواريخ غير متتابعة: يجب أن تكون النهاية بعد البداية، وتاريخ الانتهاء بعد تاريخ الإصدار.',
+    'The dates are out of order: the end must be after the start, the expiry after the issue.',
+  ],
+  'error.possible_duplicate': [
+    'Cette personne existe peut-être déjà. Vérifiez les fiches proposées.',
+    'قد يكون هذا الشخص مسجَّلًا من قبل. راجع الملفات المقترحة.',
+    'This person may already be recorded. Check the files suggested.',
+  ],
+  'error.passport_incomplete': [
+    "Un passeport a besoin de son numéro et de sa date d'expiration.",
+    'يحتاج جواز السفر إلى رقمه وتاريخ انتهاء صلاحيته.',
+    'A passport needs its number and its expiry date.',
+  ],
+  'error.traveller_cancelled': ['Ce voyageur a été annulé sur le dossier.', 'أُلغي هذا المسافر من الملف.', 'This traveller was cancelled on the booking.'],
+  'error.departure_locked': [
+    'Ce départ est terminé ou annulé : il ne peut plus être modifié.',
+    'هذه الرحلة منتهية أو ملغاة: لم يعد بالإمكان تعديلها.',
+    'This departure is completed or cancelled: it can no longer be changed.',
+  ],
+  'error.currency_mismatch': [
+    'Les devises ne correspondent pas : {expected} attendu, {got} reçu.',
+    'العملات غير متطابقة: المنتظر {expected} والمستلم {got}.',
+    'The currencies do not match: {expected} expected, {got} given.',
+  ],
+  'error.no_open_session': [
+    "Aucune session de caisse n'est ouverte pour cette opération. Ouvrez la caisse puis recommencez.",
+    'لا توجد جلسة صندوق مفتوحة لهذه العملية. افتح الصندوق ثم أعد المحاولة.',
+    'No cash session is open for this. Open the cash desk and try again.',
+  ],
+  'error.session_closed': [
+    'Cette session de caisse est clôturée : elle ne peut plus recevoir de mouvement.',
+    'جلسة الصندوق هذه مغلقة: لا يمكن تسجيل حركات فيها.',
+    'This cash session is closed: nothing more can be recorded in it.',
+  ],
+  'error.not_enough_cash': [
+    'La caisse ne contient que {drawer} : impossible de sortir {requested}.',
+    'الصندوق لا يحتوي إلا على {drawer}: لا يمكن إخراج {requested}.',
+    'The drawer only holds {drawer}: {requested} cannot be taken out.',
+  ],
+  'error.bank_account_inactive': ["Ce compte bancaire n'est plus utilisé.", 'هذا الحساب البنكي لم يعد مستعملًا.', 'This bank account is no longer in use.'],
+  'error.unsupported_file': [
+    'Seuls les fichiers PDF, JPEG, PNG et WebP sont acceptés.',
+    'تُقبل فقط ملفات PDF وJPEG وPNG وWebP.',
+    'Only PDF, JPEG, PNG and WebP files are accepted.',
+  ],
+  'error.empty_file': ['Ce fichier est vide.', 'هذا الملف فارغ.', 'This file is empty.'],
+  'error.file_too_large': ['Ce fichier dépasse 10 Mo.', 'حجم هذا الملف يتجاوز 10 ميغابايت.', 'This file is larger than 10 MB.'],
   'error.retry': [
     "Une autre personne a modifié cet élément au même moment. Réessayez.",
     'قام شخص آخر بتعديل هذا العنصر في نفس الوقت. حاول مرة أخرى.',

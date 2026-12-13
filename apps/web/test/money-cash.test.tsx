@@ -179,7 +179,15 @@ afterEach(() => {
 
 describe('/cash — my cash desk', () => {
   it('opens a session on the free desk with the float that was counted', async () => {
-    const api = server({ 'GET /cash-sessions/current': { body: { session: null } }, 'POST /cash-sessions/open': { status: 201, body: SHEET } });
+    // As on the real server: once the session is open, the page reads it and the form gives way to the sheet.
+    let opened = false;
+    const api = server({
+      'GET /cash-sessions/current': () => ({ body: { session: opened ? SHEET : null } }),
+      'POST /cash-sessions/open': () => {
+        opened = true;
+        return { status: 201, body: SHEET };
+      },
+    });
     const user = userEvent.setup();
     draw('/cash', CASHIER, PAGE);
     expect(await screen.findByText('Ouvrir ma caisse')).toBeTruthy();
@@ -195,6 +203,9 @@ describe('/cash — my cash desk', () => {
     await user.click(screen.getByRole('button', { name: 'Ouvrir la caisse' }));
     await waitFor(() => expect(api.sent('POST', '/cash-sessions/open')).toHaveLength(1));
     expect(api.sent('POST', '/cash-sessions/open')[0]?.body).toEqual({ cash_desk_id: 'd1', opening_float_minor: 50_000 });
+    expect(await screen.findByText('Caisse Maârif 1 est ouverte : vous pouvez encaisser.')).toBeTruthy();
+    expect(await screen.findByText('Attendu en caisse')).toBeTruthy();
+    expect(screen.queryByText('Ouvrir ma caisse')).toBeNull();
   });
 
   it('shows the open session: float, expected cash, each movement and the paper taken', async () => {

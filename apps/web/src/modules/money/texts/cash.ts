@@ -26,7 +26,7 @@ export const CASH: Texts = {
     'Count what the drawer holds before you start: that is the float.',
   ],
   'money.cash.open': ['Ouvrir la caisse', 'فتح الصندوق', 'Open the cash desk'],
-  'money.cash.opened_done': ['Caisse {name} ouverte.', 'تم فتح الصندوق {name}.', 'Cash desk {name} opened.'],
+  'money.cash.opened_done': ['{name} est ouverte : vous pouvez encaisser.', 'تم فتح {name}: يمكنك التحصيل الآن.', '{name} is open: you can take payments.'],
   'money.cash.desk_required': ['Choisissez la caisse à ouvrir.', 'اختر الصندوق المراد فتحه.', 'Choose the cash desk to open.'],
   'money.cash.desk_taken': ['{name} — ouverte par {by}', '{name} — مفتوح من طرف {by}', '{name} — opened by {by}'],
   'money.cash.all_desks_taken': [

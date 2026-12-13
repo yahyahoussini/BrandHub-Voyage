@@ -26,7 +26,6 @@ export const fr = {
 
   'error.booking_not_confirmed': 'Le dossier doit être confirmé ou terminé pour inviter le voyageur à donner son avis.',
   'error.traveller_not_in_booking': 'Ce voyageur appartient à un autre dossier.',
-  'error.traveller_cancelled': 'Ce voyageur a été annulé sur le dossier.',
   'error.no_recipient': 'Ce dossier n’a ni voyageur ni client à inviter.',
   'error.already_answered': 'Cette personne a déjà donné son avis sur ce dossier.',
   'error.departure_cancelled': 'Ce départ a été annulé.',
@@ -67,7 +66,6 @@ export const ar: typeof fr = {
 
   'error.booking_not_confirmed': 'يجب أن يكون الملف مؤكدًا أو منتهيًا لدعوة المسافر إلى إبداء رأيه.',
   'error.traveller_not_in_booking': 'هذا المسافر تابع لملف آخر.',
-  'error.traveller_cancelled': 'أُلغي هذا المسافر من الملف.',
   'error.no_recipient': 'لا يضم هذا الملف أي مسافر أو عميل لدعوته.',
   'error.already_answered': 'أبدى هذا الشخص رأيه في هذا الملف من قبل.',
   'error.departure_cancelled': 'أُلغيت هذه الرحلة.',
@@ -108,7 +106,6 @@ export const en: typeof fr = {
 
   'error.booking_not_confirmed': 'The booking must be confirmed or completed before the traveller is asked for feedback.',
   'error.traveller_not_in_booking': 'This traveller is on another booking.',
-  'error.traveller_cancelled': 'This traveller was cancelled on the booking.',
   'error.no_recipient': 'This booking has neither a traveller nor a customer to invite.',
   'error.already_answered': 'This person already gave feedback on this booking.',
   'error.departure_cancelled': 'This departure was cancelled.',
