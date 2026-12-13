@@ -1,6 +1,6 @@
 # BrandHub Voyage: build progress
 
-Last updated: 2026-12-13 20:20 UTC. Overall: about 84% (my own estimate: what is left is checking, fixing and hosting, not new modules).
+Last updated: 2026-12-13 20:45 UTC. Overall: about 85% (my own estimate: what is left is checking, fixing and hosting, not new modules).
 
 ## Steps
 
@@ -9,7 +9,7 @@ Last updated: 2026-12-13 20:20 UTC. Overall: about 84% (my own estimate: what is
 | 1 | Read the owner's specification, research how Moroccan agencies work, challenge the concept | Done (docs/build/SCHEMA-AND-DECISIONS.md) |
 | 2 | Schema: 75 tables in 10 areas, each agency walled off by row-level security | Done (db/migrations) |
 | 3 | Server core: agencies, branches, users, roles, sign-in, audit journal | Done, tested |
-| 4 | Server modules: settings, files, crm, catalogue, departures, bookings, rooming, money, finance, commissions, visa, quality, dashboard, console API, demo data | Done: 565 tests in 51 files pass together (2026-12-13 20:15 UTC) |
+| 4 | Server modules: settings, files, crm, catalogue, departures, bookings, rooming, money, finance, commissions, visa, quality, dashboard, console API, demo data | Done: 568 tests in 51 files pass together (2026-12-13 20:40 UTC) |
 | 5 | Shared UI kit (packages/ui) and web shell | Done, tested |
 | 6 | Agencies' screens (apps/web): every module above has its pages | Done: 230 tests in 15 files pass together, typecheck clean, build passes (2026-12-13 16:40 UTC). Never yet seen in a real browser. |
 | 7 | Back office app (apps/console) for voyage.brandhubos.cloud | Done: 48 tests pass; checked in a real browser against the real server on 2026-12-13 19:50 UTC (first admin set-up, authenticator, every page, plan, agency creation with the owner's one-time password, owner password reset, trial to active, suspend, close, second admin with forced password change, journal, overview): no refused request, no page error. |
@@ -38,11 +38,10 @@ Steps 7 to 14 are in the order the owner chose on 2026-12-13: what agencies feel
 
 ## Known defects (reported while building; check each before fixing)
 
-- Rooming board (seen in a real browser, 2026-12-13): the note "Share group BENJELLOUN … travellers in the triple bought" shows in English on the French screen. The server's rooming note text must go through translation keys in all three languages (goes with step 2).
 - Bookings: POST /bookings with lead_id does not mark the lead won; "complete" accepts a free-kind file whose lines are all pending; price-preview needs tier_id even with one tier; an option accepts a receipt with no payment plan; package lines carry cost 0. The departure summary counts only confirmed and completed files.
 - Web: the cash desk "opened" message never shows; core/registry.ts loads every module eagerly, so one broken module breaks the whole app.
 - test/global-setup.ts: DROP DATABASE … WITH (FORCE) can fail when autovacuum is inside.
-- AGENCY_HOST is read but unused; there is no e-mail setting; FAMILY_RELATIONS covers every relation, so any recorded relation exempts a room from the mixed-room rule.
+- AGENCY_HOST is read but unused; there is no e-mail setting.
 - Shared `error.<code>` sentences merge across screen modules, so two modules wording the same code differently overwrite each other. Modules work around it with their own keys (e.g. `departures.rule.*`).
 
 Fixed on 2026-12-13 (20:15 UTC), with tests in apps/server/test/hardening.test.ts:
@@ -51,6 +50,10 @@ Fixed on 2026-12-13 (20:15 UTC), with tests in apps/server/test/hardening.test.t
 - Agencies: a user on a temporary password is held by the server (403 password_change_required) on every endpoint but changing the password and their language; the same password is refused.
 - Answers that carry a one-time password are never stored for Idempotency-Key replays; a replay is told the password is not kept.
 - Database: a connection that dies during a transaction is destroyed, and its error no longer stops the whole process.
+
+Fixed on 2026-12-13 (20:40 UTC), rooming:
+- The automatic proposal's notes (why a room was made, why someone was left out) are written in the language of the person who asks for it: French, Arabic or English (modules/rooming/engine-texts.ts).
+- A man and a woman share a room only if they are spouses or mahram of each other (see the rooming module's README). Before, any chain of recorded links counted, so a brother-in-law and a sister-in-law, or cousins, could be put together without a warning.
 
 ## Server gaps the screens reported
 
@@ -63,6 +66,8 @@ Fixed on 2026-12-13 (20:15 UTC), with tests in apps/server/test/hardening.test.t
 - Users: changing a user's e-mail is not offered. Journal actions have no readable labels.
 
 ## Decisions made during the build
+
+- 2026-12-13: mixed rooms follow the mahram rule read directly from the person records (spouse, parent, child, grandparent, grandchild, sibling, a relation recorded as mahram, and a spouse's parent or a child's spouse). Uncles, aunts, nieces and nephews have no relation type of their own: record them as `mahram`.
 
 - 2026-12-13: every back-office administrator works with an authenticator app; an account without one can only link one. A stolen password alone never opens the back office.
 - 2026-12-13: the demo seed lifts the "change your password" hold while it fills the agency through the API as each person, then puts it back on every demo account, so the printed one-time passwords still have to be replaced at first sign-in.

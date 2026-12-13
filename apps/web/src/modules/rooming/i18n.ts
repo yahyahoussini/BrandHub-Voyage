@@ -138,7 +138,7 @@ const TEXTS: Record<string, Tri> = {
   'rooming.violation.sex_unknown': ['Sexe non renseigné pour {names} : complétez la fiche de la personne.', 'الجنس غير محدد لـ {names}: أكمل بطاقة الشخص.', 'Sex not recorded for {names}: complete the person record.'],
   'rooming.violation.gender_tag': ['{names} ne peut pas occuper une chambre réservée « {tag} ».', 'لا يمكن لـ {names} شغل غرفة مخصّصة لـ«{tag}».', '{names} cannot be in a room reserved for “{tag}”.'],
   'rooming.violation.gender_tag_family': ['Une chambre famille ne reçoit qu’une famille : {names} n’en fait pas partie.', 'الغرفة العائلية لا تستقبل إلا عائلة واحدة: {names} ليس منها.', 'A family room takes one family: {names} is not part of it.'],
-  'rooming.violation.mixed_sex': ['Des hommes et des femmes qui ne sont pas une même famille partagent cette chambre : {names}.', 'رجال ونساء ليسوا من عائلة واحدة يتقاسمون هذه الغرفة: {names}.', 'Men and women who are not one family share this room: {names}.'],
+  'rooming.violation.mixed_sex': ['Des hommes et des femmes qui ne sont ni époux ni mahram partagent cette chambre : {names}.', 'رجال ونساء ليسوا أزواجًا ولا محارم يتقاسمون هذه الغرفة: {names}.', 'Men and women who are neither spouses nor mahram share this room: {names}.'],
   'rooming.violation.child_without_family': ['{names} n’a aucun adulte de sa famille dans cette chambre.', 'لا يوجد مع {names} أي بالغ من عائلته في هذه الغرفة.', '{names} has no adult of their family in this room.'],
   'rooming.violation.apart_request': ['{names} ont demandé à ne pas partager de chambre.', 'طلب {names} عدم تقاسم الغرفة.', '{names} asked not to share a room.'],
   'rooming.violation.occupancy_mismatch': ['{names} a acheté une chambre {bought} et se trouve dans une {size}.', 'اشترى {names} غرفة {bought} ويوجد في غرفة {size}.', '{names} bought a {bought} room and is in a {size}.'],
@@ -204,7 +204,7 @@ const TEXTS: Record<string, Tri> = {
   'rooming.auto.left_out': ['Restent à placer à la main :', 'يبقى توزيعهم يدويًا:', 'Still to place by hand:'],
   'rooming.auto.code.sex_unknown': ['sexe non renseigné', 'الجنس غير محدد', 'sex not recorded'],
   'rooming.auto.code.child_without_family': ['aucun adulte de sa famille dans le groupe', 'لا يوجد بالغ من عائلته في المجموعة', 'no adult of their family in the group'],
-  'rooming.auto.code.mixed_group': ['groupe d’hommes et de femmes qui ne sont pas enregistrés comme une famille', 'مجموعة من الرجال والنساء غير مسجلين كعائلة واحدة', 'group of men and women not recorded as one family'],
+  'rooming.auto.code.mixed_group': ['groupe d’hommes et de femmes qui ne sont ni époux ni mahram', 'مجموعة من الرجال والنساء ليسوا أزواجًا ولا محارم', 'group of men and women who are neither spouses nor mahram'],
   'rooming.auto.code.no_room_fits': ['aucune chambre ne convient', 'لا توجد غرفة مناسبة', 'no room fits'],
 
   // Versions
@@ -274,7 +274,7 @@ const TEXTS: Record<string, Tri> = {
   'error.over_capacity': ['Plus de lits occupés que la chambre n’en a.', 'عدد الأسرّة المشغولة يفوق ما في الغرفة.', 'More beds in use than the room has.'],
   'error.sex_unknown': ['Le sexe de ce voyageur n’est pas renseigné : complétez sa fiche.', 'جنس هذا المسافر غير محدد: أكمل بطاقته.', 'This traveller’s sex is not recorded: complete their record.'],
   'error.gender_tag': ['Les occupants ne correspondent pas à la réservation de la chambre (hommes, femmes ou famille).', 'الشاغلون لا يطابقون تخصيص الغرفة (رجال أو نساء أو عائلة).', 'The occupants do not match what the room is reserved for (men, women or family).'],
-  'error.mixed_sex': ['Des hommes et des femmes qui ne sont pas une même famille partageraient cette chambre.', 'سيتقاسم هذه الغرفة رجال ونساء ليسوا من عائلة واحدة.', 'Men and women who are not one family would share this room.'],
+  'error.mixed_sex': ['Des hommes et des femmes qui ne sont ni époux ni mahram partageraient cette chambre.', 'سيتقاسم هذه الغرفة رجال ونساء ليسوا أزواجًا ولا محارم.', 'Men and women who are neither spouses nor mahram would share this room.'],
   'error.child_without_family': ['Cet enfant n’aurait aucun adulte de sa famille dans la chambre.', 'لن يكون مع هذا الطفل أي بالغ من عائلته في الغرفة.', 'This child would have no adult of their family in the room.'],
   'error.apart_request': ['Ces voyageurs ont demandé à ne pas partager de chambre.', 'طلب هؤلاء المسافرون عدم تقاسم الغرفة.', 'These travellers asked not to share a room.'],
 };

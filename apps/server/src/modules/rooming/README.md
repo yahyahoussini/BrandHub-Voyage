@@ -90,7 +90,7 @@ A placement a rule refuses answers 422 with the rule's code and `details: { room
 | POST | `/rooming-plans/:id/auto` | rooming.write | `mode`: `all` or `unplaced` | the Board, plus `proposal: { mode, placed, rooms_created, cleared: { placements, rooms }, rooms: [{ room_id, label, capacity, created, traveller_ids, reason, flags }], unplaced: [{ traveller_id, name, booking_ref, code, reason }] }` |
 
 - `unplaced`: keeps every placement and rooms only the travellers who have none (completing part-filled rooms first). `all`: first removes every placement of the rooms that are not frozen (with their overrides: freeze a room to keep it as it is) and deletes the rooms a former proposal created; frozen rooms are never touched; empty rooms added by a person are kept and used before new ones are created.
-- The proposal never needs an override. What it cannot room without breaking a rule is left unplaced with a `code`: `sex_unknown`, `child_without_family` (no adult of the family in the group), `mixed_group` (a share group of men and women who are not recorded as one family), `no_room_fits`.
+- The proposal never needs an override. What it cannot room without breaking a rule is left unplaced with a `code`: `sex_unknown`, `child_without_family` (no adult of the family in the group), `mixed_group` (a share group of men and women who are neither spouses nor mahram of each other), `no_room_fits`.
 - `flags` of a room: `underfilled`, `family_split` (a family larger than the size bought, over several rooms), `group_split` (same for a group of one sex), `size_substituted` (the size bought is not held any more: another held size is used), `inventory_exceeded` (no fitting size is held any more).
 - Order: share groups written on the file; families inside a file (children with their adults); groups joined by a `together` wish; then everyone else. Families of men and women that fill the size they bought get that room. A family found from the person records that does not fill it is roomed like the others (men with the men; women and children under 12 with the women), while a share group or a wish stays in one room. Then men, then women, size by size, files and former room-mates (lists already published) kept together where it does not cost a room. Same input, same proposal.
 
@@ -123,7 +123,7 @@ They belong to the departure and hold for every stay.
 | `sex_unknown` | blocking | the person record has no sex | never: complete the record |
 | `gender_tag` | blocking | a room tagged `M` or `F` by a person holds someone of 12 or more of the other sex, or a room tagged `FAMILY` holds someone outside its family | never: change the tag or the occupants |
 | `traveller_gone` | blocking | an occupant no longer travels on the stay (only on lists already published: drafts drop them) | never: new version |
-| `mixed_sex` | blocking | a man and a woman of 12 or more who are not one family share the room. Family: person relations (any kind), followed from occupant to occupant inside the room. The same file is not family. Without a birth date, fare type `adult` counts as 12 or more | on the placement |
+| `mixed_sex` | blocking | a man and a woman of 12 or more who are neither spouses nor mahram of each other share the room (see "Who may share a room across sexes" below). The same file is not family. Without a birth date, fare type `adult` counts as 12 or more | on the placement |
 | `child_without_family` | blocking | a traveller sold as child or infant has no adult (fare `adult`, 18 or more or age unknown) of their family in the room | on the child's placement |
 | `apart_request` | blocking | two occupants asked not to share | on either placement |
 | `occupancy_mismatch` | warning, blocks publishing | a bed-user is in a room of another size than the one bought (`details: { bought, capacity }`) | on the placement |
@@ -171,3 +171,15 @@ Every change writes one line. On `rooming_plan`: `rooming.plan_created`, `plan_d
 `rules.ts` the rules as pure functions (`checkRoom`, `checkPlan`, `placementProblems`, `evaluatePlan`) · `engine.ts` the automatic proposal, pure · `store.ts` reading a plan · `board.ts` the answers · `plans.ts`, `rooms.ts`, `assignments.ts`, `auto.ts`, `requests.ts`, `list.ts` the endpoints · `sync.ts` the bookings hook · `csv.ts`.
 
 Migrations of this module: `0107_rooming_plan_overrides.sql`, `0107b_rooming_override_codes.sql`, `0107c_rooming_auto_made.sql`.
+
+## Who may share a room across sexes (2026-12-13)
+
+A man and a woman of 12 or more may share a room only when they are spouses or mahram of each other, read directly
+from the person records: spouse, parent, child, grandparent, grandchild, sibling (also brothers and sisters known
+only through a common parent or a common sibling), a relation recorded as `mahram`, and the mahram in-laws (a
+spouse's parent or grandparent, a child's or grandchild's spouse). Being of one family by a chain of links is not
+enough: a brother-in-law and a sister-in-law, cousins (`other_family`) and a guardian and ward of age do not share.
+Those links still keep a family together for the proposal and for the FAMILY tag.
+
+The proposal's sentences (`auto_reason`, unplaced reasons) are written in the language of the person who asks for
+it (engine-texts.ts: French, Arabic, English).

@@ -278,8 +278,8 @@ describe('engine: groups', () => {
     expect(p.unplaced).toEqual([
       { traveller_id: 'x', code: 'sex_unknown', reason: 'Sex is not recorded: complete the person record' },
       { traveller_id: 'kid', code: 'child_without_family', reason: 'No adult of the family can be roomed with this child: record the relation on the person records, or place the child by hand with an override' },
-      { traveller_id: 'g1', code: 'mixed_group', reason: 'Share group A of file BV-G has men and women who are not recorded as one family: record the relation, or place them by hand' },
-      { traveller_id: 'g2', code: 'mixed_group', reason: 'Share group A of file BV-G has men and women who are not recorded as one family: record the relation, or place them by hand' },
+      { traveller_id: 'g1', code: 'mixed_group', reason: 'Share group A of file BV-G has men and women who are neither spouses nor mahram of each other: record the relation, or place them by hand' },
+      { traveller_id: 'g2', code: 'mixed_group', reason: 'Share group A of file BV-G has men and women who are neither spouses nor mahram of each other: record the relation, or place them by hand' },
     ]);
   });
 });
@@ -330,6 +330,30 @@ let a: TestAgency;
 
 beforeAll(async () => {
   a = await makeAgency();
+});
+
+describe('the reasons in three languages', () => {
+  const family = [person('Ali', { file: 'F1', occupancy: 2 }), woman('Hiba', { file: 'F1', occupancy: 2 })];
+  const input = (locale?: 'fr' | 'ar' | 'en') => ({
+    travellers: [...family, person('Solo', { occupancy: 4 })],
+    rooms: [] as EngineRoom[],
+    context: { familyLinks: [{ person_id: 'p-Ali', related_person_id: 'p-Hiba', relation: 'spouse' }] as FamilyLink[], apart: [] as Pair[] },
+    together: [] as Pair[],
+    history: [] as Pair[],
+    held: null,
+    ...(locale ? { locale } : {}),
+  });
+  it('writes them in the language asked, English by default', () => {
+    const reasons = (locale?: 'fr' | 'ar' | 'en') => propose(input(locale)).rooms.map((r) => r.reason);
+    expect(reasons()).toEqual(reasons('en'));
+    expect(reasons('en').join(' | ')).toMatch(/bought/);
+    const fr = reasons('fr').join(' | ');
+    expect(fr).toMatch(/achetée/);
+    expect(fr).not.toMatch(/bought|travellers|Men who/);
+    const ar = reasons('ar').join(' | ');
+    expect(ar).toMatch(/[\u0600-\u06FF]/);
+    expect(ar).not.toMatch(/bought|travellers|Men who|achetée/);
+  });
 });
 
 describe('POST /rooming-plans/:id/auto on a realistic departure', () => {
@@ -387,6 +411,7 @@ describe('POST /rooming-plans/:id/auto on a realistic departure', () => {
     'SGL-01': ['Single'],
   };
 
+  // The agency's users work in French: the reasons stored on the rooms are in their language.
   it('rooms everyone: exact rooms, tags, reasons and flags', async () => {
     const res = ok(await a.api.post(`/rooming-plans/${planId}/auto`, { mode: 'all' }));
     expect(roomMap(res)).toEqual(expected);
@@ -408,12 +433,12 @@ describe('POST /rooming-plans/:id/auto on a realistic departure', () => {
     ]);
     const family = res.rooms.find((r: any) => r.label === 'QUAD-01');
     expect(family).toMatchObject({ beds_used: 4, beds_free: 0 });
-    expect(family.auto_reason).toMatch(/^Family on file BV-\d{4}-\d{5}: 5 travellers in the quad bought$/);
-    expect(res.rooms.find((r: any) => r.label === 'DBL-01').auto_reason).toMatch(/^Family on file BV-\d{4}-\d{5}: 2 travellers in the double bought$/);
-    expect(res.rooms.find((r: any) => r.label === 'QUAD-02').auto_reason).toBe('Men who bought a quad');
-    expect(res.rooms.find((r: any) => r.label === 'QUAD-03').auto_reason).toBe('Men who bought a quad. 3 of 4 beds: left part-filled rather than upgraded or mixed');
-    expect(res.rooms.find((r: any) => r.label === 'QUAD-04').auto_reason).toMatch(/^Women who bought a quad; travellers of files BV-\S+, BV-\S+ who asked to share kept together$/);
-    expect(res.rooms.find((r: any) => r.label === 'SGL-01').auto_reason).toBe('Men who bought a single');
+    expect(family.auto_reason).toMatch(/^Famille du dossier BV-\d{4}-\d{5} : 5 voyageurs dans la chambre quadruple achetée$/);
+    expect(res.rooms.find((r: any) => r.label === 'DBL-01').auto_reason).toMatch(/^Famille du dossier BV-\d{4}-\d{5} : 2 voyageurs dans la chambre double achetée$/);
+    expect(res.rooms.find((r: any) => r.label === 'QUAD-02').auto_reason).toBe('Hommes ayant acheté une chambre quadruple');
+    expect(res.rooms.find((r: any) => r.label === 'QUAD-03').auto_reason).toBe('Hommes ayant acheté une chambre quadruple. 3 lits sur 4 : laissée incomplète plutôt que surclassée ou mixte');
+    expect(res.rooms.find((r: any) => r.label === 'QUAD-04').auto_reason).toMatch(/^Femmes ayant acheté une chambre quadruple ; voyageurs des dossiers BV-\S+, BV-\S+ qui ont demandé à partager gardés ensemble$/);
+    expect(res.rooms.find((r: any) => r.label === 'SGL-01').auto_reason).toBe('Hommes ayant acheté une chambre individuelle');
 
     expect(res.proposal).toMatchObject({ mode: 'all', placed: 22, rooms_created: 8, cleared: { placements: 0, rooms: 0 }, unplaced: [] });
     expect(res.proposal.rooms.map((r: any) => [r.label, r.capacity, r.created, r.traveller_ids.length, r.flags])).toEqual([
@@ -486,7 +511,7 @@ describe('POST /rooming-plans/:id/auto on a realistic departure', () => {
     ok(await a.api.post(`/rooming-plans/${planId}/unassign`, { traveller_id: men[6].id }));
     const after = await board(a.api, planId);
     expect(after.rooms.find((r: any) => r.id === from.id).auto_reason).toBeNull();
-    expect(after.rooms.find((r: any) => r.id === to.id).auto_reason).toBe('Men who bought a quad');
+    expect(after.rooms.find((r: any) => r.id === to.id).auto_reason).toBe('Hommes ayant acheté une chambre quadruple');
   });
 
   it('refuses a bad mode, a reader, and a plan that is no longer a draft', async () => {

@@ -68,7 +68,8 @@ export function registerAutoRoutes(app: FastifyInstance): void {
         await ctx.db.exec('UPDATE room SET auto_reason = NULL WHERE plan_id = $1 AND NOT is_frozen AND auto_reason IS NOT NULL', [ref.plan.id]);
       }
       const state = await loadPlanState(ctx.db, ref);
-      const proposal = propose(engineInput(state, await loadShareHistory(ctx.db, state)));
+      // The reasons are stored on the rooms as text, in the language of the person who asks for the proposal.
+      const proposal = propose({ ...engineInput(state, await loadShareHistory(ctx.db, state)), locale: ctx.user.locale });
 
       const labels = state.rooms.map((r) => r.label as string);
       const filled: Row[] = [];

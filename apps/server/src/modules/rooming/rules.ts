@@ -154,15 +154,79 @@ function names(list: ReadonlyArray<RuleOccupant>): string {
   return list.map((o) => o.name ?? o.traveller_id).join(', ');
 }
 
-/** Two travellers of 12 or more, a man and a woman, who are not of one family. */
-function clash(a: RuleOccupant, b: RuleOccupant, groups: Map<string, number>): boolean {
-  return a.sex !== null && b.sex !== null && a.sex !== b.sex && isOfAge(a) && isOfAge(b) && groups.get(a.traveller_id) !== groups.get(b.traveller_id);
+/** Relations that let a man and a woman share a room: spouses and mahram (close blood relatives, or recorded as such). */
+const MAHRAM_RELATIONS = new Set(['spouse', 'parent', 'child', 'sibling', 'grandparent', 'grandchild', 'mahram']);
+const LINEAGE_RELATIONS = new Set(['parent', 'child', 'grandparent', 'grandchild']);
+
+const personPair = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+/**
+ * The pairs of persons who may share a room although one is a man and the other a woman: spouses, the close blood
+ * relatives above, and the in-laws who are mahram (a spouse's parent or grandparent, a child's or grandchild's
+ * spouse). Not by chain: a brother-in-law and a sister-in-law are one family for keeping a group together, but not
+ * mahram, so they do not share a room.
+ */
+export function mahramPairs(links: readonly FamilyLink[]): Set<string> {
+  const pairs = new Set<string>();
+  const spouses = new Map<string, Set<string>>();
+  const lineage = new Map<string, Set<string>>();
+  const add = (map: Map<string, Set<string>>, a: string, b: string) => {
+    (map.get(a) ?? map.set(a, new Set()).get(a))?.add(b);
+    (map.get(b) ?? map.set(b, new Set()).get(b))?.add(a);
+  };
+  for (const link of links) {
+    if (link.person_id === link.related_person_id) continue;
+    if (MAHRAM_RELATIONS.has(link.relation)) pairs.add(personPair(link.person_id, link.related_person_id));
+    if (link.relation === 'spouse') add(spouses, link.person_id, link.related_person_id);
+    if (LINEAGE_RELATIONS.has(link.relation)) add(lineage, link.person_id, link.related_person_id);
+  }
+  // Brothers and sisters: a sister of my brother is my sister, and two children of one parent are siblings, even
+  // when only some of those links were recorded. A link reads "related_person_id is <relation> of person_id".
+  const sibling = new Map<string, string>();
+  const root = (x: string): string => {
+    let r = x;
+    while (sibling.has(r) && sibling.get(r) !== r) r = sibling.get(r) as string;
+    return r;
+  };
+  const join = (a: string, b: string) => {
+    const ra = root(a);
+    const rb = root(b);
+    if (ra !== rb) sibling.set(ra < rb ? rb : ra, ra < rb ? ra : rb);
+  };
+  const childrenOf = new Map<string, string[]>();
+  for (const link of links) {
+    if (link.relation === 'sibling') join(link.person_id, link.related_person_id);
+    const [parent, child] = link.relation === 'child' ? [link.person_id, link.related_person_id] : link.relation === 'parent' ? [link.related_person_id, link.person_id] : [null, null];
+    if (parent && child && parent !== child) childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), child]);
+  }
+  for (const children of childrenOf.values()) for (const child of children.slice(1)) join(children[0] as string, child);
+  const bySiblings = new Map<string, string[]>();
+  for (const person of new Set(links.flatMap((l) => [l.person_id, l.related_person_id]))) {
+    const r = root(person);
+    bySiblings.set(r, [...(bySiblings.get(r) ?? []), person]);
+  }
+  for (const group of bySiblings.values()) {
+    for (let i = 0; i < group.length; i += 1) for (let j = i + 1; j < group.length; j += 1) pairs.add(personPair(group[i] as string, group[j] as string));
+  }
+
+  for (const [person, partners] of spouses) {
+    for (const partner of partners) {
+      for (const relative of lineage.get(partner) ?? []) if (relative !== person) pairs.add(personPair(person, relative));
+    }
+  }
+  return pairs;
 }
 
-/** Men and women of 12 or more who share the room with someone of the other sex who is not of their family. */
+/** Two travellers of 12 or more, a man and a woman, who are neither the same person nor spouses or mahram. */
+function clash(a: RuleOccupant, b: RuleOccupant, mahram: Set<string>): boolean {
+  if (a.sex === null || b.sex === null || a.sex === b.sex || !isOfAge(a) || !isOfAge(b)) return false;
+  return a.person_id !== b.person_id && !mahram.has(personPair(a.person_id, b.person_id));
+}
+
+/** Men and women of 12 or more who share the room with someone of the other sex who is not their spouse or mahram. */
 export function mixedSexOffenders<T extends RuleOccupant>(present: readonly T[], links: readonly FamilyLink[]): T[] {
-  const groups = familyGroups(present, links);
-  return present.filter((o) => present.some((p) => clash(o, p, groups)));
+  const mahram = mahramPairs(links);
+  return present.filter((o) => present.some((p) => clash(o, p, mahram)));
 }
 
 /** Occupants of a room tagged FAMILY who are not part of its family (the largest family group; the first one on a tie). */
@@ -194,6 +258,7 @@ export function checkRoom(room: RuleRoom, occupants: readonly RuleOccupant[], co
   const gone = occupants.filter((o) => o.gone);
   const present = occupants.filter((o) => !o.gone);
   const groups = familyGroups(present, context.familyLinks);
+  const mahram = mahramPairs(context.familyLinks);
   const ids = (list: readonly RuleOccupant[]) => list.map((o) => o.traveller_id);
   const blocking = (code: ViolationCode, list: readonly RuleOccupant[], message: string, details?: Record<string, unknown>): Violation => ({
     code,
@@ -243,10 +308,10 @@ export function checkRoom(room: RuleRoom, occupants: readonly RuleOccupant[], co
   }
 
   // 2. Men and women. Overridden when every man-woman pair outside one family has a placement that accepted it.
-  const mixed = present.filter((o) => present.some((p) => clash(o, p, groups)));
+  const mixed = present.filter((o) => present.some((p) => clash(o, p, mahram)));
   if (mixed.length > 0) {
-    const open = mixed.some((o) => !accepted(o, 'mixed_sex') && mixed.some((p) => !accepted(p, 'mixed_sex') && clash(o, p, groups)));
-    out.push(overridable('mixed_sex', 'blocking', mixed, !open, `Men and women who are not one family share this room: ${names(mixed)}`));
+    const open = mixed.some((o) => !accepted(o, 'mixed_sex') && mixed.some((p) => !accepted(p, 'mixed_sex') && clash(o, p, mahram)));
+    out.push(overridable('mixed_sex', 'blocking', mixed, !open, `Men and women who are neither spouses nor mahram share this room: ${names(mixed)}`));
   }
 
   // 3. Children sleep with an adult of their family.

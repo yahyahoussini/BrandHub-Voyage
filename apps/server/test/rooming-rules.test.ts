@@ -10,6 +10,7 @@ import {
   familyGroups,
   isAdult,
   isOfAge,
+  mixedSexOffenders,
   placementProblems,
   type RuleContext,
   type RuleOccupant,
@@ -339,5 +340,36 @@ describe('plan-level rules', () => {
     expect(codes(result.plan)).toEqual(['together_request', 'inventory_exceeded']);
     expect(codes(result.all)).toEqual(['mixed_sex', 'underfilled', 'together_request', 'inventory_exceeded']);
     expect(codes(result.blocking)).toEqual(['mixed_sex', 'inventory_exceeded']);
+  });
+});
+
+describe('who may share a room across sexes', () => {
+  const offenders = mixedSexOffenders;
+  const one = (id: string, sex: 'M' | 'F', age = 40) => ({ traveller_id: id, person_id: id, name: id, sex, age, pax_type: 'adult', occupancy: 4, uses_bed: true, overrides: [], gone: false }) as any;
+  const link = (a: string, b: string, relation: string, back = relation) => [
+    { person_id: a, related_person_id: b, relation },
+    { person_id: b, related_person_id: a, relation: back },
+  ];
+  const mixed = (people: any[], links: any[]) => offenders(people, links).map((o: any) => o.traveller_id).sort();
+
+  it('lets spouses, close blood relatives and mahram in-laws share', () => {
+    expect(mixed([one('h', 'M'), one('w', 'F')], link('h', 'w', 'spouse'))).toEqual([]);
+    expect(mixed([one('b', 'M'), one('s', 'F')], link('b', 's', 'sibling'))).toEqual([]);
+    // Father-in-law and daughter-in-law: the wife of his son.
+    expect(mixed([one('fil', 'M'), one('dil', 'F')], [...link('fil', 'son', 'child', 'parent'), ...link('son', 'dil', 'spouse')])).toEqual([]);
+    // A brother and sister recorded only as children of the same mother.
+    expect(mixed([one('b', 'M'), one('s', 'F')], [...link('mum', 'b', 'child', 'parent'), ...link('mum', 's', 'child', 'parent')])).toEqual([]);
+    expect(mixed([one('u', 'M'), one('n', 'F')], link('u', 'n', 'mahram'))).toEqual([]);
+  });
+
+  it('does not let a brother-in-law and sister-in-law, or cousins, share, even inside one family', () => {
+    // He is the husband of her sister: one family for keeping the group together, not mahram.
+    const links = [...link('h', 'w', 'spouse'), ...link('w', 'sis', 'sibling')];
+    expect(mixed([one('h', 'M'), one('sis', 'F')], links)).toEqual(['h', 'sis']);
+    expect(mixed([one('h', 'M'), one('w', 'F'), one('sis', 'F')], links)).toEqual(['h', 'sis']);
+    expect(mixed([one('c1', 'M'), one('c2', 'F')], link('c1', 'c2', 'other_family'))).toEqual(['c1', 'c2']);
+    expect(mixed([one('g', 'M'), one('ward', 'F', 20)], link('g', 'ward', 'ward', 'guardian'))).toEqual(['g', 'ward']);
+    // Children under 12 are not concerned.
+    expect(mixed([one('h', 'M'), one('girl', 'F', 9)], [])).toEqual([]);
   });
 });

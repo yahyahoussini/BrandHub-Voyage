@@ -13,7 +13,9 @@
 //      where that does not cost a room, never against a wish to be apart. Whoever is left over stays in a
 //      part-filled room of the size bought.
 // Every placement goes through placementProblems: the proposal never needs an override.
-import { familyGroups, isAdult, isChild, isOfAge, mixedSexOffenders, type Pair, placementProblems, type RuleContext, type RuleOccupant, type Sex, sizeName } from './rules';
+import type { Locale } from '@voyage/shared';
+import { type EngineTexts, engineTexts } from './engine-texts';
+import { familyGroups, isAdult, isChild, isOfAge, mixedSexOffenders, type Pair, placementProblems, type RuleContext, type RuleOccupant, type Sex } from './rules';
 
 export interface EngineTraveller extends RuleOccupant {
   booking_ref: string;
@@ -43,6 +45,8 @@ export interface EngineInput {
   history: readonly Pair[];
   /** Rooms held by size; null when the stay has no inventory recorded. */
   held: Readonly<Record<number, number>> | null;
+  /** Language of the sentences written into the proposal (the person who asks for it). English when absent. */
+  locale?: Locale;
 }
 
 export type ProposalFlag = 'family_split' | 'group_split' | 'underfilled' | 'size_substituted' | 'inventory_exceeded';
@@ -122,22 +126,22 @@ export function wantedSize(members: readonly RuleOccupant[]): number {
   return best > 0 ? best : Math.min(MAX_ROOM, Math.max(1, beds(members)));
 }
 
-function fileOf(members: readonly EngineTraveller[]): string {
-  const refs = [...new Set(members.map((m) => m.booking_ref))];
-  return refs.length === 1 ? `file ${refs[0]}` : `files ${refs.join(', ')}`;
+function fileOf(members: readonly EngineTraveller[]): string[] {
+  return [...new Set(members.map((m) => m.booking_ref))];
 }
 
-function unitName(unit: Unit): string {
+function unitName(T: EngineTexts, unit: Unit): string {
   const first = unit.members[0] as EngineTraveller;
-  if (unit.joined) return `travellers of ${fileOf(unit.members)} who asked to share`;
-  if (unit.kind === 'share_group') return `share group ${first.share_group ?? ''} of ${fileOf(unit.members)}`.replace('  ', ' ');
-  if (unit.kind === 'family') return `family on ${fileOf(unit.members)}`;
-  return `${first.name ?? 'traveller'} (${fileOf(unit.members)})`;
+  if (unit.joined) return T.askedToShare(fileOf(unit.members));
+  if (unit.kind === 'share_group') return T.shareGroup(first.share_group ?? '', fileOf(unit.members));
+  if (unit.kind === 'family') return T.family(fileOf(unit.members));
+  return T.named(first.name ?? T.traveller, fileOf(unit.members));
 }
 
 const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function propose(input: EngineInput): Proposal {
+  const T = engineTexts(input.locale);
   const { context } = input;
   const links = context.familyLinks;
   const order = new Map(input.travellers.map((t, i) => [t.traveller_id, i]));
@@ -181,7 +185,7 @@ export function propose(input: EngineInput): Proposal {
   };
   /** Why a group cannot be roomed even alone in a room of this size. */
   const obstacle = (members: readonly EngineTraveller[], capacity: number): string => {
-    if (beds(members) > capacity) return `${beds(members)} beds are needed and a ${sizeName(capacity)} has ${capacity}`;
+    if (beds(members) > capacity) return T.bedsNeeded(beds(members), T.size(capacity), capacity);
     const rule = { id: 'probe', capacity, gender_tag: null, gender_tag_auto: true };
     for (const m of members) {
       const check = placementProblems(rule, members, m.traveller_id, context);
@@ -234,11 +238,11 @@ export function propose(input: EngineInput): Proposal {
     if (other !== undefined) {
       const room = reuse(other) ?? make(other);
       room.flags.add('size_substituted');
-      room.notes.push(`No ${sizeName(wanted)} is left in the rooms held: a ${sizeName(other)} is used`);
+      room.notes.push(T.sizeSubstituted(T.size(wanted), T.size(other)));
       return take(room);
     }
     const room = make(wanted, 'inventory_exceeded');
-    room.notes.push(`No room of a fitting size is left in the rooms held: one more ${sizeName(wanted)} is needed`);
+    room.notes.push(T.oneMoreNeeded(T.size(wanted)));
     return take(room);
   };
 
@@ -300,7 +304,7 @@ export function propose(input: EngineInput): Proposal {
       const anchors = [...new Set(unit.members.flatMap((m) => roomOf.get(m.traveller_id) ?? []))];
       const anchor = anchors.length === 1 ? (anchors[0] as WorkRoom) : null;
       if (anchor && !anchor.frozen && fits(anchor, rest)) {
-        put(anchor, rest, `${capitalise(rest.map((m) => m.name ?? 'a traveller').join(', '))} joined the rest of the ${unit.kind === 'family' ? 'family' : 'group'} in this room`);
+        put(anchor, rest, capitalise(T.joinedTheRest(rest.map((m) => m.name ?? T.aTraveller).join(', '), unit.kind === 'family')));
         continue;
       }
       toPlace.push({ ...unit, members: rest, kind: rest.length > 1 ? unit.kind : 'single', explicit: unit.explicit && rest.length > 1 });
@@ -406,15 +410,15 @@ export function propose(input: EngineInput): Proposal {
     leave(alone, 'child_without_family', 'No adult of the family can be roomed with this child: record the relation on the person records, or place the child by hand with an override');
     const members = unit.members.filter((m) => !alone.includes(m));
     if (members.length === 0) continue;
-    const name = unitName({ ...unit, members });
+    const name = unitName(T, { ...unit, members });
     if (mixedSexOffenders(members, links).length > 0) {
-      leave(members, 'mixed_group', `${capitalise(name)} has men and women who are not recorded as one family: record the relation, or place them by hand`);
+      leave(members, 'mixed_group', capitalise(T.mixedGroup(name)));
       continue;
     }
     if (hasApart(members)) {
       // Two travellers of one group asked to be apart: the group is not kept. Its children are left for a person to place.
       for (const m of members.filter((x) => !isChild(x))) toPool([m], wantedSize([m]), null);
-      leave(members.filter(isChild), 'no_room_fits', `Travellers of ${name} asked to be apart: place the children by hand`);
+      leave(members.filter(isChild), 'no_room_fits', T.askedApart(name));
       continue;
     }
     const size = wantedSize(members);
@@ -428,24 +432,24 @@ export function propose(input: EngineInput): Proposal {
         continue;
       }
       const { parts, stranded } = split(members, size);
-      leave(stranded, 'no_room_fits', `No bed is left next to an adult of the family in a ${sizeName(size)}: the size bought is too small for ${name}`);
-      for (const part of parts) toPool(part, size, `${name}, larger than the ${sizeName(size)} bought and split over ${parts.length} rooms`, true);
+      leave(stranded, 'no_room_fits', T.noBedNextToAdult(T.size(size), name));
+      for (const part of parts) toPool(part, size, T.splitOver(name, T.size(size), parts.length), true);
       continue;
     }
 
     // Men and women of one family.
     if (need > size) {
       const { parts, stranded } = split(members, size);
-      leave(stranded, 'no_room_fits', `No bed is left next to an adult of the family in a ${sizeName(size)}: the size bought is too small for ${name}`);
-      parts.forEach((part, i) => ownRoom(part, size, `${capitalise(name)} (${members.length} travellers) is larger than the ${sizeName(size)} bought: room ${i + 1} of ${parts.length}`, 'family_split'));
+      leave(stranded, 'no_room_fits', T.noBedNextToAdult(T.size(size), name));
+      parts.forEach((part, i) => ownRoom(part, size, capitalise(T.largerThan(name, members.length, T.size(size), i + 1, parts.length)), 'family_split'));
       continue;
     }
     if (need === size) {
-      ownRoom(members, size, `${capitalise(name)}: ${members.length} travellers in the ${sizeName(size)} bought`);
+      ownRoom(members, size, capitalise(T.inTheSizeBought(name, members.length, T.size(size))));
       continue;
     }
     if (unit.explicit) {
-      ownRoom(members, size, `${capitalise(name)}: kept together in the ${sizeName(size)} bought, ${size - need} bed${size - need > 1 ? 's' : ''} free`);
+      ownRoom(members, size, capitalise(T.keptWithFreeBeds(name, T.size(size), size - need)));
       continue;
     }
     // A family that does not fill the size it bought shares like everyone else: men with men, women with women.
@@ -455,13 +459,13 @@ export function propose(input: EngineInput): Proposal {
     const carer: Sex | null = sides.F.some(isAdult) ? 'F' : sides.M.some(isAdult) ? 'M' : null;
     const cared = (side: EngineTraveller[]): boolean => !side.some(isChild) || side.some(isAdult);
     if ((young.some(isChild) && carer === null) || !cared(sides.M) || !cared(sides.F)) {
-      ownRoom(members, size, `${capitalise(name)}: kept together in the ${sizeName(size)} bought, a child can only share with their own family`);
+      ownRoom(members, size, capitalise(T.keptChildFamilyOnly(name, T.size(size))));
       continue;
     }
     if (carer) sides[carer] = inOrder([...sides[carer], ...young]);
     else for (const m of young) sides[m.sex as Sex].push(m);
     for (const side of [sides.M, sides.F]) {
-      if (side.length > 0) toPool(inOrder(side), size, side.length > 1 ? `${name} (${side.length} travellers)` : null);
+      if (side.length > 0) toPool(inOrder(side), size, side.length > 1 ? T.groupOf(name, side.length) : null);
     }
   }
 
@@ -469,8 +473,7 @@ export function propose(input: EngineInput): Proposal {
   const shared = new Set(input.history.map(([a, b]) => pairKey(a, b)));
   const poolList = [...pools.values()].sort((x, y) => (x.sex === y.sex ? x.size - y.size : x.sex === 'M' ? -1 : 1));
   for (const pool of poolList) {
-    const who = pool.sex === 'M' ? 'Men' : 'Women';
-    const base = `${who} who bought a ${sizeName(pool.size)}`;
+    const base = T.poolBase(pool.sex === 'M', T.size(pool.size));
     const atoms = pool.atoms.sort((x, y) => first(x.members) - first(y.members));
 
     // Travellers who go well together: the same file, or a room shared before.
@@ -549,7 +552,7 @@ export function propose(input: EngineInput): Proposal {
     for (const room of openRooms) {
       if (room.added.length > 0 && free(room) > 0) {
         room.flags.add('underfilled');
-        room.notes.push(`${beds(room.occupants)} of ${room.capacity} beds: left part-filled rather than upgraded or mixed`);
+        room.notes.push(T.partFilled(beds(room.occupants), room.capacity));
       }
     }
   }
@@ -560,7 +563,7 @@ export function propose(input: EngineInput): Proposal {
       .filter((room) => room.added.length > 0)
       .map((room) => {
         const last = room.reasons.length - 1;
-        const reasons = room.reasons.map((reason, i) => (i === last && room.kept.length > 0 ? `${reason}; ${room.kept.join(', ')} kept together` : reason));
+        const reasons = room.reasons.map((reason, i) => (i === last && room.kept.length > 0 ? T.keptTogether(reason, room.kept.join(', ')) : reason));
         return { room_id: room.id, capacity: room.capacity, traveller_ids: room.added.map((m) => m.traveller_id), reason: [...reasons, ...room.notes].join('. '), flags: [...room.flags].sort() };
       }),
     unplaced,

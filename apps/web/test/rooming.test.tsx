@@ -236,7 +236,7 @@ describe('/rooming/:departureId', () => {
     await user.click(await screen.findByRole('button', { name: 'Placer Fatima Zahra Alaoui dans…' }));
     await user.click(screen.getByRole('menuitem', { name: /DBL-01/ }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Placer Fatima Zahra Alaoui en DBL-01 malgré la règle ?' });
-    expect(within(dialog).getByText(/Des hommes et des femmes qui ne sont pas une même famille partagent cette chambre : Youssef Berrada et Fatima Zahra Alaoui\./)).toBeTruthy();
+    expect(within(dialog).getByText(/Des hommes et des femmes qui ne sont ni époux ni mahram partagent cette chambre : Youssef Berrada et Fatima Zahra Alaoui\./)).toBeTruthy();
     // Too short: refused before anything is sent.
     await user.type(within(dialog).getByRole('textbox'), 'ok');
     await user.click(within(dialog).getByRole('button', { name: 'Placer avec ce motif' }));
