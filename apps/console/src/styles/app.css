@@ -1,0 +1,550 @@
+/* The back office's own layout. Everything a screen needs comes from @voyage/ui; pages add only the few rules below. */
+
+.con {
+  --con-header-h: 56px;
+  --con-sidebar-w: 248px;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  background: var(--bv-ground);
+}
+
+/* ── Skip link: first stop of the keyboard, visible only when focused ── */
+.con-skip {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: var(--bv-space-3);
+  z-index: calc(var(--bv-z-header) + 1);
+  padding: var(--bv-space-2) var(--bv-space-4);
+  border-radius: 0 0 var(--bv-radius-control) var(--bv-radius-control);
+  background: var(--bv-card);
+  color: var(--bv-blue);
+  font-weight: var(--bv-weight-medium);
+  transform: translateY(-120%);
+}
+
+.con-skip:focus {
+  transform: none;
+}
+
+/* ── Header: near-black, where the agencies' application is blue, so the two are never mistaken ── */
+.con-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--bv-z-header);
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+  block-size: var(--con-header-h);
+  padding-inline: var(--bv-space-2);
+  background: var(--bv-ink);
+  color: #fff;
+}
+
+.con-header__brand {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-block-size: var(--bv-touch);
+  padding-inline: var(--bv-space-1);
+  border-radius: var(--bv-radius-sm);
+  color: inherit;
+  text-decoration: none;
+}
+
+.con-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+}
+
+.con-brand__mark {
+  display: block;
+  inline-size: auto;
+  font-family: var(--bv-font);
+}
+
+/* The label that says which application this is: a filled amber pill with its words, never colour alone. */
+.con-brand__label {
+  padding: 2px var(--bv-space-2);
+  border-radius: var(--bv-radius-pill);
+  background: var(--bv-warn);
+  color: var(--bv-warn-text);
+  font-size: var(--bv-text-xs);
+  font-weight: var(--bv-weight-bold);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.con-header__end {
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+  margin-inline-start: auto;
+  min-inline-size: 0;
+}
+
+.con-user {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+  min-inline-size: 0;
+}
+
+.con-user__avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: var(--bv-text-xs);
+  font-weight: var(--bv-weight-bold);
+  line-height: 1;
+}
+
+.con-user__name {
+  display: none;
+  max-inline-size: 18ch;
+  font-size: var(--bv-text-sm);
+  font-weight: var(--bv-weight-medium);
+}
+
+/* ── Body: navigation column + page ── */
+.con-body {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  min-block-size: 0;
+}
+
+.con-sidebar {
+  display: none;
+}
+
+.con-main {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  align-self: stretch;
+}
+
+/* Focus lands here after a navigation so reading continues from the new page; it is not a control. */
+.con-main:focus {
+  outline: none;
+}
+
+.con-content {
+  max-inline-size: var(--bv-content-max);
+  margin-inline: auto;
+  padding-block: var(--bv-space-4) var(--bv-space-10);
+  padding-inline: var(--bv-space-4);
+}
+
+/* A single form in the middle of the page (account, new agency). */
+.con-narrow {
+  max-inline-size: 720px;
+}
+
+.con-loading__body {
+  margin-block-start: var(--bv-space-6);
+}
+
+.con-card-note {
+  margin-block: var(--bv-space-4) 0;
+  font-size: var(--bv-text-sm);
+}
+
+/* ── Navigation (side column and drawer) ── */
+.con-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-5);
+  min-block-size: 100%;
+}
+
+.con-nav__list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.con-nav__link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-3);
+  min-block-size: var(--bv-touch);
+  padding-inline: var(--bv-space-3);
+  border-radius: var(--bv-radius-control);
+  color: var(--bv-ink-2);
+  font-weight: var(--bv-weight-medium);
+  text-decoration: none;
+  transition: background-color var(--bv-duration) var(--bv-ease);
+}
+
+.con-nav__link > svg {
+  flex: none;
+}
+
+.con-nav__link:hover {
+  background: var(--bv-ground);
+  color: var(--bv-ink);
+}
+
+/* The current page: colour, weight and a bar on the leading edge, so it never rests on colour alone. */
+.con-nav__link[aria-current='page'] {
+  background: var(--bv-blue-soft);
+  color: var(--bv-blue);
+  font-weight: var(--bv-weight-bold);
+}
+
+.con-nav__link[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset-block: 10px;
+  inset-inline-start: 0;
+  inline-size: 3px;
+  border-radius: var(--bv-radius-pill);
+  background: var(--bv-blue);
+}
+
+.con-nav__foot {
+  margin-block-start: auto;
+  padding-block-start: var(--bv-space-3);
+  border-block-start: 1px solid var(--bv-line);
+}
+
+/* ── Grids of tiles and of cards ── */
+.con-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: var(--bv-space-3);
+}
+
+.con-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--bv-space-4);
+  align-items: start;
+}
+
+/* ── A table cell with a name and a quieter line under it ── */
+.con-cell {
+  display: inline-flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.con-cell__title {
+  font-weight: var(--bv-weight-medium);
+}
+
+.con-cell__sub {
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+}
+
+.con-cell--end {
+  align-items: flex-end;
+  gap: var(--bv-space-1);
+}
+
+/* Several pills in one cell */
+.con-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-1);
+}
+
+/* ── Filters above a list ── */
+.con-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--bv-space-3);
+  align-items: end;
+}
+
+.con-filters > * {
+  min-inline-size: 0;
+}
+
+/* Two dates that belong together (from / to): one row of their own, side by side even on a phone. */
+.con-filters__pair {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--bv-space-3);
+  max-inline-size: 30rem;
+}
+
+/* ── Usage against a plan's limits ── */
+.con-usage {
+  display: grid;
+  gap: var(--bv-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.con-usage__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bv-space-2);
+  margin-block-end: var(--bv-space-1);
+}
+
+.con-usage__label {
+  font-weight: var(--bv-weight-medium);
+}
+
+.con-usage__bar {
+  display: block;
+  inline-size: 100%;
+  block-size: 8px;
+  border: 0;
+  border-radius: var(--bv-radius-pill);
+  background: var(--bv-ground);
+  overflow: hidden;
+  appearance: none;
+}
+
+.con-usage__bar::-webkit-progress-bar {
+  background: var(--bv-ground);
+}
+
+.con-usage__bar::-webkit-progress-value {
+  border-radius: var(--bv-radius-pill);
+  background: var(--bv-blue);
+}
+
+.con-usage__bar::-moz-progress-bar {
+  border-radius: var(--bv-radius-pill);
+  background: var(--bv-blue);
+}
+
+.con-usage__bar--over::-webkit-progress-value {
+  background: var(--bv-danger);
+}
+
+.con-usage__bar--over::-moz-progress-bar {
+  background: var(--bv-danger);
+}
+
+/* ── A secret shown once (temporary password, authenticator key) ── */
+.con-secret {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-3);
+}
+
+.con-secret__value {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding: var(--bv-space-3) var(--bv-space-4);
+  border: 1px dashed var(--bv-line-strong);
+  border-radius: var(--bv-radius-control);
+  background: var(--bv-ground);
+  color: var(--bv-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: var(--bv-text-lg);
+  font-weight: var(--bv-weight-medium);
+  letter-spacing: 0.04em;
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.con-secret__status {
+  margin: 0;
+  min-block-size: 1.5em;
+  font-size: var(--bv-text-sm);
+}
+
+/* ── Authenticator enrolment: the QR code beside the key typed by hand ── */
+.con-enrol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bv-space-5);
+}
+
+.con-enrol__manual {
+  flex: 1 1 240px;
+  min-inline-size: 0;
+}
+
+.con-enrol__label {
+  font-weight: var(--bv-weight-medium);
+}
+
+.con-qr {
+  flex: none;
+  max-inline-size: 100%;
+  block-size: auto;
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-control);
+  background: #fff;
+}
+
+/* The six digits, spaced so each one can be checked against the phone. */
+.con-code .bv-input__control {
+  font-size: var(--bv-text-xl);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+
+/* ── Journal lines ── */
+.con-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-1) var(--bv-space-3);
+  margin: 0;
+  padding: 0;
+  color: var(--bv-ink-2);
+  font-size: var(--bv-text-sm);
+  list-style: none;
+}
+
+.con-detail__key {
+  color: var(--bv-muted);
+}
+
+.con-rules {
+  margin: 0;
+  padding-inline-start: var(--bv-space-5);
+}
+
+.con-rules > li + li {
+  margin-block-start: var(--bv-space-1);
+}
+
+/* ── Pages without the shell: setup, sign-in, enrolment, forced password change, refusals ── */
+.bare {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--bv-space-6);
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  padding-block: var(--bv-space-8) var(--bv-space-6);
+  padding-inline: var(--bv-space-4);
+  background: var(--bv-ground);
+}
+
+.bare--centred {
+  justify-content: center;
+}
+
+.bare__brand {
+  color: var(--bv-ink);
+}
+
+.bare__main {
+  inline-size: 100%;
+  max-inline-size: 440px;
+}
+
+.bare__main--wide {
+  max-inline-size: 640px;
+}
+
+.bare__title {
+  margin: 0 0 var(--bv-space-1);
+  font-size: var(--bv-text-2xl);
+  line-height: var(--bv-leading-tight);
+}
+
+.bare__help {
+  margin: 0;
+  color: var(--bv-ink-2);
+  font-size: var(--bv-text-sm);
+  text-align: center;
+}
+
+.bare__footer {
+  margin-block-start: auto;
+}
+
+/* ── From 600px: room for the administrator's name and two filters per row ── */
+@media (min-width: 600px) {
+  .con-header {
+    gap: var(--bv-space-3);
+    padding-inline: var(--bv-space-4);
+  }
+
+  .con-user__name {
+    display: block;
+  }
+
+  .con-content {
+    padding-block-start: var(--bv-space-6);
+    padding-inline: var(--bv-space-6);
+  }
+
+  .con-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bare {
+    padding-block-start: var(--bv-space-16);
+  }
+}
+
+/* ── From 960px: the navigation is a column beside the page, the burger goes ── */
+@media (min-width: 960px) {
+  .con-header__burger {
+    display: none;
+  }
+
+  .con-sidebar {
+    position: sticky;
+    inset-block-start: var(--con-header-h);
+    display: block;
+    flex: none;
+    inline-size: var(--con-sidebar-w);
+    block-size: calc(100vh - var(--con-header-h));
+    block-size: calc(100dvh - var(--con-header-h));
+    padding: var(--bv-space-4) var(--bv-space-3);
+    border-inline-end: 1px solid var(--bv-line);
+    background: var(--bv-card);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .con-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .con-filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ── Paper: only the page ── */
+@media print {
+  .con {
+    display: block;
+    min-block-size: 0;
+    background: none;
+  }
+
+  .con-skip,
+  .con-header,
+  .con-sidebar {
+    display: none;
+  }
+
+  .con-content {
+    max-inline-size: none;
+    padding: 0;
+  }
+}

@@ -1,0 +1,207 @@
+/* Styles of the crm screens. Classes start with "crm-"; tokens and logical properties only, so Arabic mirrors by itself. */
+.crm-ltr {
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+.crm-names {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.crm-names__latin {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-2);
+  font-weight: var(--bv-weight-medium);
+}
+
+.crm-names__arabic {
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+  text-align: start;
+  unicode-bidi: plaintext;
+}
+
+.crm-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.crm-option__facts {
+  font-size: var(--bv-text-sm);
+  text-align: start;
+  unicode-bidi: plaintext;
+}
+
+.crm-country {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--bv-space-2);
+}
+
+.crm-country:has(> .bv-input, > input) {
+  grid-template-columns: minmax(0, 1fr) 7rem;
+}
+
+.crm-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--bv-space-3);
+  align-items: end;
+}
+
+.crm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-3);
+  align-items: center;
+}
+
+.crm-toolbar > .crm-toolbar__search {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+
+.crm-duplicates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-3);
+}
+
+.crm-duplicates__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-3);
+  align-items: center;
+  padding: var(--bv-space-3);
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-control);
+}
+
+.crm-duplicates__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-1) var(--bv-space-3);
+  font-size: var(--bv-text-sm);
+}
+
+.crm-duplicates__reasons {
+  gap: var(--bv-space-2);
+}
+
+.crm-duplicates__action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+}
+
+.crm-check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-3) var(--bv-space-4);
+  align-items: end;
+  padding: var(--bv-space-4);
+  border-block-end: 1px solid var(--bv-line);
+}
+
+.crm-check__date {
+  flex: 0 1 14rem;
+  min-inline-size: 11rem;
+}
+
+.crm-check__verdict {
+  flex: 1 1 16rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+  align-items: flex-start;
+}
+
+.crm-cell-stack {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+}
+
+.crm-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-2);
+}
+
+.crm-section-title {
+  font-size: var(--bv-text-md);
+  font-weight: var(--bv-weight-bold);
+  padding: var(--bv-space-4) var(--bv-space-4) var(--bv-space-2);
+}
+
+.crm-datetime {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--bv-space-2);
+}
+
+.crm-timeline {
+  display: flex;
+  flex-direction: column;
+}
+
+.crm-timeline__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--bv-space-3);
+  padding-block: var(--bv-space-3);
+  border-block-end: 1px solid var(--bv-line);
+}
+
+.crm-timeline__item:last-child {
+  border-block-end: 0;
+}
+
+.crm-timeline__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: var(--bv-radius-pill);
+  background: var(--bv-blue-soft);
+  color: var(--bv-blue);
+}
+
+.crm-timeline__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-1) var(--bv-space-3);
+  align-items: baseline;
+}
+
+.crm-timeline__kind {
+  font-weight: var(--bv-weight-medium);
+}
+
+.crm-timeline__meta {
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+}
+
+.crm-timeline__body {
+  white-space: pre-wrap;
+  margin-block-start: var(--bv-space-1);
+}
+
+.crm-prewrap {
+  white-space: pre-wrap;
+}
+
+.crm-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-4);
+}

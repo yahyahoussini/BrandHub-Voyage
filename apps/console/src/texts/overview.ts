@@ -1,0 +1,33 @@
+import type { Tri } from './tri';
+
+export const OVERVIEW_TEXTS: Record<string, Tri> = {
+  'overview.title': ["Vue d'ensemble", 'نظرة عامة', 'Overview'],
+  'overview.subtitle': ['La plateforme en chiffres, mis à jour le {at}.', 'المنصة بالأرقام، آخر تحديث {at}.', 'The platform in numbers, as of {at}.'],
+  'overview.kpi.agencies': ['Agences', 'الوكالات', 'Agencies'],
+  'overview.kpi.agencies_hint': ['Tous statuts confondus', 'جميع الحالات', 'All statuses together'],
+  'overview.kpi.active': ['Agences actives', 'وكالات نشطة', 'Active agencies'],
+  'overview.kpi.trial': ["En période d'essai", 'في الفترة التجريبية', 'On trial'],
+  'overview.kpi.suspended': ['Suspendues', 'موقوفة', 'Suspended'],
+  'overview.kpi.closed': ['Clôturées', 'مغلقة', 'Closed'],
+  'overview.kpi.created': ['Créées ce mois-ci', 'أُنشئت هذا الشهر', 'Created this month'],
+  'overview.kpi.subscriptions': ['Abonnements payants en cours', 'اشتراكات مؤداة جارية', 'Paid subscriptions running'],
+  'overview.kpi.monthly': ['Revenu mensuel récurrent', 'المداخيل الشهرية المتكررة', 'Monthly recurring revenue'],
+  'overview.kpi.monthly_hint': ['Abonnements en dirhams, ramenés au mois', 'الاشتراكات بالدرهم، محسوبة شهريًا', 'Subscriptions in dirhams, brought to one month'],
+  'overview.kpi.ending': ['Fins de période sous 30 jours', 'فترات تنتهي خلال 30 يومًا', 'Periods ending within 30 days'],
+  'overview.other_currencies': ['Autres devises (par mois)', 'عملات أخرى (شهريًا)', 'Other currencies (per month)'],
+  'overview.ending.title': ['Abonnements qui se terminent sous 30 jours', 'اشتراكات تنتهي خلال 30 يومًا', 'Subscriptions ending within 30 days'],
+  'overview.ending.empty': ['Aucune période ne se termine dans les 30 prochains jours.', 'لا توجد فترة تنتهي خلال الثلاثين يومًا القادمة.', 'No period ends in the next 30 days.'],
+  'overview.ending.more': [
+    'Les {shown} premières sur {total} sont affichées.',
+    'تُعرض أول {shown} من أصل {total}.',
+    'The first {shown} of {total} are shown.',
+  ],
+  'overview.ending.all': ['Tous les abonnements', 'جميع الاشتراكات', 'All subscriptions'],
+  'overview.active.title': ['Agences les plus actives (30 derniers jours)', 'الوكالات الأكثر نشاطًا (آخر 30 يومًا)', 'Most active agencies (last 30 days)'],
+  'overview.active.empty': ["Aucune réservation créée ces 30 derniers jours.", 'لم يُنشأ أي حجز خلال آخر 30 يومًا.', 'No booking created in the last 30 days.'],
+  'overview.active.bookings': ['Réservations créées', 'الحجوزات المنشأة', 'Bookings created'],
+  'overview.col.agency': ['Agence', 'الوكالة', 'Agency'],
+  'overview.col.plan': ['Formule', 'العرض', 'Plan'],
+  'overview.col.ends_on': ['Fin de période', 'نهاية الفترة', 'Period ends'],
+  'overview.col.days_left': ['Reste', 'المتبقي', 'Left'],
+};

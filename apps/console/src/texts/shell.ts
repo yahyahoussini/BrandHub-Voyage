@@ -1,0 +1,241 @@
+// The frame's own texts: brand, navigation, first-run setup, sign-in, authenticator, password, account, status pages.
+import type { Tri } from './tri';
+
+export const SHELL_TEXTS: Record<string, Tri> = {
+  // Brand, navigation, header
+  'console.brand.label': ['Back office', 'الإدارة الداخلية', 'Back office'],
+  'console.nav.label': ['Navigation principale', 'التنقل الرئيسي', 'Main navigation'],
+  'console.nav.open': ['Ouvrir le menu', 'فتح القائمة', 'Open the menu'],
+  'console.nav.overview': ["Vue d'ensemble", 'نظرة عامة', 'Overview'],
+  'console.nav.agencies': ['Agences', 'الوكالات', 'Agencies'],
+  'console.nav.plans': ['Formules', 'العروض', 'Plans'],
+  'console.nav.subscriptions': ['Abonnements', 'الاشتراكات', 'Subscriptions'],
+  'console.nav.admins': ['Administrateurs', 'المسؤولون', 'Administrators'],
+  'console.nav.journal': ['Journal', 'السجل', 'Journal'],
+  'console.user.menu': ['Mon compte', 'حسابي', 'My account'],
+  'console.user.account': ['Compte et sécurité', 'الحساب والأمان', 'Account and security'],
+  'console.user.sign_out': ['Se déconnecter', 'تسجيل الخروج', 'Sign out'],
+  'console.back_home': ["Retour à la vue d'ensemble", 'العودة إلى النظرة العامة', 'Back to the overview'],
+
+  // First run: the first administrator
+  'console.setup.title': ['Premier administrateur', 'المسؤول الأول', 'First administrator'],
+  'console.setup.text': [
+    "Aucun administrateur n'existe encore. Créez le premier avec le code d'installation défini sur le serveur.",
+    'لا يوجد أي مسؤول بعد. أنشئ المسؤول الأول باستعمال رمز التثبيت المحدد في الخادم.',
+    'No administrator exists yet. Create the first one with the setup code defined on the server.',
+  ],
+  'console.setup.code': ["Code d'installation", 'رمز التثبيت', 'Setup code'],
+  'console.setup.code_hint': [
+    "La valeur de CONSOLE_SETUP_CODE dans le fichier d'environnement du serveur.",
+    'قيمة CONSOLE_SETUP_CODE في ملف إعدادات الخادم.',
+    "The value of CONSOLE_SETUP_CODE in the server's environment file.",
+  ],
+  'console.setup.code_required': ["Saisissez le code d'installation.", 'أدخل رمز التثبيت.', 'Enter the setup code.'],
+  'console.setup.code_wrong': ["Ce code d'installation n'est pas le bon.", 'رمز التثبيت غير صحيح.', 'This setup code is not right.'],
+  'console.setup.email': ['Adresse e-mail', 'البريد الإلكتروني', 'Email address'],
+  'console.setup.name': ['Nom complet', 'الاسم الكامل', 'Full name'],
+  'console.setup.password': ['Mot de passe', 'كلمة المرور', 'Password'],
+  'console.setup.confirm': ['Confirmer le mot de passe', 'تأكيد كلمة المرور', 'Confirm the password'],
+  'console.setup.submit': ["Créer l'administrateur", 'إنشاء المسؤول', 'Create the administrator'],
+  'console.setup.next_step': [
+    "Vous vous connecterez ensuite et relierez une application d'authentification (code à 6 chiffres).",
+    'بعد ذلك ستسجّل الدخول وتربط تطبيق المصادقة (رمز من 6 أرقام).',
+    'You will then sign in and link an authenticator app (6-digit code).',
+  ],
+  'console.setup.already_done': [
+    'Un administrateur existe déjà : connectez-vous.',
+    'يوجد مسؤول مسبقًا: سجّل الدخول.',
+    'An administrator already exists: sign in.',
+  ],
+  'console.setup.disabled_title': ["L'installation depuis le navigateur est désactivée", 'التثبيت من المتصفح معطّل', 'Setup from the browser is switched off'],
+  'console.setup.disabled_text': [
+    "Aucun administrateur n'existe et le serveur n'a pas de code d'installation. Définissez CONSOLE_SETUP_CODE dans son fichier d'environnement, redémarrez-le, puis rechargez cette page ; ou créez l'administrateur en ligne de commande.",
+    'لا يوجد أي مسؤول والخادم لا يتوفر على رمز تثبيت. حدّد CONSOLE_SETUP_CODE في ملف إعداداته، أعد تشغيله، ثم أعد تحميل هذه الصفحة؛ أو أنشئ المسؤول من سطر الأوامر.',
+    'No administrator exists and the server has no setup code. Set CONSOLE_SETUP_CODE in its environment file, restart it, then reload this page; or create the administrator from the command line.',
+  ],
+  'console.name_invalid': ['Le nom doit contenir entre 2 et 120 caractères.', 'يجب أن يتكون الاسم من 2 إلى 120 حرفًا.', 'The name needs 2 to 120 characters.'],
+  'console.email_required': ["Saisissez l'adresse e-mail.", 'أدخل البريد الإلكتروني.', 'Enter the email address.'],
+  'console.email_invalid': ['Cette adresse e-mail ne semble pas valide.', 'عنوان البريد الإلكتروني غير صالح.', 'This email address does not look valid.'],
+
+  // Sign-in
+  'console.signin.title': ['Connexion au back office', 'الدخول إلى الإدارة الداخلية', 'Sign in to the back office'],
+  'console.signin.subtitle': [
+    "Réservé à l'équipe BrandHub. Les agences se connectent sur leur propre application.",
+    'خاص بفريق BrandHub. الوكالات تسجّل الدخول من تطبيقها الخاص.',
+    'For the BrandHub team only. Agencies sign in on their own application.',
+  ],
+  'console.signin.email': ['Adresse e-mail', 'البريد الإلكتروني', 'Email address'],
+  'console.signin.password': ['Mot de passe', 'كلمة المرور', 'Password'],
+  'console.signin.submit': ['Se connecter', 'دخول', 'Sign in'],
+  'console.signin.password_required': ['Saisissez votre mot de passe.', 'أدخل كلمة المرور.', 'Enter your password.'],
+  'console.signin.expired': ['Votre session a expiré. Reconnectez-vous.', 'انتهت جلستك. سجّل الدخول من جديد.', 'Your session has expired. Sign in again.'],
+  'console.signin.signed_out': ['Vous êtes déconnecté.', 'تم تسجيل خروجك.', 'You are signed out.'],
+  'console.signin.setup_done': [
+    'Administrateur créé. Connectez-vous pour relier votre application d’authentification.',
+    'تم إنشاء المسؤول. سجّل الدخول لربط تطبيق المصادقة.',
+    'Administrator created. Sign in to link your authenticator app.',
+  ],
+  'console.signin.help': [
+    'Mot de passe ou téléphone perdu ? Un autre administrateur peut réinitialiser votre accès.',
+    'فقدت كلمة المرور أو الهاتف؟ يمكن لمسؤول آخر إعادة تعيين ولوجك.',
+    'Lost your password or your phone? Another administrator can reset your access.',
+  ],
+  'console.signin.not_allowed': [
+    "Cette adresse n'est pas autorisée à accéder au back office.",
+    'هذا العنوان غير مسموح له بالولوج إلى الإدارة الداخلية.',
+    'This address is not allowed to reach the back office.',
+  ],
+  'console.signin.code_title': ["Code d'authentification", 'رمز المصادقة', 'Authenticator code'],
+  'console.signin.code_text': [
+    "Ouvrez votre application d'authentification et saisissez le code à 6 chiffres de « BrandHub Voyage » pour {email}.",
+    'افتح تطبيق المصادقة وأدخل الرمز المكوّن من 6 أرقام الخاص بـ «BrandHub Voyage» للحساب {email}.',
+    'Open your authenticator app and enter the 6-digit code of “BrandHub Voyage” for {email}.',
+  ],
+  'console.signin.code': ['Code à 6 chiffres', 'الرمز المكوّن من 6 أرقام', '6-digit code'],
+  'console.signin.code_required': ['Saisissez les 6 chiffres du code.', 'أدخل الأرقام الستة للرمز.', 'Enter the 6 digits of the code.'],
+  'console.signin.code_wrong': [
+    "Ce code n'est pas le bon. Attendez le code suivant et réessayez.",
+    'هذا الرمز غير صحيح. انتظر الرمز التالي ثم حاول مجددًا.',
+    'This code is not right. Wait for the next code and try again.',
+  ],
+  'console.signin.code_submit': ['Vérifier le code', 'التحقق من الرمز', 'Check the code'],
+  'console.signin.code_back': ['Changer de compte', 'تغيير الحساب', 'Use another account'],
+
+  // Authenticator enrolment
+  'console.enrol.title': ["Reliez votre application d'authentification", 'اربط تطبيق المصادقة', 'Link your authenticator app'],
+  'console.enrol.text': [
+    'Le back office demande un code à 6 chiffres à chaque connexion, en plus du mot de passe. Compte : {email}.',
+    'تطلب الإدارة الداخلية رمزًا من 6 أرقام عند كل دخول، إضافةً إلى كلمة المرور. الحساب: {email}.',
+    'The back office asks for a 6-digit code at every sign-in, on top of the password. Account: {email}.',
+  ],
+  'console.enrol.step_scan': [
+    "1. Dans votre application d'authentification (Google Authenticator, Microsoft Authenticator, 1Password…), scannez ce QR code.",
+    '1. في تطبيق المصادقة (Google Authenticator، Microsoft Authenticator، 1Password…)، امسح رمز QR هذا.',
+    '1. In your authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), scan this QR code.',
+  ],
+  'console.enrol.qr_label': ["QR code à scanner avec l'application d'authentification", 'رمز QR للمسح بتطبيق المصادقة', 'QR code to scan with the authenticator app'],
+  'console.enrol.secret_label': ['Ou saisissez cette clé à la main', 'أو أدخل هذا المفتاح يدويًا', 'Or type this key by hand'],
+  'console.enrol.secret_hint': [
+    'Type : basé sur le temps (TOTP), 6 chiffres, 30 secondes.',
+    'النوع: مبني على الوقت (TOTP)، 6 أرقام، 30 ثانية.',
+    'Type: time-based (TOTP), 6 digits, 30 seconds.',
+  ],
+  'console.enrol.copy_secret': ['Copier la clé', 'نسخ المفتاح', 'Copy the key'],
+  'console.enrol.step_code': [
+    "2. Saisissez le code à 6 chiffres que l'application affiche.",
+    '2. أدخل الرمز المكوّن من 6 أرقام الذي يعرضه التطبيق.',
+    '2. Enter the 6-digit code the app shows.',
+  ],
+  'console.enrol.submit': ["Activer l'authentification", 'تفعيل المصادقة', 'Turn on the authenticator'],
+  'console.enrol.new_secret': ['Générer une nouvelle clé', 'إنشاء مفتاح جديد', 'Generate a new key'],
+  'console.enrol.start_failed': ["La clé n'a pas pu être préparée", 'تعذّر تجهيز المفتاح', 'The key could not be prepared'],
+  'console.enrol.done': ["Application d'authentification reliée.", 'تم ربط تطبيق المصادقة.', 'Authenticator app linked.'],
+
+  // Password
+  'console.password.forced_title': ['Choisissez votre mot de passe', 'اختر كلمة مرورك', 'Choose your password'],
+  'console.password.forced_text': [
+    "Votre mot de passe actuel est provisoire : un autre administrateur l'a vu. Remplacez-le avant de continuer.",
+    'كلمة مرورك الحالية مؤقتة: اطّلع عليها مسؤول آخر. غيّرها قبل المتابعة.',
+    'Your current password is temporary: another administrator has seen it. Replace it before you continue.',
+  ],
+  'console.password.title': ['Changer le mot de passe', 'تغيير كلمة المرور', 'Change password'],
+  'console.password.current': ['Mot de passe actuel', 'كلمة المرور الحالية', 'Current password'],
+  'console.password.current_temporary': ['Mot de passe provisoire', 'كلمة المرور المؤقتة', 'Temporary password'],
+  'console.password.new': ['Nouveau mot de passe', 'كلمة المرور الجديدة', 'New password'],
+  'console.password.confirm': ['Confirmer le nouveau mot de passe', 'تأكيد كلمة المرور الجديدة', 'Confirm the new password'],
+  'console.password.rules': [
+    'Entre {min} et {max} caractères. Une phrase longue vaut mieux qu’un mot compliqué.',
+    'من {min} إلى {max} حرفًا. جملة طويلة أفضل من كلمة معقّدة.',
+    'Between {min} and {max} characters. A long phrase is better than a complicated word.',
+  ],
+  'console.password.current_required': ['Saisissez votre mot de passe actuel.', 'أدخل كلمة المرور الحالية.', 'Enter your current password.'],
+  'console.password.too_short': [
+    'Le mot de passe doit contenir au moins {min} caractères.',
+    'يجب أن تتكون كلمة المرور من {min} أحرف على الأقل.',
+    'The password needs at least {min} characters.',
+  ],
+  'console.password.too_long': ['Le mot de passe est trop long ({max} caractères au plus).', 'كلمة المرور طويلة جدًا ({max} حرفًا على الأكثر).', 'The password is too long ({max} characters at most).'],
+  'console.password.mismatch': ['Les deux mots de passe ne sont pas identiques.', 'كلمتا المرور غير متطابقتين.', 'The two passwords do not match.'],
+  'console.password.same': [
+    "Le nouveau mot de passe doit être différent de l'actuel.",
+    'يجب أن تختلف كلمة المرور الجديدة عن الحالية.',
+    'The new password must be different from the current one.',
+  ],
+  'console.password.current_wrong': ['Le mot de passe actuel est incorrect.', 'كلمة المرور الحالية غير صحيحة.', 'The current password is not right.'],
+  'console.password.submit': ['Changer le mot de passe', 'تغيير كلمة المرور', 'Change password'],
+  'console.password.done': ['Mot de passe modifié.', 'تم تغيير كلمة المرور.', 'Password changed.'],
+
+  // Account
+  'console.account.title': ['Compte et sécurité', 'الحساب والأمان', 'Account and security'],
+  'console.account.subtitle': ['Votre accès au back office.', 'ولوجك إلى الإدارة الداخلية.', 'Your access to the back office.'],
+  'console.account.identity': ['Administrateur', 'المسؤول', 'Administrator'],
+  'console.account.authenticator': ["Application d'authentification", 'تطبيق المصادقة', 'Authenticator app'],
+  'console.account.authenticator_on': ['Reliée', 'مربوط', 'Linked'],
+  'console.account.authenticator_text': [
+    'Téléphone perdu ou remplacé ? Un autre administrateur réinitialise votre authentification depuis « Administrateurs » ; vous en relierez une nouvelle à la connexion suivante.',
+    'فقدت الهاتف أو غيّرته؟ يعيد مسؤول آخر تعيين مصادقتك من «المسؤولون»، وتربط تطبيقًا جديدًا عند الدخول التالي.',
+    'Phone lost or replaced? Another administrator resets your authenticator from “Administrators”; you link a new one at your next sign-in.',
+  ],
+  'console.account.identity_text': [
+    'Votre nom et votre e-mail sont gérés par les autres administrateurs.',
+    'اسمك وبريدك الإلكتروني يديرهما المسؤولون الآخرون.',
+    'Your name and email are managed by the other administrators.',
+  ],
+
+  // Pages that replace the application
+  'console.refused.title': ['Accès non autorisé depuis cette adresse', 'الولوج غير مسموح من هذا العنوان', 'Access is not allowed from this address'],
+  'console.refused.text': [
+    "Le back office ne répond qu'aux adresses IP autorisées, sur son propre nom de domaine. Connectez-vous depuis le réseau de BrandHub ou demandez à faire ajouter votre adresse.",
+    'لا تستجيب الإدارة الداخلية إلا لعناوين IP المسموح بها، وعلى اسم نطاقها الخاص. اتصل من شبكة BrandHub أو اطلب إضافة عنوانك.',
+    'The back office only answers allowed IP addresses, on its own host name. Connect from the BrandHub network or ask for your address to be added.',
+  ],
+  'console.unreachable.title': ['Serveur injoignable', 'تعذّر الاتصال بالخادم', 'The server cannot be reached'],
+  'console.unreachable.text': [
+    'Vérifiez votre connexion, puis réessayez.',
+    'تحقق من اتصالك ثم حاول مرة أخرى.',
+    'Check your connection, then try again.',
+  ],
+  'console.notfound.title': ['Page introuvable', 'الصفحة غير موجودة', 'Page not found'],
+  'console.notfound.text': ["L'adresse demandée n'existe pas ou n'existe plus.", 'العنوان المطلوب غير موجود أو لم يعد متاحًا.', 'This address does not exist, or no longer does.'],
+  'console.new_version.title': ['Une nouvelle version est disponible', 'يتوفر إصدار جديد', 'A new version is available'],
+  'console.new_version.text': [
+    'Rechargez la page pour continuer.',
+    'أعد تحميل الصفحة للمتابعة.',
+    'Reload the page to continue.',
+  ],
+
+  // Shared pieces
+  'console.secret.title_password': ['Mot de passe provisoire', 'كلمة المرور المؤقتة', 'Temporary password'],
+  'console.secret.warning_title': ['Il ne sera plus jamais affiché', 'لن تُعرض مرة أخرى أبدًا', 'It will never be shown again'],
+  'console.secret.warning': [
+    "Copiez ce mot de passe et transmettez-le maintenant par un canal sûr. Il n'est enregistré nulle part en clair : une fois cette fenêtre fermée, il faudra en générer un nouveau.",
+    'انسخ كلمة المرور هذه وسلّمها الآن عبر قناة آمنة. ليست محفوظة في أي مكان بشكل مقروء: بعد إغلاق هذه النافذة، يجب إنشاء كلمة جديدة.',
+    'Copy this password and hand it over now through a safe channel. It is stored nowhere in clear: once this window is closed, a new one has to be generated.',
+  ],
+  'console.secret.for': ['Pour {name} ({email})', 'لـ {name} ({email})', 'For {name} ({email})'],
+  'console.secret.must_change': [
+    'La personne devra le remplacer à sa première connexion.',
+    'سيُطلب من الشخص تغييرها عند أول دخول.',
+    'The person will have to replace it at first sign-in.',
+  ],
+  'console.secret.copy': ['Copier le mot de passe', 'نسخ كلمة المرور', 'Copy the password'],
+  'console.secret.copied': ['Copié dans le presse-papiers', 'تم النسخ إلى الحافظة', 'Copied to the clipboard'],
+  'console.secret.copy_failed': [
+    'La copie automatique a échoué : sélectionnez le texte et copiez-le à la main.',
+    'تعذّر النسخ التلقائي: حدّد النص وانسخه يدويًا.',
+    'Automatic copy failed: select the text and copy it by hand.',
+  ],
+  'console.secret.done': ["C'est noté, fermer", 'تم الحفظ، إغلاق', 'I have it, close'],
+  'console.reason': ['Motif', 'السبب', 'Reason'],
+  'console.reason_invalid': ['Écrivez le motif (3 à 500 caractères).', 'اكتب السبب (من 3 إلى 500 حرف).', 'Write the reason (3 to 500 characters).'],
+  'console.never': ['Jamais', 'أبدًا', 'Never'],
+  'console.no_limit': ['Sans limite', 'بلا حد', 'No limit'],
+  'console.count_of': ['{used} sur {limit}', '{used} من {limit}', '{used} of {limit}'],
+  'console.days_left#one': ['{count} jour', 'يوم واحد', '{count} day'],
+  'console.days_left#other': ['{count} jours', '{count} يومًا', '{count} days'],
+  'console.days_left#two': ['{count} jours', 'يومان', '{count} days'],
+  'console.days_left#few': ['{count} jours', '{count} أيام', '{count} days'],
+  'console.days_left#many': ['{count} jours', '{count} يومًا', '{count} days'],
+  'console.per_month': ['par mois', 'شهريًا', 'per month'],
+  'console.per_year': ['par an', 'سنويًا', 'per year'],
+};

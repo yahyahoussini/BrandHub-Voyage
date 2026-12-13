@@ -1,0 +1,343 @@
+/* Module money: only what the kit does not draw. Classes start with "money-"; tokens and logical properties only. */
+
+/* The payment desk: the file's account beside the form from 1100px, one under the other below. */
+.money-desk {
+  display: grid;
+  gap: var(--bv-space-4);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .money-desk {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+}
+.money-desk__account,
+.money-desk__form {
+  min-inline-size: 0;
+}
+
+/* Ways of paying: one large tile per method. */
+.money-methods {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--bv-space-2);
+}
+.money-method {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+  min-block-size: var(--bv-control-lg, 52px);
+  padding-block: var(--bv-space-2);
+  padding-inline: var(--bv-space-3);
+  border: 1px solid var(--bv-line-strong);
+  border-radius: var(--bv-radius-control);
+  background: var(--bv-card);
+  color: var(--bv-ink-2);
+  cursor: pointer;
+  transition: border-color var(--bv-duration) var(--bv-ease), background-color var(--bv-duration) var(--bv-ease);
+}
+.money-method:hover {
+  border-color: var(--bv-blue);
+}
+.money-method--checked {
+  border-color: var(--bv-blue);
+  background: var(--bv-blue-soft);
+  color: var(--bv-ink);
+  font-weight: var(--bv-weight-bold);
+  box-shadow: inset 0 0 0 1px var(--bv-blue);
+}
+.money-method--disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.money-method:focus-within {
+  outline: none;
+  box-shadow: var(--bv-focus-ring);
+}
+/* The radio itself stays in the page for the keyboard and screen readers, without being drawn. */
+.money-method__input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.money-method__label {
+  flex: 1;
+  min-inline-size: 0;
+  text-align: start;
+}
+.money-method__tick {
+  color: var(--bv-blue);
+}
+
+/* A soft block inside a card: the cash session, shortcuts. */
+.money-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-3);
+  padding: var(--bv-space-4);
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-control);
+  background: var(--bv-ground);
+}
+
+.money-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: var(--bv-space-2);
+}
+
+.money-heading {
+  margin: 0;
+  font-size: var(--bv-text-md);
+  font-weight: var(--bv-weight-bold);
+}
+.money-quiet {
+  margin: 0;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+}
+.money-quiet--pad {
+  padding: var(--bv-space-4);
+}
+/* A quieter second line under a value. */
+.money-sub {
+  display: block;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+  font-weight: var(--bv-weight-regular);
+}
+
+/* Label on one side, amount on the other. */
+.money-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.money-list__item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--bv-space-3);
+  padding-block: var(--bv-space-2);
+  border-block-end: 1px solid var(--bv-line);
+}
+.money-list__item:last-child {
+  border-block-end: 0;
+}
+
+/* The plan editor: label, due date, amount and a remove button on one line from 720px. */
+.money-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.money-plan__line {
+  display: grid;
+  gap: var(--bv-space-3);
+  grid-template-columns: minmax(0, 1fr);
+  padding-block-end: var(--bv-space-3);
+  border-block-end: 1px solid var(--bv-line);
+}
+@media (min-width: 720px) {
+  .money-plan__line {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto;
+    align-items: start;
+  }
+  /* Lines the button up with the controls, under the height of a label. */
+  .money-plan__remove {
+    margin-block-start: 1.6rem;
+  }
+}
+.money-plan__remove {
+  justify-self: end;
+}
+.money-plan__total {
+  margin: 0;
+}
+.money-plan__gap {
+  color: var(--bv-danger-text);
+  font-size: var(--bv-text-sm);
+}
+
+/* Key figures side by side: four from 960px, two from 480px, one below. */
+.money-tiles {
+  display: grid;
+  gap: var(--bv-space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 480px) {
+  .money-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 960px) {
+  .money-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Filters of a list: they wrap, each keeps a readable width. */
+.money-filters {
+  display: grid;
+  gap: var(--bv-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  align-items: end;
+}
+.money-filters__wide {
+  grid-column: span 2;
+}
+@media (max-width: 479px) {
+  .money-filters__wide {
+    grid-column: auto;
+  }
+}
+
+/* The counted-cash panel when a session closes: expected, counted, the difference. */
+.money-variance {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--bv-space-2);
+  padding: var(--bv-space-3);
+  border-radius: var(--bv-radius-control);
+  background: var(--tone-tint, var(--bv-ground));
+  color: var(--tone-text, var(--bv-ink));
+  font-weight: var(--bv-weight-medium);
+}
+
+/* A void receipt or a cancelled document, said across the printed sheet. */
+.money-void-banner {
+  margin-block-end: var(--bv-space-4);
+  padding: var(--bv-space-3);
+  border: 2px solid var(--bv-danger);
+  border-radius: var(--bv-radius-sm);
+  color: var(--bv-danger-text);
+  font-weight: var(--bv-weight-bold);
+  text-align: center;
+  text-transform: uppercase;
+}
+.money-void-banner__reason {
+  display: block;
+  margin-block-start: var(--bv-space-1);
+  font-weight: var(--bv-weight-regular, 400);
+  text-transform: none;
+}
+
+/* Printed documents: two blocks side by side (who pays / how), totals at the end of the sheet. */
+.money-doc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-5);
+}
+.money-doc__parties {
+  display: grid;
+  gap: var(--bv-space-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 599px) {
+  .money-doc__parties {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media print {
+  .money-doc__parties {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.money-doc__block h2 {
+  margin: 0 0 var(--bv-space-2);
+  color: var(--bv-muted);
+  font-size: var(--bv-text-xs);
+  font-weight: var(--bv-weight-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.money-doc__block p {
+  margin: 0;
+}
+.money-doc__name {
+  font-weight: var(--bv-weight-bold);
+}
+.money-doc__table {
+  border-collapse: collapse;
+}
+.money-doc__table caption {
+  padding-block-end: var(--bv-space-2);
+  color: var(--bv-muted);
+  font-size: var(--bv-text-xs);
+  font-weight: var(--bv-weight-medium);
+  letter-spacing: 0.04em;
+  text-align: start;
+  text-transform: uppercase;
+}
+.money-doc__table th,
+.money-doc__table td {
+  padding: var(--bv-space-2);
+  border-block-end: 1px solid var(--bv-line);
+  text-align: start;
+  vertical-align: top;
+}
+.money-doc__table th {
+  border-block-end-color: var(--bv-line-strong);
+  font-size: var(--bv-text-sm);
+  font-weight: var(--bv-weight-medium);
+}
+.money-doc__table .money-doc__num {
+  text-align: end;
+  white-space: nowrap;
+}
+.money-doc__totals {
+  inline-size: min(100%, 24rem);
+  margin: 0;
+  margin-inline-start: auto;
+}
+.money-doc__totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--bv-space-4);
+  padding-block: var(--bv-space-1);
+}
+.money-doc__totals dd {
+  margin: 0;
+}
+.money-doc__total {
+  margin-block-start: var(--bv-space-1);
+  border-block-start: 1px solid var(--bv-line-strong);
+  font-weight: var(--bv-weight-bold);
+}
+.money-print-wait {
+  max-inline-size: 48rem;
+  margin: var(--bv-space-6) auto;
+  padding-inline: var(--bv-space-4);
+}
+.money-doc__mention {
+  margin: 0;
+  color: var(--bv-ink-2);
+  font-size: var(--bv-text-sm);
+}
+
+/* The amount cell of a totals row under a table. */
+.money-end {
+  text-align: end;
+}
+
+/* One line of an invoice written by hand: its fields, then the button that removes it. */
+.money-invoice-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bv-space-2);
+  padding-block-end: var(--bv-space-3);
+  border-block-end: 1px solid var(--bv-line);
+}
+.money-invoice-line > .bv-form-grid {
+  flex: 1;
+  min-inline-size: 0;
+}
