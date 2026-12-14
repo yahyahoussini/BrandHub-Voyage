@@ -36,6 +36,7 @@ Anything else is refused with 400 `validation`: `status`, `slug`, the plan, `def
 | `document_footer` | text ≤ 1000 |
 | `mahram_required_under_age` | integer 1–120, or null (no rule) |
 | `passport_min_validity_months` | integer 0–24 |
+| `idle_lock_minutes` | integer 0–240: minutes without keyboard or mouse after which a session locks itself (the quick lock, docs/ENGINEERING.md). 0: never. Default 10 |
 | `passport_storage_places` | list of at most 60 names (1–60 characters each, no name twice whatever the capitals): where the agency keeps the passports it holds (safe, cupboard A, box 3). Empty: the place is written by hand |
 | `whatsapp_templates` | the agency's own wording of the WhatsApp messages: `{ <kind>: { fr?, ar?, en? } }`, kinds `missing_documents`, `balance_due`, `meeting_invitation`, `programme`, `visa_ready`. A text is 1 to 1000 characters, names only the values of its kind (`{prenom}`, `{solde}`…) and has matching `[` `]`. A kind or a language left out keeps the product's text. Rules and values: the messages module's README |
 
@@ -144,6 +145,8 @@ The summary stays as it was written, in French.
 Other answers: 400 `validation` (bad field, unknown field, same role listed twice for the same branch), 403 `forbidden`, 404 `not_found` (also for another agency's ids), 409 `duplicate` (branch code, role code, user e-mail).
 
 ## Journal actions written
+
+From core, about the session itself and shown in the same journal: `auth.locked` (`detail.reason`: `manual` or `idle`), `auth.unlocked`, `auth.unlock_failed` (`detail.failures`), `auth.lock_ended` (five wrong passwords at the lock: the session is closed).
 
 `agency.updated`, `agency.settings_updated` (`detail.changed = { key: { from, to } }`), `branch.created`, `branch.updated`, `branch.deactivated`, `branch.activated`,
 `user.created`, `user.updated`, `user.email_changed` (`detail = { from, to }`), `user.deactivated`, `user.activated`, `user.password_reset`, `user.roles_replaced`, `user.sessions_revoked`,

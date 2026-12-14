@@ -3,7 +3,7 @@
 <!-- Written by `npm run schema-doc` from the database itself. Do not edit by hand: change a migration, or the
      descriptions in apps/server/src/tools/schema-doc.ts, then run the command again. -->
 
-PostgreSQL 16. 77 tables in 10 areas, 4 views, 29 migration files (the last one: `0220_message_context.sql`).
+PostgreSQL 16. 77 tables in 10 areas, 4 views, 30 migration files (the last one: `0230_session_lock.sql`).
 This file is written by a command from the database itself, so it says what the schema is, not what it was meant to be.
 Why the schema has this shape (how agencies work in Morocco, what was left out on purpose) is in
 [build/SCHEMA-AND-DECISIONS.md](build/SCHEMA-AND-DECISIONS.md); the decisions are in [DECISIONS.md](DECISIONS.md).
@@ -188,6 +188,14 @@ No agency wall. The agency side has no access: only the back office and the serv
 | `created_at` | timestamp with time zone | yes | `now()` |  |
 | `expires_at` | timestamp with time zone | yes |  |  |
 | `revoked_at` | timestamp with time zone |  |  |  |
+| `last_seen_at` | timestamp with time zone | yes | `now()` |  |
+| `locked_at` | timestamp with time zone |  |  |  |
+| `lock_reason` | text |  |  | one of: manual, idle |
+| `unlock_failures` | smallint | yes | `0` |  |
+
+Also enforced by the database:
+
+- rule: `((locked_at IS NULL) = (lock_reason IS NULL))`
 
 ### platform_audit_log
 
@@ -334,6 +342,13 @@ Agency wall: yes. The agency side may read, add, change and delete rows.
 | `last_seen_at` | timestamp with time zone | yes | `now()` |  |
 | `expires_at` | timestamp with time zone | yes |  |  |
 | `revoked_at` | timestamp with time zone |  |  |  |
+| `locked_at` | timestamp with time zone |  |  |  |
+| `lock_reason` | text |  |  | one of: manual, idle |
+| `unlock_failures` | smallint | yes | `0` |  |
+
+Also enforced by the database:
+
+- rule: `((locked_at IS NULL) = (lock_reason IS NULL))`
 
 ### audit_log
 

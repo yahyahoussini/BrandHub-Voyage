@@ -64,6 +64,10 @@ export const JOURNAL_TEXTS: Record<string, Tri> = {
   'journal.action.admin.reactivated': ['Administrateur réactivé', 'إعادة تفعيل مسؤول', 'Administrator reactivated'],
   'journal.action.admin.totp_reset': ["Application d'authentification réinitialisée", 'إعادة تعيين تطبيق المصادقة', 'Authenticator reset'],
   'journal.action.admin.password_reset': ['Mot de passe réinitialisé', 'إعادة تعيين كلمة المرور', 'Password reset'],
+  'journal.action.admin.locked': ['Écran verrouillé', 'قفل الشاشة', 'Screen locked'],
+  'journal.action.admin.unlocked': ['Écran déverrouillé', 'فتح قفل الشاشة', 'Screen unlocked'],
+  'journal.action.admin.unlock_failed': ['Déverrouillage refusé (mot de passe faux)', 'رفض فتح القفل (كلمة مرور خاطئة)', 'Unlock refused (wrong password)'],
+  'journal.action.admin.lock_ended': ['Session fermée après trop de mots de passe faux', 'إغلاق الجلسة بعد محاولات خاطئة كثيرة', 'Session closed after too many wrong passwords'],
 
   // What a line says beside its action: "Motif : impayé", "Sessions fermées : 3".
   'journal.pair': ['{key} : {value}', '{key}: {value}', '{key}: {value}'],
@@ -86,6 +90,7 @@ export const JOURNAL_TEXTS: Record<string, Tri> = {
   'journal.key.price_minor': ['Prix', 'الثمن', 'Price'],
   'journal.key.currency': ['Devise', 'العملة', 'Currency'],
   'journal.key.sessions_revoked': ['Sessions fermées', 'الجلسات المغلقة', 'Sessions ended'],
+  'journal.key.failures': ['Mots de passe faux', 'كلمات المرور الخاطئة', 'Wrong passwords'],
   'journal.key.subscriptions_cancelled': ['Périodes annulées', 'الفترات الملغاة', 'Periods cancelled'],
   'journal.key.was_enabled': ['Application reliée auparavant', 'كان التطبيق مربوطًا', 'Authenticator was linked'],
   'journal.key.code': ['Code', 'الرمز', 'Code'],
@@ -111,5 +116,7 @@ export const JOURNAL_TEXTS: Record<string, Tri> = {
   'journal.key.sort_order': ["Ordre d'affichage", 'ترتيب العرض', 'Display order'],
   'journal.value.in_use': ['formule déjà utilisée', 'العرض مستعمل', 'plan already used'],
   'journal.value.month': ['mensuelle', 'شهرية', 'monthly'],
+  'journal.value.manual': ['à la main', 'يدويًا', 'by hand'],
+  'journal.value.idle': ['après un temps sans activité', 'بعد مدة دون نشاط', 'after a quiet time'],
   'journal.value.year': ['annuelle', 'سنوية', 'yearly'],
 };

@@ -132,6 +132,9 @@ export class FakeServer {
   /** The signed-in administrator's id, as the session cookie would say. */
   sessionAdminId: string | null = null;
   totpPassed = false;
+  /** The session is locked: every address but lock, unlock and logout answers 423. */
+  locked = false;
+  unlockFailures = 0;
   setupCode = SETUP_CODE;
   /** true: the host or the IP address is not accepted, every address answers a bare 404. */
   closedToThisAddress = false;
@@ -327,10 +330,11 @@ export class FakeServer {
 
   // ── Who is calling ──
 
-  private sessionAdmin(): FakeAdmin {
+  private sessionAdmin(allowLocked = false): FakeAdmin {
     const admin = this.admins.find((a) => a.id === this.sessionAdminId && a.is_active);
     if (!admin) return refuse(401, 'unauthorized', 'Sign in first');
     if (admin.totp_enabled && !this.totpPassed) refuse(401, 'totp_required', 'Enter your authenticator code');
+    if (this.locked && !allowLocked) refuse(423, 'session_locked', 'The session is locked. Type your password to carry on.');
     return admin;
   }
 
@@ -474,6 +478,8 @@ export class FakeServer {
       }
       this.sessionAdminId = admin.id;
       this.totpPassed = passed;
+      this.locked = false;
+      this.unlockFailures = 0;
       admin.last_login_at = NOW;
       this.log(admin, 'admin.login', 'platform_admin', admin.id);
       return { ok: true };
@@ -482,12 +488,48 @@ export class FakeServer {
     this.on('POST', '/auth/logout', () => {
       this.sessionAdminId = null;
       this.totpPassed = false;
+      this.locked = false;
       return { ok: true };
     });
 
     this.on('GET', '/auth/me', () => {
       const admin = this.sessionAdmin();
-      return { admin: { id: admin.id, email: admin.email, full_name: admin.full_name, totp_enabled: admin.totp_enabled } };
+      return { admin: { id: admin.id, email: admin.email, full_name: admin.full_name, totp_enabled: admin.totp_enabled }, idle_lock_minutes: 10 };
+    });
+
+    // Quick lock (apps/server/src/core/console.ts)
+    this.on('POST', '/auth/lock', ({ body }) => {
+      const admin = this.sessionAdmin(true);
+      if (!this.locked) {
+        this.locked = true;
+        this.log(admin, 'admin.locked', 'platform_admin', admin.id, { reason: body.reason ?? 'manual' });
+      }
+      return { ok: true };
+    });
+
+    this.on('POST', '/auth/unlock', ({ body }) => {
+      const admin = this.sessionAdmin(true);
+      if (body.password !== admin.password) {
+        this.unlockFailures += 1;
+        if (this.unlockFailures >= 5) {
+          this.sessionAdminId = null;
+          this.locked = false;
+          this.log(admin, 'admin.lock_ended', 'platform_admin', admin.id, { failures: this.unlockFailures });
+          return refuse(401, 'session_ended', 'Too many wrong passwords. Sign in again.');
+        }
+        this.log(admin, 'admin.unlock_failed', 'platform_admin', admin.id, { failures: this.unlockFailures });
+        return refuse(400, 'bad_credentials', 'The password is not right', { tries_left: 5 - this.unlockFailures });
+      }
+      const was = this.locked;
+      this.locked = false;
+      this.unlockFailures = 0;
+      if (was) this.log(admin, 'admin.unlocked', 'platform_admin', admin.id);
+      return { ok: true };
+    });
+
+    this.on('POST', '/auth/alive', () => {
+      this.sessionAdmin();
+      return { ok: true };
     });
 
     this.on('POST', '/auth/totp/start', () => {

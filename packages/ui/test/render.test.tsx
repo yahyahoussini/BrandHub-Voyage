@@ -29,6 +29,7 @@ import {
   Input,
   KitProvider,
   KpiTile,
+  LockScreen,
   Menu,
   Modal,
   Money,
@@ -354,5 +355,31 @@ describe('markup that carries meaning', () => {
     expect(html).toContain('R-2027-00012');
     expect(html).toContain('000000000000000');
     expect(html).toContain('0000/00');
+  });
+});
+
+describe('lock screen', () => {
+  const lock = (lang: Lang = 'fr') => draw(<LockScreen onUnlock={async () => undefined} onSignOut={() => undefined} />, lang);
+
+  it('shows nothing before a key or a click: no name, no button, no sentence', () => {
+    const html = lock();
+    expect(html).toContain('class="bv-lock"');
+    expect(html).toContain('data-shown="false"');
+    expect(html).not.toMatch(/BrandHub|Voyage|Back office/i);
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('<svg');
+    // The only text on the page is what a screen reader calls the box.
+    expect(html.replace(/<[^>]*>/g, '').trim()).toBe('');
+  });
+
+  it('has the password box ready, and a remembered password is not put in it', () => {
+    const inputs = lock().match(/<input[^>]*>/g) ?? [];
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toContain('type="password"');
+    expect(inputs[0]).toContain('autoComplete="new-password"');
+    expect(inputs[0]).toContain('aria-label="Mot de passe"');
+    expect(lock('ar')).toContain('aria-label="كلمة المرور"');
+    expect(lock('en')).toContain('aria-label="Password"');
   });
 });

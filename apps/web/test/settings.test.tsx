@@ -203,6 +203,30 @@ describe('/settings', () => {
     expect(sent(calls, 'PATCH', '/agency')).toHaveLength(0);
   });
 
+  it('sets the automatic lock: 10 minutes at first, 0 for never, and no more than 240', async () => {
+    const calls = serve({
+      'GET /agency': AGENCY,
+      'PATCH /agency': (call: Call) => ({ ...AGENCY, settings: { ...AGENCY.settings, ...(call.body as { settings: object }).settings } }),
+    });
+    const { user } = open('/settings', OWNER);
+
+    const lock = (await screen.findByLabelText(/^Verrouillage automatique/)) as HTMLInputElement;
+    expect(lock.value).toBe('10');
+    expect(screen.getByText(/Après ce temps sans clavier ni souris, l’écran se vide et le mot de passe est redemandé\. 0 : jamais\./)).toBeTruthy();
+
+    await user.clear(lock);
+    await user.type(lock, '300');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(await screen.findByText('Entrez un nombre entier entre 0 et 240.')).toBeTruthy();
+    expect(sent(calls, 'PATCH', '/agency')).toHaveLength(0);
+
+    await user.clear(lock);
+    await user.type(lock, '0');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(sent(calls, 'PATCH', '/agency')).toHaveLength(1));
+    expect(sent(calls, 'PATCH', '/agency')[0]?.body).toEqual({ settings: { idle_lock_minutes: 0 } });
+  });
+
   it('turns the mahram rule on with an age and words a field the server refuses', async () => {
     const calls = serve({
       'GET /agency': AGENCY,

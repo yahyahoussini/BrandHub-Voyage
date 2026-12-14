@@ -1,7 +1,7 @@
-// /api/auth: sign in, sign out, who am I, change my password.
+// /api/auth: sign in, sign out, who am I, change my password, lock and unlock the session.
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { SESSION_COOKIE, authenticate, cookieOptions, login, logout, revokeUserSessions } from './auth';
+import { SESSION_COOKIE, authenticate, cookieOptions, lockSession, login, logout, revokeUserSessions, unlockSession } from './auth';
 import { withOwner, withTenant } from './db';
 import { AppError, badRequest } from './errors';
 import { assertSameSite, clientIp, route } from './http';
@@ -20,6 +20,31 @@ export function registerAuthRoutes(app: FastifyInstance): void {
   app.post('/auth/logout', async (req, reply) => {
     assertSameSite(req);
     await logout(req, reply);
+    return { ok: true };
+  });
+
+  // Quick lock: the person steps away. The session stays, but answers nothing until the password is typed again.
+  app.post('/auth/lock', async (req) => {
+    assertSameSite(req);
+    const body = z.object({ reason: z.enum(['manual', 'idle']).default('manual') }).safeParse(req.body ?? {});
+    if (!body.success) throw badRequest('Invalid body');
+    const session = await authenticate(req, { allowLocked: true });
+    await lockSession(session, body.data.reason, clientIp(req));
+    return { ok: true };
+  });
+
+  app.post('/auth/unlock', async (req, reply) => {
+    assertSameSite(req);
+    const body = z.object({ password: z.string().min(1).max(200) }).safeParse(req.body);
+    if (!body.success) throw badRequest('The password is required');
+    await unlockSession(req, reply, body.data.password);
+    return { ok: true };
+  });
+
+  // The browser says, at most once a minute, that someone is at the keyboard: reading a long page is not being away.
+  app.post('/auth/alive', async (req) => {
+    assertSameSite(req);
+    await authenticate(req);
     return { ok: true };
   });
 

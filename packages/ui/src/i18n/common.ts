@@ -176,6 +176,17 @@ const WORDS: Record<string, Tri> = {
   'common.print.patente': ['Patente', 'الرسم المهني', 'Business tax no.'],
   'common.language': ['Langue', 'اللغة', 'Language'],
 
+  // Quick lock. The lock screen names nothing: neither the product nor the person.
+  'common.lock.action': ['Verrouiller', 'قفل', 'Lock'],
+  'common.lock.action_hint': ['Verrouiller l’écran (Ctrl + Maj + L)', 'قفل الشاشة (Ctrl + Shift + L)', 'Lock the screen (Ctrl + Shift + L)'],
+  'common.lock.tab': ['Nouvel onglet', 'علامة تبويب جديدة', 'New tab'],
+  'common.lock.password': ['Mot de passe', 'كلمة المرور', 'Password'],
+  'common.lock.open': ['Déverrouiller', 'فتح القفل', 'Unlock'],
+  'common.lock.wrong': ['Mot de passe erroné. Essais restants : {count}', 'كلمة المرور غير صحيحة. المحاولات المتبقية: {count}', 'Wrong password. Tries left: {count}'],
+  'common.lock.wrong_plain': ['Mot de passe erroné.', 'كلمة المرور غير صحيحة.', 'Wrong password.'],
+  'common.lock.failed': ['Le serveur ne répond pas. Réessayez.', 'الخادم لا يستجيب. حاول مرة أخرى.', 'The server does not answer. Try again.'],
+  'common.lock.sign_out': ['Se déconnecter', 'تسجيل الخروج', 'Sign out'],
+
   // Failures
   'common.error.title': ['Une erreur est survenue', 'حدث خطأ', 'Something went wrong'],
   'common.error.unexpected': [
@@ -198,6 +209,12 @@ const WORDS: Record<string, Tri> = {
     'The server cannot be reached. Check your connection and try again.',
   ],
   'error.unauthorized': ['Votre session a expiré. Reconnectez-vous.', 'انتهت جلستك. سجّل الدخول من جديد.', 'Your session has expired. Sign in again.'],
+  'error.session_locked': ['L’écran est verrouillé. Saisissez votre mot de passe.', 'الشاشة مقفلة. أدخل كلمة المرور.', 'The screen is locked. Type your password.'],
+  'error.session_ended': [
+    'Trop de mots de passe erronés : la session est fermée. Reconnectez-vous.',
+    'كلمات مرور خاطئة كثيرة: أُغلقت الجلسة. سجّل الدخول من جديد.',
+    'Too many wrong passwords: the session is closed. Sign in again.',
+  ],
   'error.forbidden': [
     "Vous n'avez pas le droit d'effectuer cette action.",
     'ليست لديك صلاحية القيام بهذا الإجراء.',

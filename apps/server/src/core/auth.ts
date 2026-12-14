@@ -29,7 +29,22 @@ export interface SessionInfo {
   permissions: Set<Permission>;
   /** null = every branch; otherwise the branches the user's roles are limited to. */
   branchIds: string[] | null;
+  /** The session is locked: only the lock's own endpoints answer it (see authenticate). */
+  locked: boolean;
 }
+
+export type LockReason = 'manual' | 'idle';
+
+/** Wrong passwords accepted at the lock before the session is ended and the person has to sign in again. */
+export const UNLOCK_TRIES = 5;
+
+/** Added to the idle time before the server locks by itself: the browser reports activity once a minute, not at once. */
+const IDLE_GRACE_SECONDS = 120;
+
+/** A session seen less than this long ago is not written again. */
+const SEEN_EVERY_SECONDS = 30;
+
+export const sessionLocked = () => new AppError(423, 'session_locked', 'This session is locked. Type your password to go on.');
 
 export function cookieOptions() {
   const config = loadConfig();
@@ -37,7 +52,7 @@ export function cookieOptions() {
 }
 
 const SESSION_SQL = `
-  SELECT s.id AS session_id, s.last_seen_at,
+  SELECT s.id AS session_id, s.locked_at, extract(epoch FROM now() - s.last_seen_at)::float8 AS quiet_seconds,
          u.id AS user_id, u.email, u.full_name, u.phone, u.locale, u.branch_id, u.must_change_password,
          a.id AS agency_id, a.slug, a.trade_name, a.legal_name, a.status AS agency_status, a.default_currency, a.default_locale, a.timezone, a.settings,
          coalesce((SELECT array_agg(DISTINCT p) FROM user_role ur JOIN role r ON r.id = ur.role_id CROSS JOIN LATERAL unnest(r.permissions) AS p WHERE ur.user_id = u.id), '{}') AS permissions,
@@ -48,18 +63,34 @@ const SESSION_SQL = `
   JOIN agency a ON a.id = u.agency_id
   WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.is_active`;
 
-/** Who is calling. Throws 401 when there is no valid session, 403 when the agency is suspended. */
-export async function authenticate(req: FastifyRequest): Promise<SessionInfo> {
+/**
+ * Who is calling. Throws 401 when there is no valid session, 423 when the session is locked (unless the caller is
+ * one of the lock's own endpoints and says allowLocked), 403 when the agency is suspended.
+ *
+ * A session nobody used for the agency's idle time locks here by itself: this is what closes a tab that was shut,
+ * or a laptop that slept, where the browser's own idle watch could not run.
+ */
+export async function authenticate(req: FastifyRequest, options: { allowLocked?: boolean } = {}): Promise<SessionInfo> {
   const token = req.cookies?.[SESSION_COOKIE];
   if (!token) throw unauthorized();
   const row = await withOwner(async (db) => {
     const found = await db.maybeOne(SESSION_SQL, [sha256(token)]);
-    if (found && Date.now() - new Date(found.last_seen_at).getTime() > 5 * 60_000) {
+    if (!found || found.locked_at) return found;
+    const idleMinutes = resolveSettings(found.settings).idle_lock_minutes;
+    if (idleMinutes > 0 && found.quiet_seconds > idleMinutes * 60 + IDLE_GRACE_SECONDS) {
+      await db.exec(`UPDATE user_session SET locked_at = now(), lock_reason = 'idle', unlock_failures = 0 WHERE id = $1`, [found.session_id]);
+      await db.exec(
+        `INSERT INTO audit_log (agency_id, user_id, action, entity_type, entity_id, summary, detail, ip) VALUES ($1, $2, 'auth.locked', 'app_user', $2, 'Session locked after no activity', $3, $4)`,
+        [found.agency_id, found.user_id, JSON.stringify({ reason: 'idle' }), clientAddress(req)],
+      );
+      found.locked_at = new Date();
+    } else if (found.quiet_seconds > SEEN_EVERY_SECONDS) {
       await db.exec('UPDATE user_session SET last_seen_at = now() WHERE id = $1', [found.session_id]);
     }
     return found;
   });
   if (!row) throw unauthorized();
+  if (row.locked_at && !options.allowLocked) throw sessionLocked();
   if (row.agency_status === 'suspended') throw new AppError(403, 'agency_suspended', 'This agency account is suspended. Contact BrandHub.');
   if (row.agency_status === 'closed') throw new AppError(403, 'agency_closed', 'This agency account is closed.');
   const permissions = new Set<Permission>((row.permissions as string[]).filter(isPermission));
@@ -81,7 +112,74 @@ export async function authenticate(req: FastifyRequest): Promise<SessionInfo> {
     },
     permissions,
     branchIds: row.all_branches ? null : (row.branch_ids as string[]),
+    locked: row.locked_at !== null,
   };
+}
+
+function clientAddress(req: FastifyRequest): string {
+  return req.ip ?? '';
+}
+
+/** Locks the caller's session. Already locked: nothing changes. */
+export async function lockSession(session: SessionInfo, reason: LockReason, ip: string): Promise<void> {
+  if (session.locked) return;
+  await withOwner(async (db) => {
+    const locked = await db.exec(`UPDATE user_session SET locked_at = now(), lock_reason = $2, unlock_failures = 0 WHERE id = $1 AND locked_at IS NULL`, [session.sessionId, reason]);
+    if (locked === 0) return;
+    await db.exec(
+      `INSERT INTO audit_log (agency_id, user_id, action, entity_type, entity_id, summary, detail, ip) VALUES ($1, $2, 'auth.locked', 'app_user', $2, $3, $4, $5)`,
+      [session.agencyId, session.userId, reason === 'idle' ? 'Session locked after no activity' : 'Session locked', JSON.stringify({ reason }), ip],
+    );
+  });
+}
+
+/**
+ * Opens a locked session again when the password is right. A wrong password is written in the journal and counted,
+ * with the sign-in's own count: at UNLOCK_TRIES the session is ended (401 session_ended) and the next try is a full
+ * sign-in. The password is asked even when the server does not hold the session as locked: a browser that could not
+ * reach the server when it locked shows the lock all the same, and it must not open on any word.
+ */
+export async function unlockSession(req: FastifyRequest, reply: FastifyReply, password: string): Promise<void> {
+  const session = await authenticate(req, { allowLocked: true });
+  const ip = clientAddress(req);
+  const user = await withOwner((db) => db.one('SELECT password_hash FROM app_user WHERE id = $1', [session.userId]));
+  if (await verifyPassword(password, user.password_hash)) {
+    await withOwner(async (db) => {
+      await db.exec('UPDATE user_session SET locked_at = NULL, lock_reason = NULL, unlock_failures = 0, last_seen_at = now() WHERE id = $1', [session.sessionId]);
+      if (session.locked) {
+        await db.exec(`INSERT INTO audit_log (agency_id, user_id, action, entity_type, entity_id, summary, ip) VALUES ($1, $2, 'auth.unlocked', 'app_user', $2, 'Session unlocked', $3)`, [
+          session.agencyId,
+          session.userId,
+          ip,
+        ]);
+      }
+    });
+    return;
+  }
+  await recordAttempt('agency', session.user.email, ip, false);
+  const failures = await withOwner(async (db) => {
+    const count = (await db.scalar<number>('UPDATE user_session SET unlock_failures = unlock_failures + 1 WHERE id = $1 RETURNING unlock_failures', [session.sessionId])) ?? UNLOCK_TRIES;
+    const ended = count >= UNLOCK_TRIES;
+    const line = [session.agencyId, session.userId, JSON.stringify({ failures: count }), ip];
+    if (ended) {
+      await db.exec('UPDATE user_session SET revoked_at = now() WHERE id = $1', [session.sessionId]);
+      await db.exec(
+        `INSERT INTO audit_log (agency_id, user_id, action, entity_type, entity_id, summary, detail, ip) VALUES ($1, $2, 'auth.lock_ended', 'app_user', $2, 'Session ended after wrong passwords at the lock', $3, $4)`,
+        line,
+      );
+    } else {
+      await db.exec(
+        `INSERT INTO audit_log (agency_id, user_id, action, entity_type, entity_id, summary, detail, ip) VALUES ($1, $2, 'auth.unlock_failed', 'app_user', $2, 'Wrong password at the lock', $3, $4)`,
+        line,
+      );
+    }
+    return count;
+  });
+  if (failures >= UNLOCK_TRIES) {
+    reply.clearCookie(SESSION_COOKIE, { path: '/' });
+    throw new AppError(401, 'session_ended', 'Too many wrong passwords. Sign in again.');
+  }
+  throw new AppError(400, 'bad_credentials', 'The password is not right', { tries_left: UNLOCK_TRIES - failures });
 }
 
 /** Slow down guessing: too many recent failures for this email or from this address stops further tries for a while. */

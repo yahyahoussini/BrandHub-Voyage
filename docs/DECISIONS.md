@@ -102,6 +102,22 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 | The commissions screen also manages partners (create, edit, archive) | Partner rules need partners, and no other page made them | Say where partners should live instead | During the build |
 | A new agency has no exchange rate: the server answers "none" (404) and the screen says "no rate" | The agency enters its own rates; the system does not supply one | Say so | During the build |
 
+## The quick lock
+
+| Decision | Why | To overrule | When |
+|---|---|---|---|
+| The quick lock was built as soon as the owner asked for it (2026-12-14 19:09 UTC), before reading a passport from a photo and before next steps 10 to 14 | It is the owner's newest request, it protects customers' data and it is small; the order of steps 7 to 14 is otherwise unchanged | Say so | 2026-12-14 |
+| The lock covers both the agencies' application and the back office | The owner works in both, and the back office shows every agency | Say so | 2026-12-14 |
+| The lock is held by the server, for one session: while it is locked every request of that session is refused (423 `session_locked`) except lock, unlock and sign-out; the user's other devices keep working | The owner's words were that someone who searches the laptop must find nothing; a cover drawn by the page alone is lifted with a reload or the browser's tools | None needed | 2026-12-14 |
+| On lock the pages are removed from the browser's memory and the data already loaded is thrown away, not hidden; what was being typed on the open page and not saved is lost | Hidden data is still readable with the browser's tools; losing an unsaved form is the price of nothing being left | Ask for drafts to be kept: they would then stay in the browser while it is locked | 2026-12-14 |
+| The lock screen is an empty white page: no product name, no logo, no user name, a neutral tab title, a blank tab icon and the site's bare address; the password box is invisible until a key or a click and fades again after 30 seconds | The owner asked that the screen should not even say which software is in use | Say what the screen should show | 2026-12-14 |
+| Only the account's password opens the lock, in the back office too (no authenticator code); five wrong passwords end the session and the sign-in page comes back; wrong passwords count with the sign-in attempts and are written in the journal | The lock must be quick to open for its owner many times a day; the authenticator already guards the sign-in, and five tries stop guessing | Ask for the authenticator code at the back office lock, or another number of tries | 2026-12-14 |
+| Three ways to lock: Ctrl + Shift + L (Cmd + Shift + L on a Mac), a padlock in the top bar, "Verrouiller" in the account menu; no key alone, such as Escape, locks | A key alone would lock in the middle of typing; the same shortcut in both applications is one thing to remember | Name another shortcut | 2026-12-14 |
+| The automatic lock is an agency setting, `idle_lock_minutes`: 10 by default, 0 for never, 240 at most; the back office is fixed at 10 minutes; the server locks by itself 2 minutes after that time if the browser did not | The day somebody forgets to lock is the day it matters; an agency with a counter open all day may want longer, the back office has no reason to | Setting (agencies); say so for the back office | 2026-12-14 |
+| Every tab of the same browser locks and unlocks together, and a page opened while the session is locked starts on the lock screen | One forgotten tab would show what the lock hides | None needed | 2026-12-14 |
+| After the password the user is back on the same page; after a reload while locked, on the home page | The address of the page is hidden while locked, so a reload no longer knows it | None needed | 2026-12-14 |
+| The lock does not close the tab or send it to an empty page, and it does not clear the browser's history or downloaded files | A page cannot do the second, and the first could not be tested on the build machine; the limits are written in docs/build/PROGRESS.md (step 15) and the laptop's own lock covers them | None: use the laptop's lock as well (Windows key + L) | 2026-12-14 |
+
 ## Who may see and do what
 
 | Decision | Why | To overrule | When |

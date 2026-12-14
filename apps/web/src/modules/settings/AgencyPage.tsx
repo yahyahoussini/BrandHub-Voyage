@@ -46,6 +46,7 @@ const NUMBER_RULES = {
   quote_valid_days: { min: 0, max: 365 },
   passport_min_validity_months: { min: 0, max: 24 },
   mahram_required_under_age: { min: 1, max: 120 },
+  idle_lock_minutes: { min: 0, max: 240 },
 } as const;
 type NumberRule = keyof typeof NUMBER_RULES;
 
@@ -85,6 +86,8 @@ interface Values {
   document_footer: string;
   mahram_enabled: boolean;
   mahram_required_under_age: string;
+  /** 0: the application never locks by itself. */
+  idle_lock_minutes: string;
   /** One place per line. */
   passport_storage_places: string;
 }
@@ -133,6 +136,7 @@ function valuesOf(agency: Agency, lang: Lang): Values {
     document_footer: rules.document_footer,
     mahram_enabled: rules.mahram_required_under_age !== null,
     mahram_required_under_age: rules.mahram_required_under_age === null ? '' : String(rules.mahram_required_under_age),
+    idle_lock_minutes: String(rules.idle_lock_minutes),
     passport_storage_places: rules.passport_storage_places.join('\n'),
   };
 }
@@ -212,6 +216,7 @@ function read(values: Values, t: Translate): { errors: Errors; profile: AgencyPr
     mahram_required_under_age: values.mahram_enabled ? whole('mahram_required_under_age') : null,
     passport_min_validity_months: whole('passport_min_validity_months'),
     passport_storage_places: places,
+    idle_lock_minutes: whole('idle_lock_minutes'),
   };
 
   const profile: AgencyProfileInput = {
@@ -483,6 +488,10 @@ function AgencyEditor({ agency }: { agency: Agency }) {
               <Textarea name="document_footer" value={values.document_footer} onValueChange={(value) => set('document_footer', value)} maxLength={1000} rows={3} />
             </Field>
           </FormGrid>
+        </Card>
+
+        <Card title={t('settings.rules.security.title')} subtitle={t('settings.rules.security.subtitle')}>
+          <FormGrid columns={2}>{whole('idle_lock_minutes', t('settings.unit.minutes'))}</FormGrid>
         </Card>
 
         <Card title={t('settings.rules.travellers.title')} subtitle={t('settings.rules.travellers.subtitle')}>

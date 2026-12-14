@@ -59,6 +59,7 @@ const settingsShape = {
     .max(60)
     .refine((places) => new Set(places.map((place) => place.toLowerCase())).size === places.length, 'The same place is listed twice'),
   whatsapp_templates: zWhatsappTemplates,
+  idle_lock_minutes: z.number().int().min(0).max(240),
 } satisfies Record<keyof AgencySettings, z.ZodTypeAny>;
 
 const settingsPatch = z.strictObject(settingsShape).partial();

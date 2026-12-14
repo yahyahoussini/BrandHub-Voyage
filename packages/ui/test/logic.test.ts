@@ -11,6 +11,7 @@ import {
   formatDate,
   formatNumber,
   formatPercent,
+  isLockShortcut,
   mergeDictionaries,
   parseAmount,
   toIsoDate,
@@ -222,5 +223,26 @@ describe('api client', () => {
     expect(file.filename).toBe('réservations.csv');
     expect(file.contentType).toBe('text/csv');
     expect(await file.blob.text()).toBe('a;b');
+  });
+});
+
+describe('quick lock shortcut', () => {
+  const key = (over: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; code: string; key: string }>) => ({ ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, code: '', key: '', ...over });
+
+  it('is Ctrl + Shift + L, or Cmd + Shift + L, by the place of the key', () => {
+    expect(isLockShortcut(key({ ctrlKey: true, shiftKey: true, code: 'KeyL', key: 'L' }))).toBe(true);
+    expect(isLockShortcut(key({ metaKey: true, shiftKey: true, code: 'KeyL', key: 'l' }))).toBe(true);
+    // An Arabic keyboard prints another letter on that key: the place decides.
+    expect(isLockShortcut(key({ ctrlKey: true, shiftKey: true, code: 'KeyL', key: 'م' }))).toBe(true);
+    // A keyboard that does not say which key it was: the letter decides.
+    expect(isLockShortcut(key({ ctrlKey: true, shiftKey: true, code: '', key: 'L' }))).toBe(true);
+  });
+
+  it('is nothing else', () => {
+    expect(isLockShortcut(key({ ctrlKey: true, code: 'KeyL', key: 'l' }))).toBe(false);
+    expect(isLockShortcut(key({ shiftKey: true, code: 'KeyL', key: 'L' }))).toBe(false);
+    expect(isLockShortcut(key({ ctrlKey: true, shiftKey: true, altKey: true, code: 'KeyL', key: 'L' }))).toBe(false);
+    expect(isLockShortcut(key({ ctrlKey: true, shiftKey: true, code: 'KeyK', key: 'K' }))).toBe(false);
+    expect(isLockShortcut(key({ ctrlKey: true, shiftKey: true, code: 'Semicolon', key: 'l' }))).toBe(false);
   });
 });

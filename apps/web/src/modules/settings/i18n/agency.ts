@@ -52,6 +52,10 @@ export const fr = {
   'settings.rules.deposit_percent.help': 'La part du total demandée au client pour confirmer un dossier. Elle fixe la première échéance de chaque nouveau dossier.',
   'settings.rules.balance_due_days_before': 'Solde exigible avant le départ',
   'settings.rules.balance_due_days_before.help': 'Le solde doit être payé ce nombre de jours avant le départ. Passé cette date, le dossier apparaît en retard de paiement.',
+  'settings.rules.security.title': 'Sécurité de l’écran',
+  'settings.rules.security.subtitle': 'Quand quelqu’un quitte son poste sans fermer l’application.',
+  'settings.rules.idle_lock_minutes': 'Verrouillage automatique',
+  'settings.rules.idle_lock_minutes.help': 'Après ce temps sans clavier ni souris, l’écran se vide et le mot de passe est redemandé. 0 : jamais. Chacun peut aussi verrouiller tout de suite avec Ctrl + Maj + L.',
   'settings.rules.option_hold_hours': 'Durée d’une option',
   'settings.rules.option_hold_hours.help': 'Le temps pendant lequel une option garde les places. Ensuite elle expire et les places sont libérées.',
   'settings.rules.quote_valid_days': 'Validité d’un devis',
@@ -95,6 +99,7 @@ export const fr = {
 
   'settings.unit.days': 'jours',
   'settings.unit.hours': 'heures',
+  'settings.unit.minutes': 'minutes',
   'settings.unit.months': 'mois',
   'settings.unit.years': 'ans',
 
@@ -194,6 +199,10 @@ export const ar: typeof fr = {
   'settings.rules.deposit_percent.help': 'نسبة المبلغ الإجمالي المطلوبة من الزبون لتأكيد الحجز. تحدِّد أول استحقاق في كل حجز جديد.',
   'settings.rules.balance_due_days_before': 'أجل أداء الباقي قبل السفر',
   'settings.rules.balance_due_days_before.help': 'يجب أداء الباقي قبل السفر بهذا العدد من الأيام. بعد هذا التاريخ يظهر الحجز متأخرًا في الأداء.',
+  'settings.rules.security.title': 'أمان الشاشة',
+  'settings.rules.security.subtitle': 'عندما يغادر أحدهم مكتبه دون إغلاق التطبيق.',
+  'settings.rules.idle_lock_minutes': 'القفل التلقائي',
+  'settings.rules.idle_lock_minutes.help': 'بعد هذه المدة دون لوحة مفاتيح أو فأرة تُفرَّغ الشاشة وتُطلب كلمة المرور من جديد. 0: أبدًا. يمكن لكل مستخدم أيضًا القفل فورًا بـ Ctrl + Shift + L.',
   'settings.rules.option_hold_hours': 'مدة الخيار',
   'settings.rules.option_hold_hours.help': 'المدة التي يحتفظ فيها الخيار بالمقاعد. بعدها ينتهي الخيار وتُحرَّر المقاعد.',
   'settings.rules.quote_valid_days': 'صلاحية عرض الثمن',
@@ -237,6 +246,7 @@ export const ar: typeof fr = {
 
   'settings.unit.days': 'يوم',
   'settings.unit.hours': 'ساعة',
+  'settings.unit.minutes': 'دقيقة',
   'settings.unit.months': 'شهر',
   'settings.unit.years': 'سنة',
 
@@ -336,6 +346,10 @@ export const en: typeof fr = {
   'settings.rules.deposit_percent.help': 'The share of the total asked from the customer to confirm a booking. It sets the first instalment of every new booking.',
   'settings.rules.balance_due_days_before': 'Balance due before departure',
   'settings.rules.balance_due_days_before.help': 'The balance must be paid this many days before departure. After that date the booking shows as overdue.',
+  'settings.rules.security.title': 'Screen security',
+  'settings.rules.security.subtitle': 'When someone leaves their desk without closing the application.',
+  'settings.rules.idle_lock_minutes': 'Automatic lock',
+  'settings.rules.idle_lock_minutes.help': 'After this long without keyboard or mouse, the screen goes blank and the password is asked again. 0: never. Anyone can also lock at once with Ctrl + Shift + L.',
   'settings.rules.option_hold_hours': 'Option hold time',
   'settings.rules.option_hold_hours.help': 'How long an option holds its places. After that it lapses and the places are released.',
   'settings.rules.quote_valid_days': 'Quote validity',
@@ -379,6 +393,7 @@ export const en: typeof fr = {
 
   'settings.unit.days': 'days',
   'settings.unit.hours': 'hours',
+  'settings.unit.minutes': 'minutes',
   'settings.unit.months': 'months',
   'settings.unit.years': 'years',
 

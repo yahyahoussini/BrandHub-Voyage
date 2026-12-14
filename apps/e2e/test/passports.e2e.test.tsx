@@ -100,7 +100,8 @@ describe('passports, from the typed strip to the shelf and the slip', () => {
     await app.user.selectOptions(move.getByRole('combobox', { name: /Emplacement de rangement/ }), 'Coffre');
     await app.user.click(move.getByRole('button', { name: 'Ranger / changer d’emplacement' }));
     await waitFor(() => expect(within(rowOf('El Idrissi Karim')).getByText('Coffre')).toBeTruthy());
-    expect(app.queryByRole('link', { name: 'Imprimer le bordereau' })).toBeNull();
+    // The list can show the new shelf an instant before the notice of the last movement is replaced.
+    await waitFor(() => expect(app.queryByRole('link', { name: 'Imprimer le bordereau' })).toBeNull());
     const now = await agency.tenant((db) => db.query<{ person_id: string; holder: string; location: string | null; last_action: string }>('SELECT person_id, holder, location, last_action FROM v_passport_location WHERE person_id = ANY($1::uuid[])', [[salmaId, karimId]]));
     expect(now.find((line) => line.person_id === karimId)).toMatchObject({ holder: 'agency', location: 'Coffre', last_action: 'stored' });
     expect(now.find((line) => line.person_id === salmaId)).toMatchObject({ holder: 'agency', location: 'Armoire A', last_action: 'received_from_customer' });

@@ -1,9 +1,13 @@
 // Who is signed in. The session itself is an HttpOnly cookie the browser never reads: this file only knows what
 // GET /api/auth/me answers, and forgets it the moment any request comes back 401.
+//
+// Quick lock: the person steps away and locks (a button, Ctrl + Shift + L, or the agency's idle time). The server
+// then answers this session nothing until the password is typed again; here everything that was loaded is dropped
+// and the whole application is replaced by a blank lock screen, in every tab of this browser.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { resolveSettings, type AgencySettings, type AgencyStatus, type Locale, type Permission } from '@voyage/shared';
-import { ApiError } from '@voyage/ui';
+import { ApiError, lockedWhenLastSeen, tellOtherTabs, type LockReason } from '@voyage/ui';
 import { api } from './api';
 import type { PermissionRule } from './module';
 
@@ -59,6 +63,8 @@ export type AuthState =
   | { status: 'blocked'; code: BlockedCode }
   /** The first load failed for a reason that is not about the session (no network, server down). */
   | { status: 'unreachable'; error: unknown }
+  /** The session is locked: nothing of the application is drawn until the password is typed again. */
+  | { status: 'locked' }
   | { status: 'signed_in'; me: Me };
 
 export interface AuthContextValue {
@@ -72,46 +78,125 @@ export interface AuthContextValue {
 /** Filled by <AuthProvider>. Exported so the shell can be drawn around a given session in tests. */
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** The name under which this application keeps its lock word in the browser's storage (the back office has its own). */
+export const LOCK_NAME = 'voyage';
+
+/** While this browser shows the lock but the server could not be told, the word is sent again this often. */
+export const LOCK_RETRY_MS = 5_000;
+
+export interface SessionLockActions {
+  /** Locks now: this tab, the other tabs, and the session on the server. */
+  lock: (reason?: LockReason) => void;
+  /** Throws the server's refusal (bad_credentials with tries_left); a 401 means the session is over. */
+  unlock: (password: string) => Promise<void>;
+  /** Another tab locked: drop everything here too. */
+  lockedElsewhere: () => void;
+  /** Another tab was unlocked: ask the server again. */
+  unlockedElsewhere: () => void;
+  /** Someone is at the keyboard: tell the server, so it does not lock by itself. */
+  alive: () => void;
+}
+
+/** Filled by <AuthProvider>. Absent where the shell is drawn around a given session in tests: then nothing offers to lock. */
+export const SessionLockContext = createContext<SessionLockActions | null>(null);
+
+export function useSessionLockActions(): SessionLockActions | null {
+  return useContext(SessionLockContext);
+}
+
+/** The lock word left in the browser's storage is taken back, so the next page loaded does not start on the lock. */
+function forgetLock(): void {
+  if (lockedWhenLastSeen(LOCK_NAME)) tellOtherTabs(LOCK_NAME, 'unlocked');
+}
+
 function isBlockedCode(code: string): code is BlockedCode {
   return code === 'agency_suspended' || code === 'agency_closed';
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [state, setState] = useState<AuthState>({ status: 'loading' });
+  // A page loaded while a tab of this browser shows the lock starts on the lock, not on a flash of the application.
+  const [state, setState] = useState<AuthState>(() => (lockedWhenLastSeen(LOCK_NAME) ? { status: 'locked' } : { status: 'loading' }));
   const stateRef = useRef(state);
   stateRef.current = state;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
-  const load = useCallback(async () => {
-    try {
-      const me = await api.get<Me>('/auth/me');
-      setState({ status: 'signed_in', me });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        setState((current) => (current.status === 'anonymous' ? current : { status: 'anonymous', reason: current.status === 'signed_in' ? 'expired' : 'none' }));
-      } else if (error instanceof ApiError && isBlockedCode(error.code)) {
-        setState({ status: 'blocked', code: error.code });
-      } else if (stateRef.current.status !== 'signed_in') {
-        setState({ status: 'unreachable', error });
-      } else {
-        // A refresh that failed for another reason leaves the session as it was; the caller shows the failure.
-        throw error;
+  /** Tells the server to lock, again and again while it cannot be reached and this browser still shows the lock. */
+  const sendLock = useCallback(async (reason: LockReason) => {
+    for (;;) {
+      try {
+        await api.post('/auth/lock', { reason });
+        return;
+      } catch (error) {
+        // A refusal is final (a 401 has already ended the session here); only a server that did not answer is asked again.
+        if (error instanceof ApiError && error.status !== 0 && error.status < 500) return;
       }
+      await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
+      if (!mounted.current || stateRef.current.status !== 'locked') return;
     }
   }, []);
+
+  /** opened: the session has just been unlocked or signed in, so an answer from the server means "open". */
+  const load = useCallback(
+    async (opened = false) => {
+      try {
+        const me = await api.get<Me>('/auth/me');
+        if (stateRef.current.status === 'locked' && !opened) {
+          // This browser shows the lock but the server answers: the word never reached it. The lock stays and the
+          // server is told again. Only the password opens it.
+          void sendLock('manual');
+          return;
+        }
+        setState({ status: 'signed_in', me });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          forgetLock();
+          setState((current) =>
+            current.status === 'anonymous' ? current : { status: 'anonymous', reason: current.status === 'signed_in' || current.status === 'locked' ? 'expired' : 'none' },
+          );
+        } else if (error instanceof ApiError && error.code === 'session_locked') {
+          setState({ status: 'locked' });
+        } else if (stateRef.current.status === 'locked') {
+          // The lock is up and the server did not say "open": the lock stays up.
+        } else if (error instanceof ApiError && isBlockedCode(error.code)) {
+          setState({ status: 'blocked', code: error.code });
+        } else if (stateRef.current.status !== 'signed_in') {
+          setState({ status: 'unreachable', error });
+        } else {
+          // A refresh that failed for another reason leaves the session as it was; the caller shows the failure.
+          throw error;
+        }
+      }
+    },
+    [sendLock],
+  );
 
   useEffect(() => {
     // Any request, anywhere in the application, that the server answers with 401 means the session is over:
     // what was loaded for this user is dropped and the guard sends the person to the sign-in page.
     api.onUnauthorized = () => {
-      if (stateRef.current.status !== 'signed_in') return;
+      if (stateRef.current.status !== 'signed_in' && stateRef.current.status !== 'locked') return;
+      forgetLock();
       setState({ status: 'anonymous', reason: 'expired' });
       queryClient.clear();
     };
     api.onError = (error) => {
-      if (isBlockedCode(error.code)) {
+      if (isBlockedCode(error.code) && stateRef.current.status !== 'locked') {
         setState({ status: 'blocked', code: error.code });
         queryClient.clear();
+      }
+      // The server locked the session (the idle time passed, or another browser tab asked): nothing loaded stays.
+      if (error.code === 'session_locked' && stateRef.current.status === 'signed_in') {
+        stateRef.current = { status: 'locked' };
+        setState({ status: 'locked' });
+        queryClient.clear();
+        tellOtherTabs(LOCK_NAME, 'locked');
       }
     };
     void load();
@@ -124,8 +209,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string) => {
       await api.post('/auth/login', { email, password });
+      forgetLock();
       queryClient.clear();
-      await load();
+      await load(true);
     },
     [load, queryClient],
   );
@@ -136,16 +222,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Even when the server cannot be reached, this browser must stop showing the user's data.
     }
+    forgetLock();
     setState({ status: 'anonymous', reason: 'signed_out' });
     queryClient.clear();
   }, [queryClient]);
+
+  const lock = useCallback(
+    (reason: LockReason = 'manual') => {
+      if (stateRef.current.status !== 'signed_in') return;
+      // First what the eye can see: the application leaves the screen at once, here and in the other tabs.
+      stateRef.current = { status: 'locked' };
+      setState({ status: 'locked' });
+      queryClient.clear();
+      tellOtherTabs(LOCK_NAME, 'locked');
+      void sendLock(reason);
+    },
+    [queryClient, sendLock],
+  );
+
+  const unlock = useCallback(
+    async (password: string) => {
+      await api.post('/auth/unlock', { password });
+      tellOtherTabs(LOCK_NAME, 'unlocked');
+      await load(true);
+    },
+    [load],
+  );
+
+  const lockedElsewhere = useCallback(() => {
+    if (stateRef.current.status !== 'signed_in') return;
+    stateRef.current = { status: 'locked' };
+    setState({ status: 'locked' });
+    queryClient.clear();
+  }, [queryClient]);
+
+  const unlockedElsewhere = useCallback(() => {
+    if (stateRef.current.status === 'locked') void load(true);
+  }, [load]);
+
+  const alive = useCallback(() => {
+    // A refusal says something only when the session is locked or over, and both are handled where every refusal is.
+    api.post('/auth/alive').catch(() => undefined);
+  }, []);
+
+  const refresh = useCallback(() => load(), [load]);
 
   const updateUser = useCallback((patch: Partial<SessionUser>) => {
     setState((current) => (current.status === 'signed_in' ? { status: 'signed_in', me: { ...current.me, user: { ...current.me.user, ...patch } } } : current));
   }, []);
 
-  const value = useMemo<AuthContextValue>(() => ({ state, signIn, signOut, refresh: load, updateUser }), [state, signIn, signOut, load, updateUser]);
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  const value = useMemo<AuthContextValue>(() => ({ state, signIn, signOut, refresh, updateUser }), [state, signIn, signOut, refresh, updateUser]);
+  const lockActions = useMemo<SessionLockActions>(() => ({ lock, unlock, lockedElsewhere, unlockedElsewhere, alive }), [lock, unlock, lockedElsewhere, unlockedElsewhere, alive]);
+  return (
+    <AuthContext.Provider value={value}>
+      <SessionLockContext.Provider value={lockActions}>{children}</SessionLockContext.Provider>
+    </AuthContext.Provider>
+  );
 }
 
 /** For the shell itself: the raw state (loading, anonymous, blocked, signed in) and the sign-in / sign-out actions. */

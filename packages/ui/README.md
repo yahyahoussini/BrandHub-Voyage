@@ -643,6 +643,16 @@ Focus is trapped inside and returns to where it was; Escape and a press outside 
   <PaymentForm /></Modal>
 ```
 
+### LockScreen and useSessionLock (the quick lock)
+
+Used once per application, by its session gate: a screen module never mounts them.
+
+| name | props / options | what it does |
+|---|---|---|
+| `LockScreen` | `onUnlock(password): Promise<void>`, `onSignOut()` | A blank white page over everything. No name, no logo. The password box is mounted and focused but invisible until a key or a click, and fades again after 30 seconds when empty. A refusal with `details.tries_left` is worded with the tries left |
+| `useSessionLock(options)` | `name` (storage prefix), `state` (`'open'`, `'locked'`, `'off'`), `idleMinutes`, `neutralTitle`, `neutralPath`, `onLock(reason)`, `onLockedElsewhere()`, `onUnlockedElsewhere()`, `onAlive()` | While open: Ctrl/Cmd + Shift + L calls `onLock('manual')`; no key, click or pointer move in any tab for `idleMinutes` calls `onLock('idle')`; `onAlive()` at most once a minute while somebody is active. While locked: the tab's title, icons and address are replaced and put back on unlock. Follows the other tabs through `localStorage` |
+| `tellOtherTabs(name, 'locked' or 'unlocked')`, `lockedWhenLastSeen(name)`, `isLockShortcut(event)` | | The pieces the two applications' session providers use |
+
 ## Printing
 
 ### PrintPage, PrintSignatures, PageBreak

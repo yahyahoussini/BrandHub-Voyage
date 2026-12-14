@@ -53,22 +53,59 @@ function consoleCookieOptions() {
 interface ConsoleSession {
   sessionId: string;
   totpPassed: boolean;
+  /** The session is locked: only the lock's own endpoints answer it. */
+  locked: boolean;
   admin: ConsoleCtx['admin'];
 }
 
-async function consoleAuthenticate(req: FastifyRequest): Promise<ConsoleSession> {
+/** The back office locks by itself after this many minutes without a key or a click. The same for every administrator. */
+export const CONSOLE_IDLE_LOCK_MINUTES = 10;
+
+/** Wrong passwords accepted at the lock before the session is ended. */
+export const CONSOLE_UNLOCK_TRIES = 5;
+
+// The browser reports activity once a minute, so the server waits a little longer than the idle time before it locks by itself.
+const IDLE_GRACE_SECONDS = 120;
+const SEEN_EVERY_SECONDS = 30;
+
+/**
+ * Who is calling the back office. 401 without a valid session; 423 when the session is locked, unless the caller is
+ * one of the lock's own endpoints. A session nobody used for the idle time locks here by itself (a closed tab, a
+ * laptop that slept).
+ */
+async function consoleAuthenticate(req: FastifyRequest, options: { allowLocked?: boolean } = {}): Promise<ConsoleSession> {
   const token = req.cookies?.[CONSOLE_COOKIE];
   if (!token) throw unauthorized();
-  const row = await withOwner((db) =>
-    db.maybeOne(
-      `SELECT s.id AS session_id, s.totp_passed, a.id, a.email, a.full_name, a.totp_enabled
+  const row = await withOwner(async (db) => {
+    const found = await db.maybeOne(
+      `SELECT s.id AS session_id, s.totp_passed, s.locked_at, extract(epoch FROM now() - s.last_seen_at)::float8 AS quiet_seconds,
+              a.id, a.email, a.full_name, a.totp_enabled
        FROM platform_session s JOIN platform_admin a ON a.id = s.admin_id
        WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND a.is_active`,
       [sha256(token)],
-    ),
-  );
+    );
+    if (!found || found.locked_at) return found;
+    if (found.quiet_seconds > CONSOLE_IDLE_LOCK_MINUTES * 60 + IDLE_GRACE_SECONDS) {
+      await db.exec(`UPDATE platform_session SET locked_at = now(), lock_reason = 'idle', unlock_failures = 0 WHERE id = $1`, [found.session_id]);
+      await db.exec(`INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, detail, ip) VALUES ($1, 'admin.locked', 'platform_admin', $1, $2, $3)`, [
+        found.id,
+        JSON.stringify({ reason: 'idle' }),
+        clientIp(req),
+      ]);
+      found.locked_at = new Date();
+    } else if (found.quiet_seconds > SEEN_EVERY_SECONDS) {
+      await db.exec('UPDATE platform_session SET last_seen_at = now() WHERE id = $1', [found.session_id]);
+    }
+    return found;
+  });
   if (!row) throw unauthorized();
-  return { sessionId: row.session_id, totpPassed: row.totp_passed, admin: { id: row.id, email: row.email, full_name: row.full_name, totp_enabled: row.totp_enabled } };
+  if (row.locked_at && !options.allowLocked) throw new AppError(423, 'session_locked', 'This session is locked. Type your password to go on.');
+  return {
+    sessionId: row.session_id,
+    totpPassed: row.totp_passed,
+    locked: row.locked_at !== null,
+    admin: { id: row.id, email: row.email, full_name: row.full_name, totp_enabled: row.totp_enabled },
+  };
 }
 
 function parse<S extends AnySchema | undefined>(schema: S | undefined, value: unknown, where: string): Infer<S> {
@@ -210,6 +247,66 @@ export function registerConsoleAuthRoutes(app: FastifyInstance): void {
     return { ok: true };
   });
 
+  // Quick lock: the administrator steps away. The session stays, but answers nothing until the password is typed again.
+  app.post('/auth/lock', async (req) => {
+    assertSameSite(req);
+    const body = parse(z.object({ reason: z.enum(['manual', 'idle']).default('manual') }), req.body, 'body');
+    const s = await consoleAuthenticate(req, { allowLocked: true });
+    if (s.locked) return { ok: true };
+    await withOwner(async (db) => {
+      const locked = await db.exec(`UPDATE platform_session SET locked_at = now(), lock_reason = $2, unlock_failures = 0 WHERE id = $1 AND locked_at IS NULL`, [s.sessionId, body.reason]);
+      if (locked === 0) return;
+      await db.exec(`INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, detail, ip) VALUES ($1, 'admin.locked', 'platform_admin', $1, $2, $3)`, [
+        s.admin.id,
+        JSON.stringify({ reason: body.reason }),
+        clientIp(req),
+      ]);
+    });
+    return { ok: true };
+  });
+
+  // The password alone opens the lock: the authenticator was passed when this session was opened. It is asked even
+  // when the server does not hold the session as locked, so a lock shown by a browser that could not reach the
+  // server never opens on any word. Wrong passwords are counted with the sign-in's; at the limit the session ends.
+  app.post('/auth/unlock', async (req, reply) => {
+    assertSameSite(req);
+    const body = parse(z.object({ password: z.string().min(1).max(200) }), req.body, 'body');
+    const s = await consoleAuthenticate(req, { allowLocked: true });
+    const ip = clientIp(req);
+    const admin = await withOwner((db) => db.one('SELECT password_hash FROM platform_admin WHERE id = $1', [s.admin.id]));
+    if (await verifyPassword(body.password, admin.password_hash)) {
+      await withOwner(async (db) => {
+        await db.exec('UPDATE platform_session SET locked_at = NULL, lock_reason = NULL, unlock_failures = 0, last_seen_at = now() WHERE id = $1', [s.sessionId]);
+        if (s.locked) await db.exec(`INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, ip) VALUES ($1, 'admin.unlocked', 'platform_admin', $1, $2)`, [s.admin.id, ip]);
+      });
+      return { ok: true };
+    }
+    await recordAttempt('console', s.admin.email, ip, false);
+    const failures = await withOwner(async (db) => {
+      const count = (await db.scalar<number>('UPDATE platform_session SET unlock_failures = unlock_failures + 1 WHERE id = $1 RETURNING unlock_failures', [s.sessionId])) ?? CONSOLE_UNLOCK_TRIES;
+      const line = [s.admin.id, JSON.stringify({ failures: count }), ip];
+      if (count >= CONSOLE_UNLOCK_TRIES) {
+        await db.exec('UPDATE platform_session SET revoked_at = now() WHERE id = $1', [s.sessionId]);
+        await db.exec(`INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, detail, ip) VALUES ($1, 'admin.lock_ended', 'platform_admin', $1, $2, $3)`, line);
+      } else {
+        await db.exec(`INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, detail, ip) VALUES ($1, 'admin.unlock_failed', 'platform_admin', $1, $2, $3)`, line);
+      }
+      return count;
+    });
+    if (failures >= CONSOLE_UNLOCK_TRIES) {
+      reply.clearCookie(CONSOLE_COOKIE, { path: '/' });
+      throw new AppError(401, 'session_ended', 'Too many wrong passwords. Sign in again.');
+    }
+    throw new AppError(400, 'bad_credentials', 'The password is not right', { tries_left: CONSOLE_UNLOCK_TRIES - failures });
+  });
+
+  // The browser says, at most once a minute, that someone is at the keyboard.
+  app.post('/auth/alive', async (req) => {
+    assertSameSite(req);
+    await consoleAuthenticate(req);
+    return { ok: true };
+  });
+
   app.get('/auth/me', async (req) => {
     const s = await consoleAuthenticate(req);
     if (s.admin.totp_enabled && !s.totpPassed) throw new AppError(401, 'totp_required', 'Enter your authenticator code');
@@ -221,7 +318,7 @@ export function registerConsoleAuthRoutes(app: FastifyInstance): void {
         [s.admin.id],
       ),
     );
-    return { admin: { ...s.admin, must_change_password: state.must_change_password, must_enrol_totp: state.must_enrol_totp } };
+    return { admin: { ...s.admin, must_change_password: state.must_change_password, must_enrol_totp: state.must_enrol_totp }, idle_lock_minutes: CONSOLE_IDLE_LOCK_MINUTES };
   });
 
   // Start linking an authenticator app: returns the secret and the otpauth:// address to show as a QR code.

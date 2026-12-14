@@ -42,4 +42,8 @@ export const KNOWN_ACTIONS = [
   'admin.reactivated',
   'admin.totp_reset',
   'admin.password_reset',
+  'admin.locked',
+  'admin.unlocked',
+  'admin.unlock_failed',
+  'admin.lock_ended',
 ] as const;

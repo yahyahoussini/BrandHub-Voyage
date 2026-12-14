@@ -26,7 +26,10 @@ in), and **counts and dates** about their work. It never answers an agency's cus
 | POST | `/auth/setup` | `setup_code, email, full_name, password` | `{ ok: true }` · `403 bad_setup_code` · `409 conflict` once an administrator exists |
 | POST | `/auth/login` | `email, password, totp?` | `{ ok: true }` + cookie · `401 bad_credentials` · `401 totp_required` (send `totp`) · `401 bad_totp` · `429 too_many_requests` |
 | POST | `/auth/logout` | — | `{ ok: true }` |
-| GET | `/auth/me` | — | `{ admin: { id, email, full_name, totp_enabled } }` · `401 unauthorized` · `401 totp_required` |
+| GET | `/auth/me` | — | `{ admin: { id, email, full_name, totp_enabled }, idle_lock_minutes }` · `401 unauthorized` · `401 totp_required` · `423 session_locked` |
+| POST | `/auth/lock` | `reason?` (`manual`, the default, or `idle`) | `{ ok: true }`: the quick lock (docs/ENGINEERING.md). From then on every endpoint of the back office answers `423 session_locked` for this session, except lock, unlock and logout |
+| POST | `/auth/unlock` | `password` | `{ ok: true }` · `400 bad_credentials` with `details.tries_left` · `401 session_ended` at the fifth wrong password (the session is closed) |
+| POST | `/auth/alive` | — | `{ ok: true }`: somebody is at the keyboard. A session not seen for 10 minutes (plus 2) locks by itself |
 | POST | `/auth/totp/start` | — | `{ secret, uri }` (`uri` is the `otpauth://` address for the QR code) · `409 conflict` when one is linked |
 | POST | `/auth/totp/enable` | `code` | `{ ok: true }` · `400 bad_totp` · `409 conflict` |
 | POST | `/auth/change-password` | `current_password, new_password` (10+ characters) | `{ ok: true }` · `400 bad_credentials` · `400 validation` |
@@ -219,7 +222,8 @@ Actions written: `agency.created`, `agency.updated`, `agency.activated`, `agency
 `agency.closed`, `agency.owner_password_reset` (target `agency`) · `subscription.created`, `subscription.updated`
 (target `agency_subscription`, `detail.agency_id`) · `plan.created`, `plan.updated`, `plan.deactivated`, `plan.deleted`
 (target `plan`) · `admin.created`, `admin.deactivated`, `admin.reactivated`, `admin.totp_reset`, `admin.password_reset`
-(target `platform_admin`) · from core: `admin.setup`, `admin.login`, `admin.totp_enabled`, `admin.password_changed`.
+(target `platform_admin`) · from core: `admin.setup`, `admin.login`, `admin.totp_enabled`, `admin.password_changed`, and the quick lock: `admin.locked`
+(`detail.reason`: `manual` or `idle`), `admin.unlocked`, `admin.unlock_failed`, `admin.lock_ended` (`detail.failures`).
 Updates carry `detail.changes: { field: { from, to } }`.
 
 Account actions also leave a line in the agency's own journal (`platform.account_created`, `…_updated`,

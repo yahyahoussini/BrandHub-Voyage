@@ -5,7 +5,7 @@ import { NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router-do
 import { AppLink, Button, Drawer, Icon, IconButton, LANGS, LANG_NAMES, Menu, Skeleton, useI18n, type MenuItem } from '@voyage/ui';
 import { BrandMark } from './BrandMark';
 import { NAV_ITEMS } from './nav';
-import { useSession } from './session';
+import { useSession, useSessionLockActions } from './session';
 
 const WIDE = '(min-width: 960px)';
 
@@ -55,6 +55,7 @@ function PageLoading() {
 export function ConsoleShell() {
   const { t, lang, setLang } = useI18n();
   const { admin, signOut } = useSession();
+  const lockActions = useSessionLockActions();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
@@ -88,6 +89,7 @@ export function ConsoleShell() {
     { type: 'heading', label: t('common.language') },
     ...LANGS.map((value): MenuItem => ({ id: `lang-${value}`, label: LANG_NAMES[value], checked: value === lang, onSelect: () => setLang(value) })),
     { type: 'separator' },
+    ...(lockActions ? [{ id: 'lock', label: t('common.lock.action'), icon: 'lock', onSelect: () => lockActions.lock('manual') } satisfies MenuItem] : []),
     { id: 'sign-out', label: t('console.user.sign_out'), icon: 'sign-out', onSelect: leave },
   ];
 
@@ -102,6 +104,7 @@ export function ConsoleShell() {
           <BrandMark height={24} />
         </AppLink>
         <div className="con-header__end">
+          {lockActions ? <IconButton className="con-header__lock" icon="lock" label={t('common.lock.action_hint')} onClick={() => lockActions.lock('manual')} /> : null}
           <Menu
             label={`${t('console.user.menu')} : ${admin.full_name}`}
             items={userMenu}

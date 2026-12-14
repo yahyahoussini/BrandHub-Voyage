@@ -20,6 +20,7 @@ The screens are in French, Arabic (right to left) and English.
 - Built and covered by automated tests: the server (every module), the agencies' screens, the back office, the hosting package.
 - **Not checked yet:** the agencies' screens have never been opened in a real browser, and the system has never been installed on a real server. The hosting steps were rehearsed on the build machine only.
 - Not built yet: anything that needs an outside account (online card payment, e-mail, WhatsApp or SMS sending, Nusuk and GDS links: the product works without them, a person does those steps by hand), and five of the eight features the owner added on 2026-12-13 (pilgrim pack printing, visa papers, buses and seats, departure day, the offline app). The first three are built and tested: importing customers and a departure's traveller list from Excel; passports and photos (storage places, family hand-overs with their slip, the passport's strip read from its two typed lines, the traveller's photo cropped to the visa format); and WhatsApp messages the system prepares and the agent sends by hand (missing papers, balance, meeting, programme, visa ready, in the agency's own wording). One part of the second is not built yet: reading the strip from a photo.
+- Built on the owner's request of 2026-12-14: a quick lock in both applications. Ctrl + Shift + L, the padlock in the top bar, or 10 minutes without keyboard or mouse (an agency setting) empty the screen, down to the product's name and the tab's title; the server refuses the session until the password is typed again. What it cannot hide (the browser's address bar and history, downloaded files) is listed in docs/build/PROGRESS.md, step 15: the computer's own lock stays the stronger protection.
 
 ## What is in this repository
 
@@ -53,7 +54,7 @@ Then, from the repository folder (each `dev:` command stays running, so give eac
 npm install
 export DATABASE_URL=postgres://voyage:voyage@127.0.0.1:5432/voyage_dev
 
-npm run migrate        # creates the tables (29 migration files today)
+npm run migrate        # creates the tables (30 migration files today)
 npm run dev:server     # the program, on port 8080
 npm run seed:demo      # optional: a fictional agency with customers, departures, sales and payments
 npm run dev:web        # the agencies' application: http://localhost:5173

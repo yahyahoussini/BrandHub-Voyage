@@ -5,6 +5,17 @@ export { cx, type ClassValue } from './lib/cx';
 export { amountText, parseAmount, type ParsedAmount } from './lib/money';
 export { errorText, useErrorText } from './lib/errors';
 export { useDebounced } from './lib/dom';
+export {
+  isLockShortcut,
+  lockedWhenLastSeen,
+  tellOtherTabs,
+  useSessionLock,
+  ALIVE_EVERY_MS,
+  IDLE_CHECK_MS,
+  type LockReason,
+  type SessionLockOptions,
+  type SessionLockState,
+} from './lib/sessionLock';
 
 // API client
 export {
@@ -82,6 +93,7 @@ export { Badge, StatusPill, type BadgeProps, type StatusPillProps, type Tone } f
 export { Table, type Column, type TableProps } from './components/Table';
 export { Pagination, type PaginationProps } from './components/Pagination';
 export { Modal, Drawer, type DrawerProps, type ModalProps, type ModalSize } from './components/Modal';
+export { LockScreen, LOCK_FADE_MS, type LockScreenProps } from './components/LockScreen';
 export { ConfirmDialog, ConfirmProvider, useConfirm, type ConfirmDialogProps, type ConfirmFn, type ConfirmOptions } from './components/ConfirmDialog';
 export { ToastProvider, useToast, type ToastApi, type ToastOptions, type ToastTone } from './components/Toasts';
 export { Alert, EmptyState, Skeleton, Spinner, type AlertProps, type AlertTone, type EmptyStateProps, type SkeletonProps, type SpinnerProps } from './components/Feedback';

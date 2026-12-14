@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
 import { AppLink, Drawer, Icon, IconButton, LANGS, LANG_NAMES, Menu, Skeleton, useI18n, type MenuItem } from '@voyage/ui';
-import { useAuth } from './auth';
+import { useAuth, useSessionLockActions } from './auth';
 import { BrandMark } from './BrandMark';
 import { useNavSections, type NavSection } from './nav';
 import { groupKey } from './shell-dictionary';
@@ -65,6 +65,7 @@ function PageLoading() {
 export function AppShell() {
   const { t, lang, setLang } = useI18n();
   const { user, agency, signOut } = useAuth();
+  const lockActions = useSessionLockActions();
   const sections = useNavSections();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -98,6 +99,7 @@ export function AppShell() {
     { type: 'heading', label: t('common.language') },
     ...LANGS.map((value): MenuItem => ({ id: `lang-${value}`, label: LANG_NAMES[value], checked: value === lang, onSelect: () => setLang(value) })),
     { type: 'separator' },
+    ...(lockActions ? [{ id: 'lock', label: t('common.lock.action'), icon: 'lock', onSelect: () => lockActions.lock('manual') } satisfies MenuItem] : []),
     { id: 'sign-out', label: t('shell.user.sign_out'), icon: 'sign-out', onSelect: () => void signOut() },
   ];
 
@@ -113,6 +115,7 @@ export function AppShell() {
         </AppLink>
         <span className="app-header__agency bv-truncate">{agency.trade_name}</span>
         <div className="app-header__end">
+          {lockActions ? <IconButton className="app-header__lock" icon="lock" label={t('common.lock.action_hint')} onClick={() => lockActions.lock('manual')} /> : null}
           <Menu
             label={`${t('shell.user.menu')} : ${user.full_name}`}
             items={userMenu}

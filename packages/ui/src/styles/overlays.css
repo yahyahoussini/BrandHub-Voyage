@@ -250,3 +250,95 @@
   font-size: var(--bv-text-xs);
   font-weight: var(--bv-weight-medium);
 }
+
+/* ── Lock screen ──
+   A locked session shows a blank page: no name, no mark, no colour of the product. The password box is in the page
+   and holds the keyboard, invisible until the first key or click. */
+.bv-lock {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  background: #ffffff;
+  color: #1f2430;
+  cursor: default;
+}
+
+.bv-lock__form {
+  display: grid;
+  gap: var(--bv-space-3);
+  justify-items: center;
+  inline-size: min(320px, calc(100vw - 2 * var(--bv-space-4)));
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.bv-lock[data-shown='true'] .bv-lock__form {
+  opacity: 1;
+}
+
+.bv-lock__row {
+  display: flex;
+  gap: var(--bv-space-2);
+  inline-size: 100%;
+}
+
+.bv-lock__input {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  block-size: 44px;
+  padding: 0 var(--bv-space-3);
+  border: 1px solid #c9ced8;
+  border-radius: 8px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  letter-spacing: 0.1em;
+}
+
+.bv-lock__input:focus-visible {
+  outline: 2px solid #6b7280;
+  outline-offset: 2px;
+}
+
+.bv-lock__go {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border: 1px solid #c9ced8;
+  border-radius: 8px;
+  background: #f3f4f6;
+  color: inherit;
+  cursor: pointer;
+}
+
+.bv-lock__go:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.bv-lock__error {
+  margin: 0;
+  color: #8a1c13;
+  font-size: var(--bv-text-sm);
+  text-align: center;
+}
+
+.bv-lock__out {
+  border: 0;
+  background: none;
+  color: #6b7280;
+  font: inherit;
+  font-size: var(--bv-text-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media print {
+  .bv-lock {
+    display: none;
+  }
+}

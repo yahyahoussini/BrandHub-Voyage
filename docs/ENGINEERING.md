@@ -174,7 +174,7 @@ A module is done when `npx tsc -p apps/server/tsconfig.json` is clean and its te
 
 | module | resources |
 |---|---|
-| core | `/auth/login`, `/auth/logout`, `/auth/me` (GET, PATCH), `/auth/change-password` |
+| core | `/auth/login`, `/auth/logout`, `/auth/me` (GET, PATCH), `/auth/change-password`, `/auth/lock`, `/auth/unlock`, `/auth/alive` (the quick lock, below) |
 | settings | `/agency` (profile + settings), `/branches`, `/users`, `/roles`, `/permissions`, `/audit-log` |
 | files | `/attachments` (upload as raw body, list by record, download, delete) |
 | crm | `/persons` (+ `/persons/:id/documents`, `/persons/:id/relations`, `/persons/:id/history`), `/organisations`, `/leads` (+ `/leads/:id/activities`) |
@@ -192,6 +192,12 @@ A module is done when `npx tsc -p apps/server/tsconfig.json` is clean and its te
 | console (under `/console-api`) | `/auth/…` (core), `/agencies`, `/plans`, `/subscriptions`, `/admins`, `/audit-log`, `/stats` |
 
 Each module documents its exact endpoints in `apps/server/src/modules/<name>/README.md` (method, address, permission, body, answer in one line each) so the screens can be built from it.
+
+### The quick lock (core, both applications)
+
+A session can be locked: by its user (`POST /auth/lock`, body `{ reason: 'manual' | 'idle' }`) or by the server when the session was last seen longer ago than the agency's `idle_lock_minutes` plus 2 minutes (the back office: `CONSOLE_IDLE_LOCK_MINUTES`, 10). While it is locked, `authenticate()` refuses every request with **423 `session_locked`**; only `/auth/lock`, `/auth/unlock` and `/auth/logout` pass (`authenticate(req, { allowLocked: true })`). A module has nothing to do: the refusal happens before its handler. `POST /auth/unlock { password }` always checks the password, locked or not; a wrong one answers 400 `bad_credentials` with `details.tries_left`, the fifth ends the session (401 `session_ended`). `POST /auth/alive` says somebody is at the keyboard (the browser sends it at most once a minute); without it only real requests keep a session from the idle lock. The back office has the same three addresses under `/console-api/auth/`.
+
+In the browser the lock is one hook and one component of the kit (`useSessionLock`, `LockScreen`, packages/ui/README.md), wired once per application (`core/auth.tsx` and `App.tsx` in apps/web, `core/session.tsx` and `core/AppFrame.tsx` in apps/console). When the session locks, the gate draws `LockScreen` instead of the router, so every page is unmounted, and the query cache is cleared: **a page must not keep customer data anywhere that outlives its components** (a module-level variable, `localStorage`, `sessionStorage`), or the lock no longer hides it. Public pages (`publicRoutes`) are outside the lock.
 
 ## 5. The browser apps
 

@@ -33,6 +33,8 @@ export interface AgencySettings {
   passport_storage_places: string[];
   /** The agency's own wording of the WhatsApp messages it sends by hand, per kind and language. Empty: the product's wording. */
   whatsapp_templates: WhatsappTemplates;
+  /** The application locks by itself after this many minutes without a key or a click; the password opens it again. 0: never. */
+  idle_lock_minutes: number;
 }
 
 export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
@@ -52,6 +54,7 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   passport_min_validity_months: 6,
   passport_storage_places: [],
   whatsapp_templates: {},
+  idle_lock_minutes: 10,
 };
 
 export function resolveSettings(stored: Partial<AgencySettings> | null | undefined): AgencySettings {
