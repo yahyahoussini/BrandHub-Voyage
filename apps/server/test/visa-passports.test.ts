@@ -203,4 +203,111 @@ describe('passports in custody', () => {
     expect(await openWorkItems(a, 'passport_lost', person)).toHaveLength(0);
     expect(await locationOf(a, person)).toMatchObject({ holder: 'agency' });
   });
+
+  it('puts held passports away in a place, lists what each place holds, and refuses to store what the agency does not hold', async () => {
+    const a = await makeAgency();
+    const g = await makeUmrahGroup(a);
+    const group = [g.man.id, g.woman.id, g.boy.id];
+    const people = [g.man.person.id, g.woman.person.id, g.boy.person.id];
+    const depId = g.dep.departure.id;
+
+    // A passport nobody took in has no place.
+    expect(refusal(await moves(a.api, { traveller_ids: group, action: 'stored', location: 'Coffre' }))).toEqual([422, 'not_in_custody']);
+    ok(await moves(a.api, { traveller_ids: group, action: 'received_from_customer', location: 'Comptoir' }));
+    // The place is the whole point of the line.
+    expect(refusal(await moves(a.api, { traveller_ids: group, action: 'stored' }))).toEqual([422, 'location_required']);
+    expect(refusal(await moves(a.api, { traveller_ids: group, action: 'stored', location: '  ' }))).toEqual([422, 'location_required']);
+
+    const stored = ok(await moves(a.api, { person_ids: [g.man.person.id, g.woman.person.id], action: 'stored', location: 'Coffre — boîte 2', note: 'Dossier visa complet' }));
+    expect(stored).toMatchObject({ action: 'stored', holder: 'agency', moved: 2 });
+    expect(await locationOf(a, g.man.person.id)).toMatchObject({ holder: 'agency', last_action: 'stored', location: 'Coffre — boîte 2', counterparty: null });
+    expect(await locationOf(a, g.boy.person.id)).toMatchObject({ holder: 'agency', last_action: 'received_from_customer', location: 'Comptoir' });
+    const lastJournal = (await journal(a, 'passport.moved', g.man.person.id)).at(-1);
+    expect(lastJournal.detail).toMatchObject({ action: 'stored', from_holder: 'agency', to_holder: 'agency', location: 'Coffre — boîte 2', batch_id: stored.batch_id });
+    expect(lastJournal.summary).toContain('rangé (Coffre — boîte 2)');
+
+    // The shelves at a glance, and one shelf alone.
+    const board = ok(await a.api.get(`/passports?departure_id=${depId}`));
+    expect(board.counts.agency).toBe(3);
+    expect(board.places).toEqual([{ location: 'Coffre — boîte 2', n: 2 }, { location: 'Comptoir', n: 1 }]);
+    const shelf = ok(await a.api.get(`/passports?departure_id=${depId}&location=${encodeURIComponent('coffre — boîte 2')}`));
+    expect(shelf.total).toBe(2);
+    expect(shelf.items.map((i: any) => i.person_id).sort()).toEqual([g.man.person.id, g.woman.person.id].sort());
+    expect(shelf.places).toHaveLength(2);
+    expect(ok(await a.api.get(`/passports?location=Comptoir&holder=agency`))).toMatchObject({ total: 1, items: [{ person_id: g.boy.person.id, location: 'Comptoir' }] });
+    expect(ok(await a.api.get('/passports?location=Grenier')).total).toBe(0);
+
+    // A stored passport is still the agency's: it can leave, and what has left is in no place of the agency.
+    ok(await moves(a.api, { person_ids: [g.man.person.id], action: 'returned_to_customer' }));
+    const after = ok(await a.api.get('/passports'));
+    expect(after.places).toEqual([{ location: 'Coffre — boîte 2', n: 1 }, { location: 'Comptoir', n: 1 }]);
+    expect(refusal(await moves(a.api, { person_ids: [g.man.person.id], action: 'stored', location: 'Coffre' }))).toEqual([422, 'not_in_custody']);
+    // Taken in with no place written: listed under "no place", and found alone.
+    const loose = await makePerson(a, { first_name: 'Hind', last_name: 'Berrada', sex: 'F' });
+    ok(await moves(a.api, { person_ids: [loose.id], action: 'received_from_customer' }));
+    const withLoose = ok(await a.api.get('/passports?without_location=1'));
+    expect(withLoose).toMatchObject({ total: 1, items: [{ person_id: loose.id, holder: 'agency', location: null }] });
+    expect(withLoose.places).toEqual([{ location: 'Coffre — boîte 2', n: 1 }, { location: 'Comptoir', n: 1 }, { location: null, n: 1 }]);
+    expect(ok(await a.api.get(`/passports?departure_id=${depId}&without_location=1`)).total).toBe(0);
+    // Changing shelf is the visa desk's work, not the counter's.
+    const counter = await a.userWithRole('sales_agent');
+    expect((await moves(counter.api, { person_ids: [people[1]], action: 'stored', location: 'Armoire' })).status).toBe(403);
+    // Nobody signs for a change of shelf.
+    expect(refusal(await a.api.get(`/passports/slip?batch=${stored.batch_id}`))).toEqual([422, 'no_slip']);
+    expect(refusal(await a.api.get(`/passports/slip?ids=${stored.ids[0]}`))).toEqual([422, 'no_slip']);
+  });
+
+  it('keeps what was recorded in one action together: one slip for a family, found again later', async () => {
+    const a = await makeAgency();
+    const b = await makeAgency();
+    const g = await makeUmrahGroup(a);
+    const single = await makePerson(a, { first_name: 'Nadia', last_name: 'Kettani', sex: 'F' });
+    const family = [g.man.id, g.woman.id, g.boy.id];
+
+    const received = ok(await moves(a.api, { traveller_ids: family, action: 'received_from_customer', location: 'Coffre' }));
+    expect(received.batch_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new Set(received.items.map((i: any) => i.batch_id))).toEqual(new Set([received.batch_id]));
+    const alone = ok(await moves(a.api, { person_ids: [single.id], action: 'received_from_customer', location: 'Coffre' }));
+    expect(alone.batch_id).not.toBe(received.batch_id);
+
+    // The family's slip, by the hand-over: the three passports and nobody else's.
+    const slip = ok(await a.api.get(`/passports/slip?batch=${received.batch_id}`));
+    expect(slip).toMatchObject({ batch_id: received.batch_id, action: 'received_from_customer', direction: 'incoming', location: 'Coffre', total: 3 });
+    expect(slip.passports.map((p: any) => p.person_id).sort()).toEqual([g.man.person.id, g.woman.person.id, g.boy.person.id].sort());
+    // Lines picked by hand across two hand-overs still make a slip (same movement, same day), but it is no single hand-over.
+    expect(ok(await a.api.get(`/passports/slip?ids=${received.ids[0]},${alone.ids[0]}`))).toMatchObject({ batch_id: null, total: 2 });
+    expect(refusal(await a.api.get(`/passports/slip?ids=${received.ids[0]}&batch=${received.batch_id}`))).toEqual([400, 'validation']);
+    expect((await a.api.get('/passports/slip?batch=00000000-0000-4000-8000-000000000000')).status).toBe(404);
+    expect((await b.api.get(`/passports/slip?batch=${received.batch_id}`)).status).toBe(404);
+
+    ok(await moves(a.api, { traveller_ids: family, action: 'handed_to_guide', counterparty: 'Guide Rachid Amrani' }));
+
+    // The hand-overs, newest first.
+    const all = ok(await a.api.get('/passports/batches'));
+    expect(all.total).toBe(3);
+    expect(all.items.map((i: any) => [i.action, i.total, i.holder])).toEqual([['handed_to_guide', 3, 'guide'], ['received_from_customer', 1, 'agency'], ['received_from_customer', 3, 'agency']]);
+    expect(all.items[0]).toMatchObject({ counterparty: 'Guide Rachid Amrani', location: null, user_id: a.ownerId, user_name: expect.any(String) });
+    expect(all.items[2]).toMatchObject({ batch_id: received.batch_id, location: 'Coffre', counterparty: null });
+    expect(all.items[2].names).toHaveLength(3);
+    expect(all.items[1].names).toEqual(['Kettani Nadia']);
+    // Those of one departure: the person who is not on it is left out.
+    const ofDeparture = ok(await a.api.get(`/passports/batches?departure_id=${g.dep.departure.id}`));
+    expect(ofDeparture.total).toBe(2);
+    expect(ofDeparture.items.map((i: any) => i.action)).toEqual(['handed_to_guide', 'received_from_customer']);
+    expect(ok(await a.api.get('/passports/batches?limit=1&offset=1'))).toMatchObject({ total: 3, items: [{ batch_id: alone.batch_id }] });
+
+    // One file of the departure: the family, to pick it in one go.
+    const file = ok(await a.api.get(`/passports?departure_id=${g.dep.departure.id}&booking_id=${g.bk.booking.id}`));
+    expect(file.total).toBe(3);
+    expect(file.items.map((i: any) => i.person_id).sort()).toEqual([g.man.person.id, g.woman.person.id, g.boy.person.id].sort());
+    expect(file.items.every((i: any) => i.booking_id === g.bk.booking.id && i.holder === 'guide')).toBe(true);
+    expect(ok(await a.api.get(`/passports?departure_id=${g.dep.departure.id}&booking_id=00000000-0000-4000-8000-000000000000`))).toMatchObject({ items: [], total: 0 });
+    expect(refusal(await a.api.get(`/passports?booking_id=${g.bk.booking.id}`))).toEqual([400, 'validation']);
+
+    // Rights and the other agency.
+    const cashier = await a.userWithRole('cashier');
+    expect((await cashier.api.get('/passports/batches')).status).toBe(403);
+    expect(ok(await b.api.get('/passports/batches'))).toEqual({ items: [], total: 0 });
+    expect((await b.api.get(`/passports/batches?departure_id=${g.dep.departure.id}`)).status).toBe(404);
+  });
 });

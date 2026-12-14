@@ -164,6 +164,7 @@ module is picked up. Reading a board writes nothing; the warnings on the boards 
 ## Passports in custody
 
 Every hand-over is one line of `passport_custody`; the last line of a person says where their passport is (`v_passport_location`).
+Everything recorded by one `POST /passports/moves` shares one `batch_id`: that is the family's or the group's hand-over, and its slip can be printed again from it.
 `holder`: `agency`, `partner`, `guide`, `customer`, `lost`, or `none` when the passport was never handled.
 
 | action | holder after | rule |
@@ -173,16 +174,18 @@ Every hand-over is one line of `passport_custody`; the last line of a person say
 | `sent_to_partner` | `partner` | the agency must hold it (`not_in_custody`); `counterparty` required (`counterparty_required`) |
 | `handed_to_guide` | `guide` | the agency must hold it (`not_in_custody`); `counterparty` required (`counterparty_required`) |
 | `returned_to_customer` | `customer` | the agency must hold it (`not_in_custody`) |
+| `stored` | `agency` | putting a held passport away, or moving it to another place inside the agency: the agency must hold it (`not_in_custody`) and `location` is required (`location_required`). `visa.write` only. It is not a hand-over: it has no slip (`no_slip`) |
 | `lost` | `lost` | always accepted. Raises the work item `passport_lost` on the `person`, priority `urgent`; it is closed when the passport comes in again |
 
 | method | address | permission | body / query | answers |
 |---|---|---|---|---|
-| POST | `/passports/moves` | `visa.write`; `received_from_customer` and `returned_to_customer` also with `visa.read` + `bookings.write` | `person_ids` or `traveller_ids`* (one of the two, 1–500), `action`*, `counterparty?` (≤ 200), `location?` (≤ 200), `note?` | `{ action, holder, moved, ids[], items[] }`. One line per person (a person named twice counts once), dated now, linked to the person's newest passport on file (or to none) and, with `traveller_ids`, to the traveller. All or nothing: if the rule refuses one person, nothing is recorded and `details.persons` lists who and their holder |
-| GET | `/passports` | `visa.read` | query `departure_id?`, `holder?`, `q?` (name, phone, CIN, passport number), `limit`, `offset` | `{ items, total, counts {one number per holder} }`. With `departure_id`: one row per traveller of the departure who travels, handled or not (`holder: none`). Without: every person whose passport was ever handled (`holder=none` then needs `departure_id`). Row: `person_id, first_name, last_name, first_name_ar, last_name_ar, nationality, phone, holder, last_action, last_at, counterparty, location, person_document_id, passport_no, passport_expires_on, booking_traveller_id, booking_id, booking_ref` (the last three with `departure_id` only). `counts` ignores the `holder` filter |
+| POST | `/passports/moves` | `visa.write`; `received_from_customer` and `returned_to_customer` also with `visa.read` + `bookings.write` | `person_ids` or `traveller_ids`* (one of the two, 1–500), `action`*, `counterparty?` (≤ 200), `location?` (≤ 200; the agency's own list of places is in its settings, `passport_storage_places`, but any text is accepted), `note?` | `{ action, holder, batch_id, moved, ids[], items[] }`. One line per person (a person named twice counts once), dated now, linked to the person's newest passport on file (or to none) and, with `traveller_ids`, to the traveller. All or nothing: if the rule refuses one person, nothing is recorded and `details.persons` lists who and their holder |
+| GET | `/passports` | `visa.read` | query `departure_id?`, `holder?`, `q?` (name, phone, CIN, passport number), `location?` (one storage place, whatever the capitals), `without_location?` (`1`: held by the agency with no place written), `booking_id?` (one file of the departure; needs `departure_id`), `limit`, `offset` | `{ items, total, counts {one number per holder}, places[] {location, n} }`. `places`: what each storage place holds among the passports the agency has (`location: null`: no place written); like `counts`, it ignores the `holder`, `location` and `without_location` filters. With `departure_id`: one row per traveller of the departure who travels, handled or not (`holder: none`). Without: every person whose passport was ever handled (`holder=none` then needs `departure_id`). Row: `person_id, first_name, last_name, first_name_ar, last_name_ar, nationality, phone, holder, last_action, last_at, counterparty, location, person_document_id, passport_no, passport_expires_on, booking_traveller_id, booking_id, booking_ref` (the last three with `departure_id` only). `counts` ignores the `holder` filter |
 | GET | `/persons/:id/passport-custody` | `visa.read` | — | `{ person, current {holder, last_action, last_at, counterparty, location, person_document_id, booking_traveller_id}, items[], total }`, newest line first |
-| GET | `/passports/slip` | `visa.read` | query `ids`* (comma-separated ids of custody lines, as answered by `moves`) | `{ agency {legal_name, trade_name, licence_type, licence_no, city, address, phone, email}, action, direction (incoming / outgoing), counterparty, location, date (agency day), handled_by[] {id, full_name}, passports[] {passport_custody_id, person_id, names (Latin and Arabic), nationality, passport_no, passport_expires_on, booking_ref, at, note}, total }`. The lines must be one hand-over: same action, same counterparty, same day (`slip_mixed`). An unknown id: 404 |
+| GET | `/passports/batches` | `visa.read` | query `departure_id?`, `limit` (≤ 200, default 30), `offset` | `{ items[] {batch_id, action, holder, at, total, counterparty, location, user_id, user_name, names[] (the first three)}, total }`, newest first. One line per recorded hand-over; `counterparty` and `location` are given when every passport of the hand-over has the same. Lines recorded before `batch_id` existed are not listed |
+| GET | `/passports/slip` | `visa.read` | query `ids` (comma-separated ids of custody lines, as answered by `moves`) or `batch` (a `batch_id`), one of the two | `{ batch_id (when every line is of one hand-over, else null), agency {legal_name, trade_name, licence_type, licence_no, city, address, phone, email}, action, direction (incoming / outgoing), counterparty, location, date (agency day), handled_by[] {id, full_name}, passports[] {passport_custody_id, person_id, names (Latin and Arabic), nationality, passport_no, passport_expires_on, booking_ref, at, note}, total }`. The lines must be one hand-over: same action, same counterparty, same day (`slip_mixed`). A change of place (`stored`) has no slip (`no_slip`). An unknown id or batch: 404 |
 
-Custody line (`items` of `moves` and of the history): `id, person_id, person_document_id, booking_traveller_id, action, holder, at, location, counterparty, user_id, user_name, note,
+Custody line (`items` of `moves` and of the history): `id, person_id, person_document_id, booking_traveller_id, batch_id, action, holder, at, location, counterparty, user_id, user_name, note,
 created_at, first_name, last_name, first_name_ar, last_name_ar, nationality, phone, passport_no, passport_expires_on, booking_ref`.
 
 ## Manifest
@@ -234,6 +237,8 @@ One line per traveller who travels, by family name.
 | `not_in_custody` | sending, handing to a guide or giving back a passport the agency does not hold | `action`, `persons[]` {person_id, name, holder} |
 | `already_in_custody` | receiving a passport the agency already holds | `action`, `persons[]` {person_id, name, holder} |
 | `counterparty_required` | sending to a partner or handing to a guide without saying to whom | |
+| `location_required` | putting a passport away (`stored`) without saying where | |
+| `no_slip` | asking the slip of a change of place | |
 | `slip_mixed` | the lines asked for are not one hand-over | `differs[]` (`action`, `counterparty`, `day`) |
 
 ## Work items
@@ -252,7 +257,7 @@ One line per traveller who travels, by family name.
 `document_check.status_changed` (on the `document_check`; `detail.from`, `detail.to`, `auto: true` when auto-verify did it);
 `visa_case.status_changed` (on the `visa_case`; `detail.from`, `detail.to`, what the move stored, and `cancel_source: "sync"` or `by: "sync"` when
 the sync did it); `visa_case.updated` (`detail.changed` {field: {from, to}}); `visa_case.entry_recorded`, `visa_case.exit_recorded` (`detail.from`, `detail.to`);
-`passport.moved` (on the `person`, one line per passport; `detail.action`, `from_holder`, `to_holder`, `counterparty`, `location`, `passport_custody_id`, `person_document_id`).
+`passport.moved` (on the `person`, one line per passport; `detail.action`, `from_holder`, `to_holder`, `counterparty`, `location`, `passport_custody_id`, `person_document_id`, `batch_id`).
 
 ## Not built
 

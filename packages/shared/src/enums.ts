@@ -89,7 +89,7 @@ export type VisaStatus = (typeof VISA_STATUSES)[number];
 export const DOCUMENT_CHECK_STATUSES = ['missing', 'received', 'verified', 'rejected', 'waived'] as const;
 export type DocumentCheckStatus = (typeof DOCUMENT_CHECK_STATUSES)[number];
 
-export const PASSPORT_ACTIONS = ['received_from_customer', 'sent_to_partner', 'returned_from_partner', 'handed_to_guide', 'returned_to_customer', 'lost'] as const;
+export const PASSPORT_ACTIONS = ['received_from_customer', 'sent_to_partner', 'returned_from_partner', 'handed_to_guide', 'returned_to_customer', 'lost', 'stored'] as const;
 export type PassportAction = (typeof PASSPORT_ACTIONS)[number];
 
 export const ROOMING_PLAN_STATUSES = ['draft', 'published', 'sent_to_hotel', 'locked', 'superseded'] as const;

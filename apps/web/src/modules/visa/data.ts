@@ -1,7 +1,7 @@
 // The visa module's requests, typed from what apps/server/src/modules/visa answers (cases.ts, checks.ts, travel.ts, sync.ts).
 // Query keys start with 'visa'; every write invalidates them all, since a move shows up in the board, the lists and the case.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DepartureKind, DepartureStatus, DocumentCheckStatus, VisaStatus } from '@voyage/shared';
+import type { DepartureKind, DepartureStatus, DocumentCheckStatus, PassportAction, VisaStatus } from '@voyage/shared';
 import { api, type ListResult } from '../../core/api';
 
 export type VisaKind = 'umrah' | 'tourist' | 'schengen' | 'transit' | 'other';
@@ -376,5 +376,222 @@ export function useAutoVerify(departureId: string) {
   return useMutation({
     mutationFn: () => api.post<AutoVerifyResult>(`/departures/${departureId}/documents/auto-verify`),
     onSuccess: invalidate,
+  });
+}
+
+// ── Passports in custody (passports.ts) ──
+export type PassportHolder = 'agency' | 'partner' | 'guide' | 'customer' | 'lost' | 'none';
+export const PASSPORT_HOLDERS: readonly PassportHolder[] = ['agency', 'partner', 'guide', 'customer', 'lost', 'none'];
+
+/** One row of GET /passports: a person and where their passport is. The traveller fields come with a departure only. */
+export interface PassportRow {
+  person_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  first_name_ar: string | null;
+  last_name_ar: string | null;
+  nationality: string | null;
+  phone: string | null;
+  holder: PassportHolder;
+  last_action: PassportAction | null;
+  last_at: string | null;
+  counterparty: string | null;
+  location: string | null;
+  person_document_id: string | null;
+  passport_no: string | null;
+  passport_expires_on: string | null;
+  booking_traveller_id: string | null;
+  booking_id: string | null;
+  booking_ref: string | null;
+}
+
+export interface PassportList extends ListResult<PassportRow> {
+  /** One number per holder, whatever holder or place is filtered. */
+  counts: Record<PassportHolder, number>;
+  /** What each storage place holds, among the passports the agency has. `location: null`: no place written. */
+  places: { location: string | null; n: number }[];
+}
+
+export interface PassportFilters {
+  departure_id?: string;
+  q: string;
+  holder: PassportHolder | '';
+  location: string;
+  /** Held by the agency with no place written. */
+  without_location: boolean;
+  limit: number;
+  offset: number;
+}
+
+/** One line of passport_custody, as moves and the person's history answer it. */
+export interface CustodyLine {
+  id: string;
+  person_id: string;
+  person_document_id: string | null;
+  booking_traveller_id: string | null;
+  batch_id: string | null;
+  action: PassportAction;
+  holder: PassportHolder;
+  at: string;
+  location: string | null;
+  counterparty: string | null;
+  user_id: string | null;
+  user_name: string | null;
+  note: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  passport_no: string | null;
+  booking_ref: string | null;
+}
+
+export interface PassportMoveInput {
+  /** One of the two: persons (the agency's list) or the travellers of a departure (the line keeps the booking file). */
+  person_ids?: string[];
+  traveller_ids?: string[];
+  action: PassportAction;
+  counterparty?: string;
+  location?: string;
+  note?: string;
+}
+
+export interface PassportMoveResult {
+  action: PassportAction;
+  holder: PassportHolder;
+  batch_id: string;
+  moved: number;
+  ids: string[];
+  items: CustodyLine[];
+}
+
+/** One hand-over of GET /passports/batches: everything recorded in one action. */
+export interface PassportBatch {
+  batch_id: string;
+  action: PassportAction;
+  holder: PassportHolder;
+  at: string;
+  total: number;
+  counterparty: string | null;
+  location: string | null;
+  user_id: string | null;
+  user_name: string | null;
+  /** The first three names, "Last First". */
+  names: string[];
+}
+
+export interface CustodyHistory {
+  person: { id: string; first_name: string | null; last_name: string | null; first_name_ar: string | null; last_name_ar: string | null; phone: string | null };
+  current: { holder: PassportHolder; last_action: PassportAction | null; last_at: string | null; counterparty: string | null; location: string | null };
+  items: CustodyLine[];
+  total: number;
+}
+
+/** GET /passports/slip: what the hand-over slip prints. */
+export interface PassportSlip {
+  agency: { legal_name: string | null; trade_name: string; licence_type: string | null; licence_no: string | null; city: string | null; address: string | null; phone: string | null; email: string | null };
+  batch_id: string | null;
+  action: PassportAction;
+  direction: 'incoming' | 'outgoing';
+  counterparty: string | null;
+  location: string | null;
+  date: string;
+  handled_by: { id: string; full_name: string | null }[];
+  passports: {
+    passport_custody_id: string;
+    person_id: string;
+    first_name: string | null;
+    last_name: string | null;
+    first_name_ar: string | null;
+    last_name_ar: string | null;
+    nationality: string | null;
+    passport_no: string | null;
+    passport_expires_on: string | null;
+    booking_ref: string | null;
+    at: string;
+    note: string | null;
+  }[];
+  total: number;
+}
+
+function passportQuery(filters: PassportFilters): Record<string, string | number> {
+  const query: Record<string, string | number> = { limit: filters.limit, offset: filters.offset };
+  if (filters.departure_id) query.departure_id = filters.departure_id;
+  if (filters.q !== '') query.q = filters.q;
+  if (filters.holder !== '') query.holder = filters.holder;
+  if (filters.location !== '') query.location = filters.location;
+  if (filters.without_location) query.without_location = '1';
+  return query;
+}
+
+export function usePassports(filters: PassportFilters) {
+  return useQuery({
+    queryKey: [KEY, 'passports', filters],
+    queryFn: ({ signal }) => api.get<PassportList>('/passports', { query: passportQuery(filters), signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The travellers of one file of a departure: the family whose passports move together. */
+export function fetchFilePassports(departureId: string, bookingId: string): Promise<PassportList> {
+  return api.get<PassportList>('/passports', { query: { departure_id: departureId, booking_id: bookingId, limit: 500 } });
+}
+
+export function usePassportBatches(departureId: string | undefined, limit: number) {
+  return useQuery({
+    queryKey: [KEY, 'passport-batches', departureId ?? null, limit],
+    queryFn: ({ signal }) => api.get<ListResult<PassportBatch>>('/passports/batches', { query: departureId ? { departure_id: departureId, limit } : { limit }, signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCustodyHistory(personId: string | null) {
+  return useQuery({
+    queryKey: [KEY, 'custody', personId],
+    queryFn: ({ signal }) => api.get<CustodyHistory>(`/persons/${personId}/passport-custody`, { signal }),
+    enabled: personId !== null,
+  });
+}
+
+/** The slip of one hand-over (`batch`), or of lines picked by hand (`ids`, comma-separated). */
+export function usePassportSlip(pick: { batch: string } | { ids: string } | null) {
+  return useQuery({
+    queryKey: [KEY, 'slip', pick],
+    queryFn: ({ signal }) => api.get<PassportSlip>('/passports/slip', { query: { ...pick }, signal }),
+    enabled: pick !== null,
+  });
+}
+
+export function useMovePassports() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: PassportMoveInput) => api.post<PassportMoveResult>('/passports/moves', input),
+    onSuccess: invalidate,
+  });
+}
+
+/** The letterhead of printed documents (GET /agency, open to every signed-in user). */
+export interface AgencyIdentity {
+  trade_name: string;
+  legal_name: string | null;
+  address: string | null;
+  city: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  licence_type: string | null;
+  licence_no: string | null;
+  ice: string | null;
+  rc: string | null;
+  if_no: string | null;
+  patente: string | null;
+  cnss: string | null;
+  logo_attachment_id: string | null;
+  settings?: { document_footer?: string | null } | null;
+}
+
+export function useAgencyIdentity() {
+  return useQuery({
+    queryKey: [KEY, 'agency'],
+    queryFn: ({ signal }) => api.get<AgencyIdentity>('/agency', { signal }),
+    staleTime: 5 * 60_000,
   });
 }

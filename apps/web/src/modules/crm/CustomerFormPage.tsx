@@ -27,8 +27,10 @@ import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
 import { CIVILITIES, SEXES, useCreatePerson, usePerson, useUpdatePerson, type Civility, type DuplicateCandidate, type PersonCreateInput, type PersonDetail, type PersonInput, type Sex } from './data';
-import { compactNumber, fieldErrorsOf, isBirthDate, isEmail, isIdentityNumber, isPhone, personName, textOrNull } from './format';
+import { compactMrz, compactNumber, fieldErrorsOf, isBirthDate, isEmail, isIdentityNumber, isPhone, personName, textOrNull } from './format';
+import { nameFromStrip, type MrzReading } from './mrz';
 import { CountrySelect, DuplicateList, candidatesOf } from './parts';
+import { StripReading } from './StripReading';
 import './crm.css';
 
 interface FormValues {
@@ -60,6 +62,10 @@ interface FormValues {
   passport_expires_on: string;
   passport_issued_on: string;
   passport_issuing_country: string;
+  passport_mrz_line1: string;
+  passport_mrz_line2: string;
+  passport_surname_latin: string;
+  passport_given_names_latin: string;
 }
 
 type Errors = Partial<Record<keyof FormValues, string>>;
@@ -96,6 +102,10 @@ function emptyValues(homeBranch: string | null): FormValues {
     passport_expires_on: '',
     passport_issued_on: '',
     passport_issuing_country: 'MAR',
+    passport_mrz_line1: '',
+    passport_mrz_line2: '',
+    passport_surname_latin: '',
+    passport_given_names_latin: '',
   };
 }
 
@@ -135,6 +145,8 @@ const SERVER_FIELDS: Record<string, keyof FormValues> = {
   'passport.expires_on': 'passport_expires_on',
   'passport.issued_on': 'passport_issued_on',
   'passport.issuing_country': 'passport_issuing_country',
+  'passport.mrz_line1': 'passport_mrz_line1',
+  'passport.mrz_line2': 'passport_mrz_line2',
 };
 
 /** One page for both "new" (/customers/new) and "edit" (/customers/:id/edit). */
@@ -192,6 +204,31 @@ function CustomerForm({ id, initial }: { id?: string; initial: FormValues }) {
     setErrors((before) => ({ ...before, civility: undefined, sex: undefined }));
   };
 
+  // The strip names the person and the passport at once: both halves of the form are filled, for the user to read over.
+  const fillFromStrip = (read: MrzReading) => {
+    setValues((before) => {
+      const impliedSex = before.civility === '' ? undefined : SEX_OF_CIVILITY[before.civility];
+      return {
+        ...before,
+        last_name: nameFromStrip(read.surname) || before.last_name,
+        first_name: nameFromStrip(read.given_names) || before.first_name,
+        birth_date: read.birth_date ?? before.birth_date,
+        sex: read.sex ?? before.sex,
+        // A civility that says the other sex is taken off: the server refuses the contradiction.
+        civility: read.sex && impliedSex && impliedSex !== read.sex ? '' : before.civility,
+        nationality: /^[A-Z]{3}$/.test(read.nationality) ? read.nationality : before.nationality,
+        cin: before.cin === '' && read.nationality === 'MAR' && isIdentityNumber(read.personal_number) ? read.personal_number : before.cin,
+        passport_number: read.number,
+        passport_expires_on: read.expires_on ?? before.passport_expires_on,
+        passport_issuing_country: /^[A-Z]{3}$/.test(read.issuing_country) ? read.issuing_country : before.passport_issuing_country,
+        passport_surname_latin: read.surname,
+        passport_given_names_latin: read.given_names,
+      };
+    });
+    setErrors({});
+    toast.info(t('crm.strip.filled_person'));
+  };
+
   const check = (): Errors => {
     const found: Errors = {};
     const required = t('common.field.required');
@@ -210,6 +247,16 @@ function CustomerForm({ id, initial }: { id?: string; initial: FormValues }) {
       if (values.passport_expires_on === '') found.passport_expires_on = t('crm.error.passport_expiry_required');
       else if (values.passport_issued_on !== '' && values.passport_expires_on <= values.passport_issued_on) found.passport_expires_on = t('crm.error.expiry_after_issue');
       if (values.passport_issuing_country !== '' && !/^[A-Z]{3}$/.test(values.passport_issuing_country)) found.passport_issuing_country = t('crm.error.country');
+    }
+    if (isNew) {
+      for (const name of ['passport_mrz_line1', 'passport_mrz_line2'] as const) {
+        const line = compactMrz(values[name]);
+        if (line !== '' && !/^[A-Z0-9<]{44}$/.test(line)) found[name] = t('crm.error.mrz');
+      }
+      // The strip is stored with a passport: without a number there is no passport to store it on.
+      if (found.passport_number === undefined && values.passport_number.trim() === '' && (compactMrz(values.passport_mrz_line1) !== '' || compactMrz(values.passport_mrz_line2) !== '')) {
+        found.passport_number = t('crm.error.passport_number_required');
+      }
     }
     return found;
   };
@@ -291,6 +338,10 @@ function CustomerForm({ id, initial }: { id?: string; initial: FormValues }) {
         expires_on: values.passport_expires_on,
         issued_on: values.passport_issued_on === '' ? null : values.passport_issued_on,
         issuing_country: values.passport_issuing_country === '' ? null : values.passport_issuing_country,
+        ...(compactMrz(values.passport_mrz_line1) !== '' ? { mrz_line1: compactMrz(values.passport_mrz_line1) } : {}),
+        ...(compactMrz(values.passport_mrz_line2) !== '' ? { mrz_line2: compactMrz(values.passport_mrz_line2) } : {}),
+        ...(values.passport_surname_latin !== '' ? { surname_latin: values.passport_surname_latin } : {}),
+        ...(values.passport_given_names_latin !== '' ? { given_names_latin: values.passport_given_names_latin } : {}),
       };
     }
     if (force) input.force = true;
@@ -394,6 +445,15 @@ function CustomerForm({ id, initial }: { id?: string; initial: FormValues }) {
               <Field label={t('crm.field.issuing_country')} error={errors.passport_issuing_country}>
                 <CountrySelect optional value={values.passport_issuing_country} onChange={(code) => set('passport_issuing_country', code)} />
               </Field>
+              <Field label={t('crm.document.mrz_line1')} error={errors.passport_mrz_line1} hint={t('crm.strip.type_hint')} span="full">
+                <Input name="passport_mrz_line1" dir="ltr" value={values.passport_mrz_line1} onValueChange={(value) => set('passport_mrz_line1', value.toUpperCase())} maxLength={60} autoComplete="off" spellCheck={false} />
+              </Field>
+              <Field label={t('crm.document.mrz_line2')} error={errors.passport_mrz_line2} span="full">
+                <Input name="passport_mrz_line2" dir="ltr" value={values.passport_mrz_line2} onValueChange={(value) => set('passport_mrz_line2', value.toUpperCase())} maxLength={60} autoComplete="off" spellCheck={false} />
+              </Field>
+              <div className="bv-span-full">
+                <StripReading line1={values.passport_mrz_line1} line2={values.passport_mrz_line2} onFill={fillFromStrip} />
+              </div>
             </FormGrid>
           </Card>
         ) : null}

@@ -85,6 +85,19 @@ interface Values {
   document_footer: string;
   mahram_enabled: boolean;
   mahram_required_under_age: string;
+  /** One place per line. */
+  passport_storage_places: string;
+}
+
+const MAX_PLACES = 60;
+const MAX_PLACE_LENGTH = 60;
+
+/** The lines of the box, without the empty ones. */
+function placesOf(text: string): string[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
 }
 
 function valuesOf(agency: Agency, lang: Lang): Values {
@@ -120,6 +133,7 @@ function valuesOf(agency: Agency, lang: Lang): Values {
     document_footer: rules.document_footer,
     mahram_enabled: rules.mahram_required_under_age !== null,
     mahram_required_under_age: rules.mahram_required_under_age === null ? '' : String(rules.mahram_required_under_age),
+    passport_storage_places: rules.passport_storage_places.join('\n'),
   };
 }
 
@@ -135,6 +149,7 @@ function problemText(path: string, t: Translate): string | null {
   if (name === 'phone') return t('common.field.invalid_phone');
   if (name === 'email') return t('common.field.invalid_email');
   if (name === 'website') return t('settings.error.website');
+  if (name.startsWith('passport_storage_places')) return t('settings.error.places', { max: MAX_PLACES, length: MAX_PLACE_LENGTH });
   return null;
 }
 
@@ -174,6 +189,10 @@ function read(values: Values, t: Translate): { errors: Errors; profile: AgencyPr
     return value;
   };
   if (values.cash_alert_minor === null) errors['settings.cash_alert_minor'] = t('common.field.required');
+  const places = placesOf(values.passport_storage_places);
+  if (places.length > MAX_PLACES || places.some((place) => place.length > MAX_PLACE_LENGTH) || new Set(places.map((place) => place.toLowerCase())).size !== places.length) {
+    flag('settings.passport_storage_places');
+  }
 
   const rules: AgencySettings = {
     deposit_percent: whole('deposit_percent'),
@@ -190,6 +209,7 @@ function read(values: Values, t: Translate): { errors: Errors; profile: AgencyPr
     document_footer: values.document_footer.trim(),
     mahram_required_under_age: values.mahram_enabled ? whole('mahram_required_under_age') : null,
     passport_min_validity_months: whole('passport_min_validity_months'),
+    passport_storage_places: places,
   };
 
   const profile: AgencyProfileInput = {
@@ -217,7 +237,12 @@ function changesOf(agency: Agency, profile: AgencyProfileInput, rules: AgencySet
   const patch: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(profile)) if (value !== agency[name as keyof AgencyProfileInput]) patch[name] = value;
   const changed: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(rules)) if (value !== agency.settings[name as keyof AgencySettings]) changed[name] = value;
+  for (const [name, value] of Object.entries(rules)) {
+    const held = agency.settings[name as keyof AgencySettings];
+    // A list is compared by what it holds.
+    const same = Array.isArray(value) ? JSON.stringify(value) === JSON.stringify(held) : value === held;
+    if (!same) changed[name] = value;
+  }
   if (Object.keys(changed).length > 0) patch.settings = changed;
   return patch as AgencyPatch;
 }
@@ -473,6 +498,9 @@ function AgencyEditor({ agency }: { agency: Agency }) {
               />
             </Field>
             {values.mahram_enabled ? whole('mahram_required_under_age', t('settings.unit.years')) : null}
+            <Field label={t('settings.rules.passport_storage_places')} error={errors['settings.passport_storage_places']} span="full" hint={t('settings.rules.passport_storage_places.help')}>
+              <Textarea name="passport_storage_places" value={values.passport_storage_places} onValueChange={(value) => set('passport_storage_places', value)} rows={4} />
+            </Field>
           </FormGrid>
         </Card>
 

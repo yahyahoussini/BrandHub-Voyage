@@ -153,6 +153,10 @@ export interface PassportInput {
   expires_on: string;
   issuing_country?: string | null;
   issued_on?: string | null;
+  surname_latin?: string;
+  given_names_latin?: string;
+  mrz_line1?: string;
+  mrz_line2?: string;
 }
 
 export interface PersonCreateInput extends PersonInput {

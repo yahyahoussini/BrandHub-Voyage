@@ -36,6 +36,7 @@ Anything else is refused with 400 `validation`: `status`, `slug`, the plan, `def
 | `document_footer` | text ≤ 1000 |
 | `mahram_required_under_age` | integer 1–120, or null (no rule) |
 | `passport_min_validity_months` | integer 0–24 |
+| `passport_storage_places` | list of at most 60 names (1–60 characters each, no name twice whatever the capitals): where the agency keeps the passports it holds (safe, cupboard A, box 3). Empty: the place is written by hand |
 
 Beside the row: `settings_defaults` (the product's defaults, to show "default: 50 %"), `subscription`
 (`{ status, starts_on, ends_on, plan_code, plan_name, max_users, max_branches }` for the period covering today, or `null`; read-only, set by BrandHub),

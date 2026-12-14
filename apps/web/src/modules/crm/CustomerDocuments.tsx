@@ -43,14 +43,18 @@ import {
   usePassportCheck,
   useRemoveScan,
   useSaveDocument,
+  useUpdatePerson,
   type DocumentInput,
   type PassportCheck,
   type PassportCheckReason,
   type PersonDetail,
   type PersonDocument,
+  type PersonInput,
 } from './data';
 import { compactMrz, compactNumber, fieldErrorsOf, isIdentityNumber, personName, textOrNull } from './format';
-import { CountrySelect, Ltr } from './parts';
+import { sameStripName, type MrzReading } from './mrz';
+import { CountrySelect, Ltr, countryName } from './parts';
+import { StripReading, readStrip } from './StripReading';
 
 const REASON_TONE: Record<PassportCheckReason, Tone> = { no_passport: 'danger', no_expiry_date: 'warn', expired: 'danger', expires_too_soon: 'warn' };
 
@@ -271,12 +275,29 @@ interface DocumentValues {
 
 type DocumentErrors = Partial<Record<keyof DocumentValues, string>>;
 
+/** What the strip says of the person that their record does not: an empty field to fill, or a value that differs. */
+interface RecordGap {
+  field: 'birth_date' | 'sex' | 'nationality';
+  onRecord: string | null;
+  onStrip: string;
+}
+
+function recordGaps(person: PersonDetail, reading: MrzReading): RecordGap[] {
+  const gaps: RecordGap[] = [];
+  if (reading.birth_date && reading.checks.birth_date && person.birth_date !== reading.birth_date) gaps.push({ field: 'birth_date', onRecord: person.birth_date, onStrip: reading.birth_date });
+  if (reading.sex && person.sex !== reading.sex) gaps.push({ field: 'sex', onRecord: person.sex, onStrip: reading.sex });
+  const nationality = person.nationality?.trim() || null;
+  if (/^[A-Z]{3}$/.test(reading.nationality) && nationality !== reading.nationality) gaps.push({ field: 'nationality', onRecord: nationality, onStrip: reading.nationality });
+  return gaps;
+}
+
 function DocumentDialog({ person, document, onClose }: { person: PersonDetail; document: PersonDocument | null; onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const toast = useToast();
   const say = useErrorText();
   const formId = useId();
   const save = useSaveDocument(person.id, document?.id);
+  const updatePerson = useUpdatePerson(person.id);
   const [idempotencyKey] = useState(newIdempotencyKey);
   const firstPassport = !person.documents.some((existing) => existing.kind === 'passport');
   const [values, setValues] = useState<DocumentValues>({
@@ -295,7 +316,32 @@ function DocumentDialog({ person, document, onClose }: { person: PersonDetail; d
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<DocumentErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
+  // Whether the record follows the strip: undefined until the user says, then their word.
+  const [followStrip, setFollowStrip] = useState<boolean | undefined>(undefined);
   const isPassport = values.kind === 'passport';
+  const reading = isPassport ? readStrip(values.mrz_line1, values.mrz_line2) : undefined;
+  const gaps = reading?.valid ? recordGaps(person, reading) : [];
+  // Filling an empty field is offered ticked; replacing what the record says is the user's move.
+  const updatesRecord = gaps.length > 0 && (followStrip ?? gaps.every((gap) => gap.onRecord === null));
+  const wording = (gap: RecordGap, value: string | null): string => {
+    if (value === null) return t('crm.strip.record_empty');
+    if (gap.field === 'birth_date') return formatDate(value, lang, 'short');
+    if (gap.field === 'sex') return t(`crm.sex.${value}`);
+    return countryName(value, lang);
+  };
+
+  const fillFromStrip = (read: MrzReading) => {
+    setValues((before) => ({
+      ...before,
+      number: read.number,
+      expires_on: read.expires_on ?? before.expires_on,
+      issuing_country: /^[A-Z]{3}$/.test(read.issuing_country) ? read.issuing_country : before.issuing_country,
+      surname_latin: read.surname,
+      given_names_latin: read.given_names,
+    }));
+    setErrors({});
+    toast.info(t('crm.strip.filled'));
+  };
 
   const set = <K extends keyof DocumentValues>(name: K, value: DocumentValues[K]) => {
     setValues((before) => ({ ...before, [name]: value }));
@@ -352,6 +398,19 @@ function DocumentDialog({ person, document, onClose }: { person: PersonDetail; d
           if (scanError) {
             toast.error(scanError);
             toast.warning(t('crm.document.saved_without_scan'));
+          }
+          if (updatesRecord) {
+            const patch: Partial<PersonInput> = {};
+            for (const gap of gaps) {
+              if (gap.field === 'sex') patch.sex = gap.onStrip as PersonInput['sex'];
+              else patch[gap.field] = gap.onStrip;
+            }
+            // The passport is saved either way; a record the server refuses to change is said, not hidden.
+            // The dialog closes now, so the answer is awaited as a promise: a closed dialog hears no mutation callback.
+            updatePerson.mutateAsync(patch).then(
+              () => toast.success(t('crm.strip.record_updated')),
+              (error: unknown) => toast.error(error),
+            );
           }
           onClose();
         },
@@ -428,6 +487,29 @@ function DocumentDialog({ person, document, onClose }: { person: PersonDetail; d
               <Field label={t('crm.document.mrz_line2')} error={errors.mrz_line2} span="full">
                 <Input name="mrz_line2" dir="ltr" value={values.mrz_line2} onValueChange={(value) => set('mrz_line2', value.toUpperCase())} maxLength={60} autoComplete="off" spellCheck={false} />
               </Field>
+              {reading !== undefined ? (
+                <div className="bv-span-full">
+                  <StripReading line1={values.mrz_line1} line2={values.mrz_line2} onFill={fillFromStrip}>
+                    {(read) => (
+                      <>
+                        {sameStripName(read.surname, person.last_name) && sameStripName(read.given_names, person.first_name) ? null : (
+                          <Alert tone="info">{t('crm.strip.name_differs', { strip: `${read.surname} ${read.given_names}`.trim(), record: `${person.last_name} ${person.first_name}`.trim() })}</Alert>
+                        )}
+                        {gaps.length > 0 ? (
+                          <div className="crm-strip__record">
+                            <ul className="crm-strip__failed">
+                              {gaps.map((gap) => (
+                                <li key={gap.field}>{t('crm.strip.gap', { field: t(`crm.field.${gap.field}`), record: wording(gap, gap.onRecord), strip: wording(gap, gap.onStrip) })}</li>
+                              ))}
+                            </ul>
+                            <Checkbox checked={updatesRecord} onChange={setFollowStrip} label={t('crm.strip.update_record')} description={t('crm.strip.update_record_hint')} />
+                          </div>
+                        ) : null}
+                      </>
+                    )}
+                  </StripReading>
+                </div>
+              ) : null}
             </>
           ) : null}
           <Field label={t('common.notes')} error={errors.notes} span="full">

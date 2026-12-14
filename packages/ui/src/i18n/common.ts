@@ -582,6 +582,7 @@ const ENUMS: EnumLabels = {
     handed_to_guide: ["Remis à l'accompagnateur", 'سُلّم للمرافق', 'Handed to the guide'],
     returned_to_customer: ['Rendu au client', 'أُعيد إلى الزبون', 'Returned to the customer'],
     lost: ['Perdu', 'ضائع', 'Lost'],
+    stored: ["Rangé à l'agence", 'حُفظ في الوكالة', 'Put away at the agency'],
   },
   rooming_plan_status: {
     draft: ['Brouillon', 'مسودة', 'Draft'],

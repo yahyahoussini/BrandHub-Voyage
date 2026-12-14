@@ -125,6 +125,23 @@ describe('settings: /agency', () => {
     expect(await journal(a, 'agency.settings_updated')).toHaveLength(2);
   });
 
+  it('keeps the list of places where passports are stored, trimmed, and journals it only when it changes', async () => {
+    const b = await makeAgency();
+    expect((await b.api.get('/agency')).body.settings.passport_storage_places).toEqual([]);
+    const saved = await b.api.patch('/agency', { settings: { passport_storage_places: [' Coffre ', 'Armoire 2', 'خزانة'] } });
+    expect(saved.status).toBe(200);
+    expect(saved.body.settings.passport_storage_places).toEqual(['Coffre', 'Armoire 2', 'خزانة']);
+    expect((await b.api.get('/auth/me')).body.agency.settings.passport_storage_places).toEqual(['Coffre', 'Armoire 2', 'خزانة']);
+    const lines = await journal(b, 'agency.settings_updated');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].detail.changed.passport_storage_places).toEqual({ from: [], to: ['Coffre', 'Armoire 2', 'خزانة'] });
+    // The same list sent again is not a change; another order is.
+    await b.api.patch('/agency', { settings: { passport_storage_places: ['Coffre', 'Armoire 2', 'خزانة'] } });
+    expect(await journal(b, 'agency.settings_updated')).toHaveLength(1);
+    await b.api.patch('/agency', { settings: { passport_storage_places: ['Armoire 2', 'Coffre'] } });
+    expect(await journal(b, 'agency.settings_updated')).toHaveLength(2);
+  });
+
   it('keeps both changes when two people save different rules at the same moment', async () => {
     const b = await makeAgency();
     const [one, two] = await Promise.all([b.api.patch('/agency', { settings: { quote_valid_days: 10 } }), b.api.patch('/agency', { settings: { option_hold_hours: 24 } })]);
@@ -149,6 +166,10 @@ describe('settings: /agency', () => {
       { stamp_duty_cash_enabled: 'yes' },
       { cash_alert_minor: 10.5 },
       { passport_min_validity_months: -1 },
+      { passport_storage_places: 'Coffre' },
+      { passport_storage_places: ['Coffre', ''] },
+      { passport_storage_places: ['Coffre', 'coffre'] },
+      { passport_storage_places: ['x'.repeat(61)] },
       { mahram_required_under_age: 0 },
       { not_a_rule: 1 },
     ];

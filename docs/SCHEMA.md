@@ -3,7 +3,7 @@
 <!-- Written by `npm run schema-doc` from the database itself. Do not edit by hand: change a migration, or the
      descriptions in apps/server/src/tools/schema-doc.ts, then run the command again. -->
 
-PostgreSQL 16. 77 tables in 10 areas, 4 views, 27 migration files (the last one: `0200_person_import.sql`).
+PostgreSQL 16. 77 tables in 10 areas, 4 views, 28 migration files (the last one: `0210_passport_storage.sql`).
 This file is written by a command from the database itself, so it says what the schema is, not what it was meant to be.
 Why the schema has this shape (how agencies work in Morocco, what was left out on purpose) is in
 [build/SCHEMA-AND-DECISIONS.md](build/SCHEMA-AND-DECISIONS.md); the decisions are in [DECISIONS.md](DECISIONS.md).
@@ -1432,13 +1432,14 @@ Agency wall: yes. The agency side may read, add and change rows, never delete th
 | `person_id` | uuid | yes |  | → `person` |
 | `person_document_id` | uuid |  |  | → `person_document` |
 | `booking_traveller_id` | uuid |  |  | → `booking_traveller`, emptied when it is removed |
-| `action` | text | yes |  | one of: received_from_customer, sent_to_partner, returned_from_partner, handed_to_guide, returned_to_customer, lost |
+| `action` | text | yes |  | one of: received_from_customer, sent_to_partner, returned_from_partner, handed_to_guide, returned_to_customer, lost, stored |
 | `at` | timestamp with time zone | yes | `now()` |  |
 | `location` | text |  |  |  |
 | `counterparty` | text |  |  |  |
 | `user_id` | uuid |  |  | → `app_user` |
 | `note` | text |  |  |  |
 | `created_at` | timestamp with time zone | yes | `now()` |  |
+| `batch_id` | uuid |  |  |  |
 
 ## Rooming
 

@@ -136,3 +136,79 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Passports in custody. */
+.visa-row-actions {
+  display: inline-flex;
+  gap: var(--bv-space-1);
+  align-items: center;
+}
+.visa-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+}
+.visa-passport-names {
+  margin: 0;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+}
+.visa-custody {
+  display: grid;
+  gap: var(--bv-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.visa-custody__line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+  padding-inline-start: var(--bv-space-3);
+  border-inline-start: 2px solid var(--bv-line-strong);
+}
+
+/* The hand-over slip. */
+.visa-slip__lang {
+  display: block;
+}
+.visa-slip__statement {
+  margin-block: 0 var(--bv-space-3);
+}
+.visa-slip__table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 10pt;
+}
+.visa-slip__table th,
+.visa-slip__table td {
+  padding: var(--bv-space-2);
+  border: 1px solid var(--bv-line-strong);
+  text-align: start;
+  vertical-align: top;
+}
+.visa-slip__table th {
+  font-size: 8.5pt;
+  font-weight: var(--bv-weight-medium);
+}
+.visa-slip__note {
+  display: block;
+  font-size: 8.5pt;
+  color: var(--bv-muted);
+}
+.visa-slip__total {
+  margin-block: var(--bv-space-3) 0;
+  font-weight: var(--bv-weight-medium);
+}
+.visa-slip__party {
+  display: block;
+  margin-block-start: var(--bv-space-2);
+  font-weight: var(--bv-weight-regular, 400);
+}
+.visa-slip__sign {
+  display: block;
+  margin-block-start: 18mm;
+  font-size: 8pt;
+  font-weight: var(--bv-weight-regular, 400);
+  color: var(--bv-muted);
+}

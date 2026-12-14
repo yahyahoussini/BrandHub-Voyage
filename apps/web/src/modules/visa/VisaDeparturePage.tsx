@@ -266,6 +266,9 @@ function Board({ data }: { data: DepartureVisas }) {
             <Button variant="ghost" icon="departure" to={`/departures/${departure.id}`}>
               {t('visa.departure.open')}
             </Button>
+            <Button icon="passport" to={`/visa/${departure.id}/passports`}>
+              {t('visa.passports.title')}
+            </Button>
             {mayWrite ? (
               <Menu
                 label={t('common.actions')}

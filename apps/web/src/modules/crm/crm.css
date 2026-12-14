@@ -289,3 +289,85 @@
 .crm-import-sentence {
   display: block;
 }
+
+/* What a passport's strip says, under the two typed lines. */
+.crm-strip {
+  display: grid;
+  gap: var(--bv-space-3);
+  padding: var(--bv-space-4);
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-control);
+  background: var(--bv-ground);
+}
+
+.crm-strip__failed {
+  margin: 0;
+  padding-inline-start: var(--bv-space-5);
+}
+
+.crm-strip__record {
+  display: grid;
+  gap: var(--bv-space-2);
+}
+
+/* The identity photo on the customer's page, and its cropping frame. */
+.crm-photo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-4);
+  align-items: flex-start;
+}
+
+.crm-photo__frame {
+  display: grid;
+  place-items: center;
+  width: 120px;
+  min-height: 120px;
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-sm);
+  background: var(--bv-card);
+  overflow: hidden;
+}
+
+.crm-photo__frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.crm-photo-crop {
+  display: grid;
+  grid-template-columns: minmax(180px, 280px) minmax(0, 1fr);
+  gap: var(--bv-space-5);
+  align-items: start;
+}
+
+.crm-photo-crop__frame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 2px solid var(--bv-line-strong);
+  border-radius: var(--bv-radius-sm);
+  background: var(--bv-card);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.crm-photo-crop__frame img {
+  position: absolute;
+  max-width: none;
+  height: auto;
+  pointer-events: none;
+}
+
+.crm-range {
+  width: 100%;
+  accent-color: var(--bv-blue);
+}
+
+@media (max-width: 640px) {
+  .crm-photo-crop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

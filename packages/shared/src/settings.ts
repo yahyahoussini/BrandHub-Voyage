@@ -27,6 +27,8 @@ export interface AgencySettings {
   mahram_required_under_age: number | null;
   /** Passport must stay valid this many months after the return date. */
   passport_min_validity_months: number;
+  /** Where the agency keeps the passports it holds (safe, cupboard, box 1…): the list offered when a passport is received or put away. */
+  passport_storage_places: string[];
 }
 
 export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
@@ -44,6 +46,7 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   document_footer: '',
   mahram_required_under_age: null,
   passport_min_validity_months: 6,
+  passport_storage_places: [],
 };
 
 export function resolveSettings(stored: Partial<AgencySettings> | null | undefined): AgencySettings {

@@ -1,6 +1,7 @@
 // The passports the agency keeps for its customers. Every hand-over is one line of passport_custody; the last line
 // of a person says where their passport is (v_passport_location). The rules here keep that chain unbroken:
 // nothing leaves the agency that the agency does not hold, and nothing is received twice.
+import { randomUUID } from 'node:crypto';
 import { PASSPORT_ACTIONS, type PassportAction } from '@voyage/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -23,9 +24,10 @@ const HOLDER_AFTER: Record<PassportAction, Holder> = {
   handed_to_guide: 'guide',
   returned_to_customer: 'customer',
   lost: 'lost',
+  stored: 'agency',
 };
 /** The agency must hold the passport to do these. */
-const NEEDS_CUSTODY: readonly PassportAction[] = ['sent_to_partner', 'handed_to_guide', 'returned_to_customer'];
+const NEEDS_CUSTODY: readonly PassportAction[] = ['sent_to_partner', 'handed_to_guide', 'returned_to_customer', 'stored'];
 /** A passport the agency already holds cannot come in again. */
 const INCOMING: readonly PassportAction[] = ['received_from_customer', 'returned_from_partner'];
 /** Who has it must be written down when it leaves for someone who is not its owner. */
@@ -40,6 +42,7 @@ const ACTION_TEXT: Record<PassportAction, string> = {
   handed_to_guide: 'remis au guide',
   returned_to_customer: 'rendu au client',
   lost: 'déclaré perdu',
+  stored: 'rangé',
 };
 
 const zPlace = z.string().trim().max(200).nullish().transform((v) => (v === '' ? null : v));
@@ -54,13 +57,23 @@ const movesBody = z.strictObject({
 
 const listQuery = zListQuery.extend({
   departure_id: zId.optional(),
+  booking_id: zId.optional(),
   holder: z.enum(HOLDERS).optional(),
+  location: z.string().trim().min(1).max(200).optional(),
+  /** `1`: the passports the agency holds with no place written. */
+  without_location: z.literal('1').optional(),
 });
 
-const slipQuery = z.object({ ids: z.string().min(1).max(20_000) });
+const batchesQuery = z.object({
+  departure_id: zId.optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(30),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+const slipQuery = z.object({ ids: z.string().min(1).max(20_000).optional(), batch: zId.optional() });
 
 // One custody line with the person, the passport that moved (else the newest on file) and who recorded it.
-const LINE_SELECT = `SELECT pc.id, pc.person_id, pc.person_document_id, pc.booking_traveller_id, pc.action, pc.at, pc.location, pc.counterparty, pc.user_id, pc.note, pc.created_at,
+const LINE_SELECT = `SELECT pc.id, pc.person_id, pc.person_document_id, pc.booking_traveller_id, pc.batch_id, pc.action, pc.at, pc.location, pc.counterparty, pc.user_id, pc.note, pc.created_at,
        u.full_name AS user_name,
        p.first_name, p.last_name, p.first_name_ar, p.last_name_ar, p.nationality, p.phone,
        coalesce(moved.number, pass.number) AS passport_no, coalesce(moved.expires_on, pass.expires_on) AS passport_expires_on,
@@ -87,6 +100,8 @@ export function registerPassportRoutes(app: FastifyInstance): void {
       if (NEEDS_COUNTERPARTY.includes(action) && !body.counterparty) {
         throw ruleViolation('counterparty_required', action === 'handed_to_guide' ? 'Say which guide takes the passports.' : 'Say which partner the passports are sent to.');
       }
+      // Putting a passport away is nothing but its new place.
+      if (action === 'stored' && !body.location) throw ruleViolation('location_required', 'Say where the passports are put away.');
 
       // Who is concerned: one line per person, whatever was sent.
       const people = new Map<string, { person_id: string; traveller_id: string | null }>();
@@ -131,9 +146,11 @@ export function registerPassportRoutes(app: FastifyInstance): void {
 
       // A passport that comes back without a name on the line comes back from whoever had it.
       const counterpartyOf = (personId: string): string | null => body.counterparty ?? (action === 'returned_from_partner' ? (holderOf.get(personId)?.counterparty ?? null) : null);
+      // One id for everything recorded here: the family's or the group's slip is found again by it.
+      const batchId = randomUUID();
       const inserted = await ctx.db.query<{ id: string; person_id: string }>(
-        `INSERT INTO passport_custody (agency_id, person_id, person_document_id, booking_traveller_id, action, at, location, counterparty, user_id, note)
-         SELECT $1, m.person_id, m.document_id, m.traveller_id, $6, clock_timestamp(), $7, m.counterparty, $8, $9
+        `INSERT INTO passport_custody (agency_id, person_id, person_document_id, booking_traveller_id, action, at, location, counterparty, user_id, note, batch_id)
+         SELECT $1, m.person_id, m.document_id, m.traveller_id, $6, clock_timestamp(), $7, m.counterparty, $8, $9, $10
          FROM unnest($2::uuid[], $3::uuid[], $4::uuid[], $5::text[]) AS m(person_id, document_id, traveller_id, counterparty)
          RETURNING id, person_id`,
         [
@@ -146,19 +163,21 @@ export function registerPassportRoutes(app: FastifyInstance): void {
           body.location ?? null,
           ctx.userId,
           body.note ?? null,
+          batchId,
         ],
       );
       const lineOf = new Map(inserted.map((l) => [l.person_id, l.id]));
 
       for (const p of persons) {
         const before = holder(p.id);
-        await ctx.audit('passport.moved', 'person', p.id, `Passeport de ${displayName(p)} : ${ACTION_TEXT[action]}${counterpartyOf(p.id) ? ` (${counterpartyOf(p.id)})` : ''}`, {
+        await ctx.audit('passport.moved', 'person', p.id, `Passeport de ${displayName(p)} : ${ACTION_TEXT[action]}${counterpartyOf(p.id) ? ` (${counterpartyOf(p.id)})` : ''}${action === 'stored' ? ` (${body.location})` : ''}`, {
           action,
           from_holder: before,
           to_holder: HOLDER_AFTER[action],
           counterparty: counterpartyOf(p.id),
           location: body.location ?? null,
           passport_custody_id: lineOf.get(p.id),
+          batch_id: batchId,
           person_document_id: p.passport_id,
         });
         if (action === 'lost') {
@@ -179,7 +198,7 @@ export function registerPassportRoutes(app: FastifyInstance): void {
       }
 
       const items = await ctx.db.query(`${LINE_SELECT} WHERE pc.id = ANY($1::uuid[]) ORDER BY p.last_name, p.first_name, pc.id`, [inserted.map((l) => l.id)]);
-      return { action, holder: HOLDER_AFTER[action], moved: items.length, ids: items.map((i) => i.id as string), items: items.map(lineOut) };
+      return { action, holder: HOLDER_AFTER[action], batch_id: batchId, moved: items.length, ids: items.map((i) => i.id as string), items: items.map(lineOut) };
     },
   });
 
@@ -204,9 +223,15 @@ export function registerPassportRoutes(app: FastifyInstance): void {
         traveller = 't.booking_traveller_id, t.booking_id, t.booking_ref';
       } else {
         if (query.holder === 'none') throw badRequest('holder=none needs departure_id: it lists the travellers of a departure whose passport was never handled');
+        if (query.booking_id) throw badRequest('booking_id needs departure_id: it narrows a departure to the travellers of one file');
         from = 'FROM v_passport_location loc JOIN person p ON p.id = loc.person_id';
       }
       let where = 'true';
+      // One file of the departure: the family that hands its passports over together.
+      if (query.booking_id) {
+        params.push(query.booking_id);
+        where += ` AND t.booking_id = $${params.length}`;
+      }
       if (query.q) {
         params.push(`%${query.q.toLowerCase().replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`);
         where += ` AND (p.search_text LIKE $${params.length} OR EXISTS (SELECT 1 FROM person_document pd WHERE pd.person_id = p.id AND pd.kind = 'passport' AND lower(pd.number) LIKE $${params.length}))`;
@@ -214,11 +239,22 @@ export function registerPassportRoutes(app: FastifyInstance): void {
       const counted = await ctx.db.query<{ holder: Holder; n: number }>(`SELECT coalesce(loc.holder, 'none') AS holder, count(*)::int AS n ${from} WHERE ${where} GROUP BY 1`, params);
       const counts = Object.fromEntries(HOLDERS.map((h) => [h, 0])) as Record<Holder, number>;
       for (const c of counted) counts[c.holder] = c.n;
+      // What each storage place holds, among the passports the agency has: the shelves at a glance, whatever is filtered below.
+      const places = await ctx.db.query<{ location: string | null; n: number }>(
+        `SELECT loc.location, count(*)::int AS n ${from} WHERE ${where} AND loc.holder = 'agency' GROUP BY loc.location ORDER BY loc.location NULLS LAST`,
+        params,
+      );
       if (query.holder) {
         params.push(query.holder);
         where += ` AND coalesce(loc.holder, 'none') = $${params.length}`;
       }
-      const total = query.holder ? counts[query.holder] : HOLDERS.reduce((sum, h) => sum + counts[h], 0);
+      if (query.location) {
+        params.push(query.location.toLowerCase());
+        where += ` AND lower(loc.location) = $${params.length}`;
+      }
+      if (query.without_location) where += ` AND loc.holder = 'agency' AND loc.location IS NULL`;
+      let total = query.holder ? counts[query.holder] : HOLDERS.reduce((sum, h) => sum + counts[h], 0);
+      if (query.location || query.without_location || query.booking_id) total = (await ctx.db.scalar<number>(`SELECT count(*)::int ${from} WHERE ${where}`, params)) ?? 0;
       const items = await ctx.db.query(
         `SELECT p.id AS person_id, p.first_name, p.last_name, p.first_name_ar, p.last_name_ar, p.nationality, p.phone,
                 coalesce(loc.holder, 'none') AS holder, loc.last_action, loc.last_at, loc.counterparty, loc.location,
@@ -232,7 +268,38 @@ export function registerPassportRoutes(app: FastifyInstance): void {
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, query.limit, query.offset],
       );
-      return { items, total, counts };
+      return { items, total, counts, places };
+    },
+  });
+
+  route(app, {
+    // The hand-overs, newest first: what was recorded in one action is one line here, and its slip can be printed again.
+    method: 'GET', url: '/passports/batches', permission: 'visa.read', query: batchesQuery,
+    handler: async (ctx, { query }) => {
+      const params: unknown[] = [];
+      let where = 'pc.batch_id IS NOT NULL';
+      if (query.departure_id) {
+        const departure = await loadDeparture(ctx, query.departure_id);
+        params.push(departure.id);
+        where += ` AND pc.person_id IN (SELECT bt.person_id FROM booking_traveller bt JOIN booking b ON b.id = bt.booking_id WHERE b.departure_id = $${params.length})`;
+      }
+      const total = (await ctx.db.scalar<number>(`SELECT count(DISTINCT pc.batch_id)::int FROM passport_custody pc WHERE ${where}`, params)) ?? 0;
+      const items = await ctx.db.query(
+        `SELECT pc.batch_id, min(pc.action) AS action, min(pc.at) AS at, count(*)::int AS total,
+                CASE WHEN count(DISTINCT coalesce(lower(pc.counterparty), '')) = 1 THEN min(pc.counterparty) END AS counterparty,
+                CASE WHEN count(DISTINCT coalesce(lower(pc.location), '')) = 1 THEN min(pc.location) END AS location,
+                min(pc.user_id::text)::uuid AS user_id, min(u.full_name) AS user_name,
+                (array_agg(trim(coalesce(p.last_name, '') || ' ' || coalesce(p.first_name, '')) ORDER BY p.last_name, p.first_name, p.id))[1:3] AS names
+         FROM passport_custody pc
+         JOIN person p ON p.id = pc.person_id
+         LEFT JOIN app_user u ON u.id = pc.user_id
+         WHERE ${where}
+         GROUP BY pc.batch_id
+         ORDER BY min(pc.at) DESC, pc.batch_id
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, query.limit, query.offset],
+      );
+      return { items: items.map((row) => ({ ...row, holder: HOLDER_AFTER[row.action as PassportAction] })), total };
     },
   });
 
@@ -251,16 +318,19 @@ export function registerPassportRoutes(app: FastifyInstance): void {
     // What a hand-over slip prints: one movement, one counterparty, one day, the passports and who signs for the agency.
     method: 'GET', url: '/passports/slip', permission: 'visa.read', query: slipQuery,
     handler: async (ctx, { query }) => {
-      const ids = parseIdList(query.ids);
+      if ((query.ids === undefined) === (query.batch === undefined)) throw badRequest('Give ids or batch, one of the two');
+      const ids = query.ids === undefined ? null : parseIdList(query.ids);
       const lines = await ctx.db.query(
         `SELECT l.*, (l.at AT TIME ZONE ag.timezone)::date::text AS day
-         FROM (${LINE_SELECT} WHERE pc.id = ANY($1::uuid[])) l, agency ag
+         FROM (${LINE_SELECT} WHERE ${ids ? 'pc.id = ANY($1::uuid[])' : 'pc.batch_id = $1'}) l, agency ag
          WHERE ag.id = $2
          ORDER BY l.last_name, l.first_name, l.id`,
-        [ids, ctx.agencyId],
+        [ids ?? query.batch, ctx.agencyId],
       );
-      if (lines.length !== ids.length) throw notFound('Passport movement');
+      if (ids ? lines.length !== ids.length : lines.length === 0) throw notFound('Passport movement');
       const first = lines[0] as Row;
+      // Changing shelf is not a hand-over: nobody signs for it.
+      if (lines.some((l) => l.action === 'stored')) throw ruleViolation('no_slip', 'Putting a passport away inside the agency is not a hand-over: it has no slip.');
       const same = (key: string) => lines.every((l) => (l[key] ?? '').toString().toLowerCase() === (first[key] ?? '').toString().toLowerCase());
       const mixed = ['action', 'counterparty', 'day'].filter((key) => !same(key));
       if (mixed.length > 0) {
@@ -270,6 +340,7 @@ export function registerPassportRoutes(app: FastifyInstance): void {
       const signers = [...new Map(lines.filter((l) => l.user_id).map((l) => [l.user_id as string, { id: l.user_id as string, full_name: l.user_name as string | null }])).values()];
       return {
         agency,
+        batch_id: lines.every((l) => l.batch_id && l.batch_id === first.batch_id) ? first.batch_id : null,
         action: first.action,
         // Who hands over and who receives, for the two signature boxes of the slip.
         direction: INCOMING.includes(first.action) ? 'incoming' : 'outgoing',

@@ -362,7 +362,7 @@ describe('visa follow-up', () => {
     // The right to read visas is enough: the departures module is not asked.
     const { router, user } = open('/visa', ['visa.read']);
     expect(await screen.findByText('Omra Ramadan 2027')).toBeTruthy();
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Par départ', 'Tous les dossiers visa']);
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Par départ', 'Tous les dossiers visa', 'Passeports']);
     const row = rowOf('Omra Ramadan 2027');
     expect(within(row).getByText('2 à préparer')).toBeTruthy();
     expect(within(row).getByText('1 déposé')).toBeTruthy();
@@ -488,11 +488,16 @@ describe('visa texts', () => {
       ...['saudi_company_missing', 'saudi_company_wrong_kind', 'saudi_company_inactive', 'nusuk_contract_missing', 'nusuk_contract_wrong_kind', 'nusuk_contract_other_company', 'nusuk_contract_not_active', 'nusuk_contract_not_covering_dates'].map((gap) => `visa.chain.${gap}`),
       ...['enter_by_before_departure', 'stay_exceeds_visa'].map((code) => `visa.board_warning.${code}`),
       ...['approval_details_required', 'submission_details_required'].map((code) => `visa.rule.${code}_list`),
+      ...['received_from_customer', 'returned_from_partner', 'stored', 'sent_to_partner', 'handed_to_guide', 'returned_to_customer', 'lost'].map((action) => `visa.passports.action.${action}`),
+      ...['agency', 'partner', 'guide', 'customer', 'lost', 'none'].map((holder) => `visa.passports.holder.${holder}`),
+      // A change of shelf has no slip, so no sentence for it.
+      ...['received_from_customer', 'returned_from_partner', 'sent_to_partner', 'handed_to_guide', 'returned_to_customer', 'lost'].map((action) => `visa.slip.statement.${action}`),
+      ...['agency', 'customer', 'partner', 'guide'].map((side) => `visa.slip.side.${side}`),
     ];
     const codes = [
       'requirement_in_use', 'departure_locked', 'not_travelling', 'check_not_applicable', 'note_required', 'document_not_of_traveller', 'document_wrong_kind', 'bad_status', 'documents_incomplete',
       'chain_incomplete', 'submission_details_required', 'approval_details_required', 'reason_required', 'date_in_future', 'bulk_refused', 'case_closed', 'supplier_from_departure', 'not_approved',
-      'not_entered', 'exit_before_entry', 'exit_recorded', 'not_in_custody', 'already_in_custody', 'counterparty_required', 'slip_mixed',
+      'not_entered', 'exit_before_entry', 'exit_recorded', 'not_in_custody', 'already_in_custody', 'counterparty_required', 'slip_mixed', 'location_required', 'no_slip',
     ].map((code) => `visa.rule.${code}`);
     const missing: string[] = [];
     for (const key of new Set([...literal, ...built, ...codes])) {

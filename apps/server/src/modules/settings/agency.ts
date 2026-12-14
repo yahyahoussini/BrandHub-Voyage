@@ -27,6 +27,10 @@ const settingsShape = {
   document_footer: z.string().trim().max(1000),
   mahram_required_under_age: z.number().int().min(1).max(120).nullable(),
   passport_min_validity_months: z.number().int().min(0).max(24),
+  passport_storage_places: z
+    .array(z.string().trim().min(1).max(60))
+    .max(60)
+    .refine((places) => new Set(places.map((place) => place.toLowerCase())).size === places.length, 'The same place is listed twice'),
 } satisfies Record<keyof AgencySettings, z.ZodTypeAny>;
 
 const settingsPatch = z.strictObject(settingsShape).partial();
@@ -100,7 +104,9 @@ export function registerAgencyRoutes(app: FastifyInstance): void {
       const changedSettings: Record<string, { from: unknown; to: unknown }> = {};
       for (const [key, value] of Object.entries(settingsChange ?? {})) {
         const from = before[key as keyof AgencySettings];
-        if (value !== undefined && value !== from) changedSettings[key] = { from, to: value };
+        // A list is compared by what it holds: the same places sent again are not a change.
+        const same = Array.isArray(value) ? JSON.stringify(value) === JSON.stringify(from) : value === from;
+        if (value !== undefined && !same) changedSettings[key] = { from, to: value };
       }
       const settingsMoved = Object.keys(changedSettings).length > 0;
 

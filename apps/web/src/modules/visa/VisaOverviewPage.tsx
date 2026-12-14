@@ -1,6 +1,7 @@
 // /visa — the visa follow-up across departures: for each departure being prepared or on the way, how many requests are
 // still to prepare, sent, granted or refused against its deadline (one answer of the visa module, counted on the
 // agency's day); and every visa case of the agency in one searchable list (also the visas sold without a departure).
+// A third tab (?tab=passports) is every passport the agency ever handled: where it is, on which shelf, its hand-overs.
 // The tab lives in the address (?tab=cases).
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -10,17 +11,19 @@ import { usePageTitle } from '../../core/title';
 import { CaseDrawer } from './CaseDrawer';
 import { VISA_KINDS, useVisaCases, useVisaProgress, type ProgressRow, type VisaCase, type VisaKind } from './data';
 import { deadlineTone, travellerName } from './lib';
+import { PassportsBoard } from './PassportsBoard';
 import { CaseStatus } from './parts';
 import './visa.css';
 
-type Tab = 'departures' | 'cases';
+type Tab = 'departures' | 'cases' | 'passports';
 const PAGE_SIZE = 25;
 
 export function VisaOverviewPage() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   // Both tabs are the visa module's own: the right to read visas is enough for either.
-  const tab: Tab = params.get('tab') === 'cases' ? 'cases' : 'departures';
+  const asked = params.get('tab');
+  const tab: Tab = asked === 'cases' || asked === 'passports' ? asked : 'departures';
   usePageTitle(t('visa.title'));
 
   return (
@@ -30,10 +33,11 @@ export function VisaOverviewPage() {
           aria-label={t('visa.title')}
           idBase="visa"
           value={tab}
-          onChange={(next) => setParams(next === 'cases' ? new URLSearchParams({ tab: 'cases' }) : new URLSearchParams(), { replace: true })}
+          onChange={(next) => setParams(next === 'departures' ? new URLSearchParams() : new URLSearchParams({ tab: next }), { replace: true })}
           tabs={[
             { id: 'departures', label: t('visa.tab.departures'), icon: 'departure' },
             { id: 'cases', label: t('visa.tab.cases'), icon: 'visa' },
+            { id: 'passports', label: t('visa.tab.passports'), icon: 'passport' },
           ]}
         />
       </PageHeader>
@@ -42,6 +46,9 @@ export function VisaOverviewPage() {
       </TabPanel>
       <TabPanel idBase="visa" id="cases" value={tab}>
         <CasesTab />
+      </TabPanel>
+      <TabPanel idBase="visa" id="passports" value={tab}>
+        <PassportsBoard />
       </TabPanel>
     </>
   );

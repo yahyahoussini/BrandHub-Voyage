@@ -5,6 +5,7 @@ import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
 import { CustomerDocuments } from './CustomerDocuments';
+import { CustomerPhoto } from './CustomerPhoto';
 import { CustomerHistory } from './CustomerHistory';
 import { CustomerRelations } from './CustomerRelations';
 import { usePerson, useUpdatePerson, type PersonDetail } from './data';
@@ -163,7 +164,10 @@ function CustomerFile({ person }: { person: PersonDetail }) {
         ]}
       />
       <TabPanel idBase="crm-customer" id="documents" value={tab}>
-        <CustomerDocuments person={person} />
+        <div className="bv-stack bv-stack--lg">
+          <CustomerDocuments person={person} />
+          <CustomerPhoto person={person} />
+        </div>
       </TabPanel>
       <TabPanel idBase="crm-customer" id="family" value={tab}>
         <CustomerRelations person={person} />

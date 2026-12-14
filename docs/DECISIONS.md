@@ -49,6 +49,21 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 | The list an import was read from is kept as its attachment, and only the program writes it | It is the evidence of what was imported | Say so | 2026-12-14 |
 | Imports live under the customers pages and can be read by anyone who reads customers; the way in from a departure shows only on an open departure, to a user who may write customers and files | A colleague can see what a list created; a button that would be refused is not shown | Say so | 2026-12-14 |
 
+## Passports and photos
+
+| Decision | Why | To overrule | When |
+|---|---|---|---|
+| The storage places of passports are a list the agency writes in its settings (at most 60 names). With an empty list the place is written by hand; the server accepts any text either way | Every agency names its safe, cupboards and boxes its own way, and a place missing from the list must not stop a hand-over | Say the list must be closed | 2026-12-14 |
+| Moving a held passport to another place inside the agency is a movement of its own (`stored`): the agency must hold it, the place is required, only the visa desk records it, and it has no slip | The history must say when a passport changed shelf and who moved it, but nobody signs for it | Say so | 2026-12-14 |
+| Everything recorded in one action is one hand-over (`batch_id`) and one slip, which can be printed again. A whole booking file is ticked in one click. A line recorded from a departure keeps the traveller's booking file; one recorded from the agency's list does not | A family hands five passports over at once and signs once; a person may have several files | Say so | 2026-12-14 |
+| The hand-over slip prints French and Arabic together whatever the screen language, and English first on an English screen | The customer who signs may read only Arabic, the partner or the guide only French | Say which languages | 2026-12-14 |
+| The passports screens live in the visa module | The server endpoints are there, and whoever follows the visas holds the passports | Say so | 2026-12-14 |
+| The passport's strip is read from its two lines typed by the agent, with the five check digits of ICAO 9303. The form is filled only when every check matches; reading never saves, a person confirms. Passports only | A wrong passport number costs more than typing 88 characters, and the check digits catch a mistyped character | Say so | 2026-12-14 |
+| New customer: the strip fills identity and passport, and the CIN from the personal number of a Moroccan passport when the CIN is empty. Existing customer: the passport only; birth date, sex and nationality change on a ticked box (ticked by default only for an empty field); the spelling of names on record is never replaced | The strip drops accents and cuts long names; a record corrected by hand is worth more | Say so | 2026-12-14 |
+| Reading the strip from a photo is not built | It needs the passport font's shapes on the build machine or a recognition library in the program, and either is the owner's decision | Say yes to one of the two (docs/build/PROGRESS.md, next step 8) | 2026-12-14 |
+| The traveller's photo is cropped in the browser and only the crop is kept, as a document of kind `photo` on the person. Formats: 35 × 45 mm, the Saudi e-visa (200 × 200 px, at most 100 KB), 51 × 51 mm. The white-background and too-small tests only warn. No Nusuk format is built in (none is published) | The brief asks for a warning, not a block; a consulate refuses a photo, not the program | Add a format to `PHOTO_FORMATS` in apps/web/src/modules/crm/photo-lib.ts | 2026-12-14 |
+| The browser's image and canvas functions are used in one small file (`photo-image.ts`) that the tests replace | The test browser cannot decode a picture; that file is the part to check in a real browser | None needed | 2026-12-14 |
+
 ## Rooming
 
 | Decision | Why | To overrule | When |
