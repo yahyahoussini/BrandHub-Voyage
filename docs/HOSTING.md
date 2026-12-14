@@ -466,7 +466,8 @@ sudo SEED_DEMO_ALLOW=1 voyage-cli seed-demo | tail -n 5
 It works through about 200 requests (6 seconds on the build machine); `| tail -n 5` hides them and keeps the end.
 The last lines are in French: `Propriétaire :` is the demonstration owner's e-mail address and
 `Mot de passe à usage unique :` the one-time password, shown once. The line after them says that the four other
-demonstration accounts get their password from the owner, in the application. If it stops instead, the last line says
+demonstration accounts also got a one-time password, which is not shown: the owner resets them in
+Paramètres > Utilisateurs. If it stops instead, the last line says
 which request was refused: send it to your engineer. Running it a second time changes nothing.
 
 Removing it. **There is no command that removes one agency.** Two ways:

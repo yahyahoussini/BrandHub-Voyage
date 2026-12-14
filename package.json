@@ -20,6 +20,7 @@
     "dev:web": "npm run dev -w @voyage/web",
     "dev:console": "npm run dev -w @voyage/console",
     "seed:demo": "npm run seed:demo -w @voyage/server",
-    "release": "node scripts/make-release.mjs"
+    "release": "node scripts/make-release.mjs",
+    "schema-doc": "npm run schema-doc -w @voyage/server"
   }
 }

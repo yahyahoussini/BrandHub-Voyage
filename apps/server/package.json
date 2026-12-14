@@ -11,7 +11,8 @@
     "test": "vitest run",
     "migrate": "tsx src/cli.ts migrate",
     "seed:demo": "tsx src/cli.ts seed-demo",
-    "cli": "tsx src/cli.ts"
+    "cli": "tsx src/cli.ts",
+    "schema-doc": "tsx src/tools/schema-doc.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.0",
