@@ -30,6 +30,7 @@ import { CIVILITIES, SEXES, useCreatePerson, usePerson, useUpdatePerson, type Ci
 import { compactMrz, compactNumber, fieldErrorsOf, isBirthDate, isEmail, isIdentityNumber, isPhone, personName, textOrNull } from './format';
 import { nameFromStrip, type MrzReading } from './mrz';
 import { CountrySelect, DuplicateList, candidatesOf } from './parts';
+import { StripFromPhoto } from './StripFromPhoto';
 import { StripReading } from './StripReading';
 import './crm.css';
 
@@ -445,6 +446,14 @@ function CustomerForm({ id, initial }: { id?: string; initial: FormValues }) {
               <Field label={t('crm.field.issuing_country')} error={errors.passport_issuing_country}>
                 <CountrySelect optional value={values.passport_issuing_country} onChange={(code) => set('passport_issuing_country', code)} />
               </Field>
+              <div className="bv-span-full">
+                <StripFromPhoto
+                  onRead={(line1, line2) => {
+                    set('passport_mrz_line1', line1);
+                    set('passport_mrz_line2', line2);
+                  }}
+                />
+              </div>
               <Field label={t('crm.document.mrz_line1')} error={errors.passport_mrz_line1} hint={t('crm.strip.type_hint')} span="full">
                 <Input name="passport_mrz_line1" dir="ltr" value={values.passport_mrz_line1} onValueChange={(value) => set('passport_mrz_line1', value.toUpperCase())} maxLength={60} autoComplete="off" spellCheck={false} />
               </Field>

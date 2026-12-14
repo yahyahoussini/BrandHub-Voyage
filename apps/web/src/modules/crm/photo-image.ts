@@ -1,6 +1,6 @@
-// The only place the identity photo touches the browser's image machinery: decoding a picked file, drawing a crop on a
-// canvas, reading its pixels, and writing the JPEG that is saved. Kept thin and free of rules (photo-lib.ts has them),
-// so the screens are tested with this file replaced.
+// The only place the identity photo and the passport photo touch the browser's image machinery: decoding a picked file,
+// drawing a crop on a canvas, reading its pixels, and writing the JPEG that is saved. Kept thin and free of rules
+// (photo-lib.ts and strip-photo.ts have them), so the screens are tested with this file replaced.
 import type { CropBox, PhotoFormat } from './photo-lib';
 
 export interface LoadedImage {
@@ -47,6 +47,16 @@ export function cropPixels(image: LoadedImage, box: CropBox, width: number, heig
   const context = draw(image, box, width, height).getContext('2d');
   if (!context) throw new Error('no canvas');
   return context.getImageData(0, 0, width, height).data;
+}
+
+/** The whole picture's RGBA bytes, drawn no wider than maxWidth: what the passport strip reader works on. */
+export function picturePixels(image: LoadedImage, maxWidth: number): { width: number; height: number; data: Uint8ClampedArray } {
+  const scale = Math.min(1, maxWidth / image.width);
+  const width = Math.max(1, Math.round(image.width * scale));
+  const height = Math.max(1, Math.round(image.height * scale));
+  const context = draw(image, { x: 0, y: 0, width: image.width, height: image.height }, width, height).getContext('2d');
+  if (!context) throw new Error('no canvas');
+  return { width, height, data: context.getImageData(0, 0, width, height).data };
 }
 
 function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {

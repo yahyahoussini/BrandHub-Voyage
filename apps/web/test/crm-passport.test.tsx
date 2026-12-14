@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// The passport strip typed on a customer's form and papers, and the traveller's identity photo, drawn in a browser-like
-// page against a made-up server. The browser's own image work (decoding, canvas, JPEG) is replaced: jsdom has none.
-// People, numbers and passports are invented.
+// The passport strip typed on a customer's form and papers or read from a photo, and the traveller's identity photo,
+// drawn in a browser-like page against a made-up server. The browser's own image work (decoding, canvas, JPEG) is
+// replaced: jsdom has none. The strip reader itself is the real one, given the drawn test pictures of
+// test/fixtures/strip. People, numbers and passports are invented.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -14,10 +15,18 @@ import { guardRoutes } from '../src/core/guards';
 import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 import crm from '../src/modules/crm';
 import { mrzCheckDigit } from '../src/modules/crm/mrz';
-import { blobUrl, cropPixels, loadImage, releaseUrl, renderCrop } from '../src/modules/crm/photo-image';
+import { blobUrl, cropPixels, loadImage, picturePixels, releaseUrl, renderCrop } from '../src/modules/crm/photo-image';
+import { readStripFromImage } from '../src/modules/crm/strip-photo';
+import { DRAWN, grayPng, rgbaOf } from './fixtures/strip/png';
 
 vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
-vi.mock('../src/modules/crm/photo-image', () => ({ loadImage: vi.fn(), cropPixels: vi.fn(), renderCrop: vi.fn(), blobUrl: vi.fn(), releaseUrl: vi.fn() }));
+vi.mock('../src/modules/crm/photo-image', () => ({ loadImage: vi.fn(), cropPixels: vi.fn(), picturePixels: vi.fn(), renderCrop: vi.fn(), blobUrl: vi.fn(), releaseUrl: vi.fn() }));
+// The real reader, watched, so a test can also hand the screen an answer the drawn pictures do not give.
+vi.mock('../src/modules/crm/strip-photo', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/modules/crm/strip-photo')>();
+  return { ...real, readStripFromImage: vi.fn(real.readStripFromImage) };
+});
+const { readStripFromImage: realReadStrip } = await vi.importActual<typeof import('../src/modules/crm/strip-photo')>('../src/modules/crm/strip-photo');
 
 if (typeof Element.prototype.scrollIntoView !== 'function') Element.prototype.scrollIntoView = () => undefined;
 
@@ -110,6 +119,8 @@ beforeEach(() => {
   vi.mocked(renderCrop)
     .mockReset()
     .mockResolvedValue(new Blob(['a cropped photo'], { type: 'image/jpeg' }));
+  vi.mocked(picturePixels).mockReset().mockReturnValue(rgbaOf(grayPng('scan-flat.png')));
+  vi.mocked(readStripFromImage).mockReset().mockImplementation(realReadStrip);
   vi.mocked(blobUrl).mockReset().mockReturnValue('blob:saved-photo');
   vi.mocked(releaseUrl).mockReset();
   release.mockReset();
@@ -648,5 +659,142 @@ describe('the identity photo on a customer’s file', () => {
     open('/customers/p-amina', ['crm.read', 'crm.write'], 'ar');
     expect(await screen.findByRole('heading', { name: 'الصورة الشخصية' })).toBeTruthy();
     expect(screen.getByText('لا توجد صورة لهذا العميل')).toBeTruthy();
+  });
+});
+
+// --- The strip read from a photo of the passport ------------------------------------------------------------------------
+
+const stripPicker = (inside: HTMLElement = document.body) => inside.querySelector('.crm-strip-photo input[type="file"]') as HTMLInputElement;
+const passportPhoto = (size = 20) => new File([new Uint8Array(size)], 'passeport.jpg', { type: 'image/jpeg' });
+const drawn = (name: string) => {
+  const lines = DRAWN[name];
+  if (!lines) throw new Error(`${name} has no strip`);
+  return lines;
+};
+
+describe('the passport strip read from a photo', () => {
+  it('copies the two lines read on the new customer form, then fills the form only when the user asks', async () => {
+    const calls = serve({});
+    const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    expect(await screen.findByRole('button', { name: 'Lire la bande sur une photo' })).toBeTruthy();
+    expect(screen.getByText(/Elle reste sur cet appareil : elle n'est ni envoyée ni enregistrée\./)).toBeTruthy();
+    // Any picture, from the camera or from a file; the phone offers both.
+    expect(stripPicker().getAttribute('accept')).toBe('image/*');
+    expect(stripPicker().hasAttribute('capture')).toBe(false);
+
+    const photo = passportPhoto();
+    await user.upload(stripPicker(), photo);
+    const { line1, line2 } = drawn('scan-flat.png');
+    await waitFor(() => expect(field('Ligne MRZ 1').value).toBe(line1));
+    expect(field('Ligne MRZ 2').value).toBe(line2);
+    expect(vi.mocked(loadImage)).toHaveBeenCalledWith(photo);
+    expect(vi.mocked(picturePixels).mock.calls[0]?.[1]).toBe(1600);
+    expect(release).toHaveBeenCalled();
+    expect(screen.getByText('Bande lue sur la photo')).toBeTruthy();
+    expect(screen.getByText("La ligne 1 (le nom) n'a pas de chiffre de contrôle : relisez le nom sur le passeport.")).toBeTruthy();
+
+    // What the lines say is shown as for typed lines; nothing else is filled until the user asks.
+    const read = await screen.findByRole('region', { name: 'Lu sur la bande du passeport' });
+    expect(within(read).getByText('Bande vérifiée')).toBeTruthy();
+    expect(within(read).getByText('BENNANI')).toBeTruthy();
+    expect(field(/^Nom\b(?! en)/).value).toBe('');
+    await user.click(within(read).getByRole('button', { name: 'Remplir le formulaire avec la bande' }));
+    expect(field(/^Nom\b(?! en)/).value).toBe('Bennani');
+    expect(field(/^N° de passeport/).value).toBe('XK4581207');
+    expect(field('Date de naissance').value).toBe('1990-02-15');
+    // The photo itself goes nowhere.
+    expect(calls).toHaveLength(0);
+  });
+
+  it('copies the lines into a passport added to a customer’s papers', async () => {
+    vi.mocked(picturePixels).mockReturnValue(rgbaOf(grayPng('phone-table.png')));
+    const calls = serve(customerFile(AMINA, []));
+    const { user } = open('/customers/p-amina', ['crm.read', 'crm.write']);
+    await screen.findByRole('heading', { name: 'Amina El Fassi' });
+    await user.click(screen.getByRole('button', { name: 'Ajouter un document' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.upload(stripPicker(dialog), passportPhoto());
+    const { line1, line2 } = drawn('phone-table.png');
+    await waitFor(() => expect(field('Ligne MRZ 1', dialog).value).toBe(line1));
+    expect(field('Ligne MRZ 2', dialog).value).toBe(line2);
+    const read = await within(dialog).findByRole('region', { name: 'Lu sur la bande du passeport' });
+    expect(within(read).getByText('Bande vérifiée')).toBeTruthy();
+    expect(sent(calls, 'POST', '/persons/p-amina/documents')).toHaveLength(0);
+  });
+
+  it('lists the characters the reader hesitated on, for the user to compare with the passport', async () => {
+    serve({});
+    const { line1, line2 } = drawn('scan-flat.png');
+    const truth = realReadStrip(grayPng('scan-flat.png'), '2026-12-14');
+    if (truth.status !== 'read') throw new Error('the drawn picture should be read');
+    vi.mocked(readStripFromImage).mockReturnValueOnce({ ...truth, doubts: [{ line: 2, place: 4, read: '5', other: 'S' }, { line: 1, place: 20, read: 'E', other: 'F' }] });
+    const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await screen.findByRole('button', { name: 'Lire la bande sur une photo' });
+    await user.upload(stripPicker(), passportPhoto());
+
+    expect(await screen.findByText('Vérifiez d’abord ces caractères sur le passeport :')).toBeTruthy();
+    expect(screen.getByText('ligne 2, caractère 4 : lu « 5 », peut-être « S »')).toBeTruthy();
+    expect(screen.getByText('ligne 1, caractère 20 : lu « E », peut-être « F »')).toBeTruthy();
+    expect(field('Ligne MRZ 1').value).toBe(line1);
+    expect(field('Ligne MRZ 2').value).toBe(line2);
+  });
+
+  it('copies nothing when the check digits do not match, and says what to do', async () => {
+    serve({});
+    vi.mocked(readStripFromImage).mockReturnValueOnce({ status: 'unsure', line1: drawn('scan-flat.png').line1, line2: drawn('scan-flat.png').line2.replace('9002155', '9002165') });
+    const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await screen.findByRole('button', { name: 'Lire la bande sur une photo' });
+    await user.upload(stripPicker(), passportPhoto());
+
+    expect(await screen.findByText(/Une bande a été trouvée, mais ses chiffres de contrôle ne correspondent pas : rien n'a été recopié\./)).toBeTruthy();
+    expect(field('Ligne MRZ 1').value).toBe('');
+    expect(field('Ligne MRZ 2').value).toBe('');
+    expect(screen.queryByText('Bande lue sur la photo')).toBeNull();
+  });
+
+  it('says so when the photo has no strip, is too small, cannot be opened or is too heavy', async () => {
+    serve({});
+    const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await screen.findByRole('button', { name: 'Lire la bande sur une photo' });
+
+    vi.mocked(picturePixels).mockReturnValue(rgbaOf(grayPng('no-strip.png')));
+    await user.upload(stripPicker(), passportPhoto());
+    expect(await screen.findByText(/Aucune bande lisible sur cette photo\./)).toBeTruthy();
+
+    vi.mocked(readStripFromImage).mockClear();
+    vi.mocked(picturePixels).mockReturnValue({ width: 300, height: 200, data: new Uint8ClampedArray(300 * 200 * 4) });
+    await user.upload(stripPicker(), passportPhoto());
+    expect(await screen.findByText(/La photo est trop petite pour lire la bande\./)).toBeTruthy();
+    expect(vi.mocked(readStripFromImage)).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Aucune bande lisible/)).toBeNull();
+
+    vi.mocked(loadImage).mockRejectedValueOnce(new Error('not a picture'));
+    await user.upload(stripPicker(), passportPhoto());
+    expect(await screen.findByText("Cette image n'a pas pu être ouverte. Choisissez une photo JPEG, PNG ou WebP.")).toBeTruthy();
+
+    vi.mocked(loadImage).mockClear();
+    const heavy = passportPhoto();
+    Object.defineProperty(heavy, 'size', { value: 30 * 1024 * 1024 + 1 });
+    await user.upload(stripPicker(), heavy);
+    expect(await screen.findByText('Cette image dépasse 30 Mo. Choisissez une photo plus légère.')).toBeTruthy();
+    expect(vi.mocked(loadImage)).not.toHaveBeenCalled();
+    expect(field('Ligne MRZ 1').value).toBe('');
+  });
+
+  it('speaks Arabic and English', async () => {
+    serve({});
+    const arabic = open('/customers/new', ['crm.read', 'crm.write'], 'ar');
+    await screen.findByRole('button', { name: 'قراءة الشريط من صورة' });
+    await arabic.user.upload(stripPicker(), passportPhoto());
+    expect(await screen.findByText('تمت قراءة الشريط من الصورة')).toBeTruthy();
+    expect(field('سطر MRZ الأول').value).toBe(drawn('scan-flat.png').line1);
+    cleanup();
+
+    const english = open('/customers/new', ['crm.read', 'crm.write'], 'en');
+    await screen.findByRole('button', { name: 'Read the strip from a photo' });
+    vi.mocked(picturePixels).mockReturnValue(rgbaOf(grayPng('no-strip.png')));
+    await english.user.upload(stripPicker(), passportPhoto());
+    expect(await screen.findByText(/No readable strip on this photo\./)).toBeTruthy();
   });
 });

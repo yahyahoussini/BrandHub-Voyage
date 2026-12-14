@@ -1,0 +1,27 @@
+{
+  "no-strip.png": null,
+  "phone-table.png": {
+    "height": 509,
+    "line1": "P<MAREL<IDRISSI<<KARIM<MOHAMED<<<<<<<<<<<<<<",
+    "line2": "TB77304618MAR8806035M2909174EE412907<<<<<<70",
+    "width": 1254
+  },
+  "scan-flat.png": {
+    "height": 386,
+    "line1": "P<MARBENNANI<<IMANE<<<<<<<<<<<<<<<<<<<<<<<<<",
+    "line2": "XK45812076MAR9002155F3104301BK506178<<<<<<46",
+    "width": 1000
+  },
+  "small-lookalikes.png": {
+    "height": 293,
+    "line1": "P<MAROUBOSSI<<SOLOMON<ISIDORE<<<<<<<<<<<<<<<",
+    "line2": "OB0158S502MAR0111089M3501014BO80151S<<<<<<68",
+    "width": 760
+  },
+  "strip-only.png": {
+    "height": 269,
+    "line1": "P<MARTAZI<<YASSINE<<<<<<<<<<<<<<<<<<<<<<<<<<",
+    "line2": "LM20933855MAR7602296M2708126<<<<<<<<<<<<<<04",
+    "width": 1200
+  }
+}

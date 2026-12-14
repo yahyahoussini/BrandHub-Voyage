@@ -310,6 +310,17 @@
   gap: var(--bv-space-2);
 }
 
+/* Reading the strip from a photo of the passport, above the two typed lines. */
+.crm-strip-photo {
+  display: grid;
+  gap: var(--bv-space-2);
+}
+
+.crm-strip-photo__hint {
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+}
+
 /* The identity photo on the customer's page, and its cropping frame. */
 .crm-photo {
   display: flex;

@@ -54,6 +54,7 @@ import {
 import { compactMrz, compactNumber, fieldErrorsOf, isIdentityNumber, personName, textOrNull } from './format';
 import { sameStripName, type MrzReading } from './mrz';
 import { CountrySelect, Ltr, countryName } from './parts';
+import { StripFromPhoto } from './StripFromPhoto';
 import { StripReading, readStrip } from './StripReading';
 
 const REASON_TONE: Record<PassportCheckReason, Tone> = { no_passport: 'danger', no_expiry_date: 'warn', expired: 'danger', expires_too_soon: 'warn' };
@@ -481,6 +482,14 @@ function DocumentDialog({ person, document, onClose }: { person: PersonDetail; d
               <Field label={t('crm.document.given_names_latin')} error={errors.given_names_latin}>
                 <Input name="given_names_latin" dir="ltr" value={values.given_names_latin} onValueChange={(value) => set('given_names_latin', value)} maxLength={100} autoCapitalize="characters" />
               </Field>
+              <div className="bv-span-full">
+                <StripFromPhoto
+                  onRead={(line1, line2) => {
+                    set('mrz_line1', line1);
+                    set('mrz_line2', line2);
+                  }}
+                />
+              </div>
               <Field label={t('crm.document.mrz_line1')} error={errors.mrz_line1} hint={t('crm.document.mrz_hint')} span="full">
                 <Input name="mrz_line1" dir="ltr" value={values.mrz_line1} onValueChange={(value) => set('mrz_line1', value.toUpperCase())} maxLength={60} autoComplete="off" spellCheck={false} />
               </Field>
