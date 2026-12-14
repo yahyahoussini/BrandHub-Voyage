@@ -211,6 +211,16 @@ Other refusals: `400 validation` (unknown field, missing departure_id, same pers
 
 Traveller warnings are computed while the file is quote / option / confirmed.
 
+## The departure desk (for other modules)
+
+`desk.ts` is what this module offers to a module that sells seats without being the bookings screen; today the import of a departure's traveller list in crm.
+It is declared in `src/domain/hooks.ts` (`DepartureDesk`, `offerDepartureDesk`, `departureDesk()`), so nobody imports this module's files.
+
+- `paxType(birthDate, departsOn, withBed)`: the passenger type the age bands of this module give (adult when the birth date is unknown).
+- `look(ctx, departureId, wishes, personIds)`: the departure (`id, code, title, kind, status, departs_on, returns_on, currency, capacity`), `sellable` (status `open`), its `tiers`, `seats_left` (null without a capacity),
+  for each wished seat its price from the price grid or a `problem` (`tier_missing`, `tier_invalid`, `not_sold`), and which of the given persons already travel on the departure (`booked`: person, file id, ref).
+- `open(ctx, departureId, { customer_person_id, travellers, source, internal_notes })`: opens a quote file exactly as `POST /bookings` does (same rules, same journal lines, `bookings.write` required) and answers `{ id, ref, total_minor }`.
+
 ## Journal
 
 Every state change writes one line on the file (`entity_type` `booking`): `booking.created`, `booking.updated`, `booking.traveller_added`,

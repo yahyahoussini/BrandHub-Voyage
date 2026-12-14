@@ -1,9 +1,10 @@
 // The file itself: price preview, creation, list, reading, and the changes to its own fields.
 import type { FastifyInstance } from 'fastify';
+import type { z } from 'zod';
 import { formatMoney } from '@voyage/shared';
 import type { Row } from '../../core/db';
 import { badRequest, ruleViolation } from '../../core/errors';
-import { route, zIdParams } from '../../core/http';
+import { type Ctx, route, zIdParams } from '../../core/http';
 import { recomputeBookingTotal } from '../../domain/booking-total';
 import { emitBookingEvent } from '../../domain/hooks';
 import { buildDefaultSchedule } from '../../domain/schedule';
@@ -18,6 +19,109 @@ import { bookingPatchBody, createBody, listQuery, previewBody } from './schemas'
 import { agencyToday, assertStatus, checkFileReferences, loadBooking, touchBooking } from './store';
 import { addTravellers, defaultLead, loadDepartureContext, soleTierId } from './travellers';
 import { type BookingRow, isDepartureKind, OPEN_STATUSES } from './types';
+
+/**
+ * Opens a file as a quote (or straight as an option). The one way a file is created: the bookings screen calls it, and
+ * so does a module that opens files for a list of travellers (through the departure desk, domain/hooks.ts).
+ */
+export async function createFile(ctx: Ctx, body: z.infer<typeof createBody>): Promise<BookingRow> {
+  const onDeparture = isDepartureKind(body.kind);
+  if (onDeparture && !body.departure_id) throw badRequest('A file of this kind is sold on a departure: send departure_id');
+  if (!onDeparture && (body.departure_id || body.tier_id || (body.extras?.length ?? 0) > 0)) {
+    throw badRequest('Only umrah and organised_tour files are sold on a departure: no departure_id, tier_id or extras here');
+  }
+  if (onDeparture && (body.travel_start || body.travel_end || body.destination_label)) {
+    throw badRequest('Dates and destination of this file come from its departure');
+  }
+  if (body.travel_start && body.travel_end && body.travel_end < body.travel_start) throw badRequest('travel_end is before travel_start');
+  if (body.discount) ctx.require('bookings.discount');
+  await checkFileReferences(ctx, body);
+
+  const today = await agencyToday(ctx.db, ctx.agencyId);
+  // The departure row is locked from here on: the checks "already booked" and "seats left" cannot race another file.
+  const dc = onDeparture ? await loadDepartureContext(ctx.db, body.departure_id as string, true) : null;
+  if (dc) {
+    assertDepartureSells(dc.departure);
+    if (dc.departure.kind !== body.kind) {
+      throw ruleViolation('kind_mismatch', `Departure ${dc.departure.code} is sold as ${dc.departure.kind}, not ${body.kind}`, {
+        departure_kind: dc.departure.kind,
+        kind: body.kind,
+      });
+    }
+    if (body.tier_id && !dc.tiers.has(body.tier_id)) {
+      throw ruleViolation('tier_invalid', 'This tier does not belong to the departure', { tier_id: body.tier_id, departure_id: dc.departure.id });
+    }
+  }
+
+  const booking = await ctx.db.insert<BookingRow>('booking', {
+    branch_id: ctx.user.branch_id,
+    ref: await nextRef(ctx.db, 'booking', ctx.settings.booking_ref_prefix),
+    kind: body.kind,
+    status: 'quote',
+    departure_id: dc?.departure.id ?? null,
+    tier_id: body.tier_id ?? (dc ? soleTierId(dc) : null),
+    customer_person_id: body.customer_person_id ?? null,
+    organisation_id: body.organisation_id ?? null,
+    partner_id: body.partner_id ?? null,
+    sales_user_id: body.sales_user_id ?? ctx.userId,
+    lead_id: body.lead_id ?? null,
+    currency: dc ? dc.departure.currency : ctx.agency.default_currency,
+    quote_valid_until: body.quote_valid_until ?? addDays(today, ctx.settings.quote_valid_days),
+    travel_start: dc ? dc.departure.departs_on : (body.travel_start ?? null),
+    travel_end: dc ? dc.departure.returns_on : (body.travel_end ?? null),
+    destination_label: dc ? (dc.departure.destination_label ?? null) : (body.destination_label ?? null),
+    source: body.source ?? null,
+    notes: body.notes ?? null,
+    internal_notes: body.internal_notes ?? null,
+    created_by: ctx.userId,
+  });
+
+  // A file made from a lead wins it, as attaching the file on the lead does (crm/leads.ts). A lead that already
+  // has another file keeps it.
+  if (booking.lead_id) {
+    const lead = await ctx.db.one('SELECT id, full_name, status, booking_id, person_id FROM lead WHERE id = $1 FOR UPDATE', [booking.lead_id], 'Lead');
+    if (!lead.booking_id) {
+      await ctx.db.exec(
+        `UPDATE lead SET booking_id = $2, status = 'won', lost_reason = NULL, next_action_at = NULL, person_id = COALESCE(person_id, $3), updated_at = now() WHERE id = $1`,
+        [lead.id, booking.id, booking.customer_person_id],
+      );
+      if (lead.status !== 'won') await ctx.audit('lead.won', 'lead', lead.id, lead.full_name, { from: lead.status, to: 'won', booking_id: booking.id });
+    }
+  }
+
+  const travellers = await addTravellers(ctx, booking, dc, body.travellers ?? []);
+  const byPerson = new Map(travellers.map((t) => [t.person_id, t]));
+  const travellerOf = (personId: string | null | undefined) => {
+    if (!personId) return null;
+    const traveller = byPerson.get(personId);
+    if (!traveller) throw badRequest('A line or an extra names a person who is not a traveller of the file', { person_id: personId });
+    return traveller;
+  };
+  for (const extra of body.extras ?? []) {
+    await addExtraLine(ctx, booking, dc as NonNullable<typeof dc>, extra, travellerOf(extra.person_id));
+  }
+  for (const { person_id, ...line } of body.lines ?? []) {
+    await addFreeLine(ctx, booking, line, travellerOf(person_id), today);
+  }
+  if (body.discount) await applyDiscount(ctx, booking, body.discount.amount_minor, body.discount.reason);
+
+  const total = await recomputeBookingTotal(ctx.db, booking.id);
+  await ctx.audit('booking.created', 'booking', booking.id, `Dossier ${booking.ref} créé (${booking.kind}) — ${formatMoney(total, booking.currency)}`, {
+    kind: booking.kind,
+    departure_id: booking.departure_id,
+    travellers: travellers.length,
+    lines: (body.lines?.length ?? 0) + (body.extras?.length ?? 0),
+    discount_minor: body.discount?.amount_minor ?? 0,
+    total_minor: total,
+  });
+  await emitBookingEvent(ctx, booking.id, 'created');
+  if (body.status === 'option') {
+    await placeOption(ctx, booking, dc);
+    await recomputeBookingTotal(ctx.db, booking.id);
+    await emitBookingEvent(ctx, booking.id, 'optioned');
+  }
+  return booking;
+}
 
 export function registerFileRoutes(app: FastifyInstance): void {
   // What a group would pay on a departure, before anything is written.
@@ -98,101 +202,7 @@ export function registerFileRoutes(app: FastifyInstance): void {
   route(app, {
     method: 'POST', url: '/bookings', permission: 'bookings.write', body: createBody,
     handler: async (ctx, { body }) => {
-      const onDeparture = isDepartureKind(body.kind);
-      if (onDeparture && !body.departure_id) throw badRequest('A file of this kind is sold on a departure: send departure_id');
-      if (!onDeparture && (body.departure_id || body.tier_id || (body.extras?.length ?? 0) > 0)) {
-        throw badRequest('Only umrah and organised_tour files are sold on a departure: no departure_id, tier_id or extras here');
-      }
-      if (onDeparture && (body.travel_start || body.travel_end || body.destination_label)) {
-        throw badRequest('Dates and destination of this file come from its departure');
-      }
-      if (body.travel_start && body.travel_end && body.travel_end < body.travel_start) throw badRequest('travel_end is before travel_start');
-      if (body.discount) ctx.require('bookings.discount');
-      await checkFileReferences(ctx, body);
-
-      const today = await agencyToday(ctx.db, ctx.agencyId);
-      // The departure row is locked from here on: the checks "already booked" and "seats left" cannot race another file.
-      const dc = onDeparture ? await loadDepartureContext(ctx.db, body.departure_id as string, true) : null;
-      if (dc) {
-        assertDepartureSells(dc.departure);
-        if (dc.departure.kind !== body.kind) {
-          throw ruleViolation('kind_mismatch', `Departure ${dc.departure.code} is sold as ${dc.departure.kind}, not ${body.kind}`, {
-            departure_kind: dc.departure.kind,
-            kind: body.kind,
-          });
-        }
-        if (body.tier_id && !dc.tiers.has(body.tier_id)) {
-          throw ruleViolation('tier_invalid', 'This tier does not belong to the departure', { tier_id: body.tier_id, departure_id: dc.departure.id });
-        }
-      }
-
-      const booking = await ctx.db.insert<BookingRow>('booking', {
-        branch_id: ctx.user.branch_id,
-        ref: await nextRef(ctx.db, 'booking', ctx.settings.booking_ref_prefix),
-        kind: body.kind,
-        status: 'quote',
-        departure_id: dc?.departure.id ?? null,
-        tier_id: body.tier_id ?? (dc ? soleTierId(dc) : null),
-        customer_person_id: body.customer_person_id ?? null,
-        organisation_id: body.organisation_id ?? null,
-        partner_id: body.partner_id ?? null,
-        sales_user_id: body.sales_user_id ?? ctx.userId,
-        lead_id: body.lead_id ?? null,
-        currency: dc ? dc.departure.currency : ctx.agency.default_currency,
-        quote_valid_until: body.quote_valid_until ?? addDays(today, ctx.settings.quote_valid_days),
-        travel_start: dc ? dc.departure.departs_on : (body.travel_start ?? null),
-        travel_end: dc ? dc.departure.returns_on : (body.travel_end ?? null),
-        destination_label: dc ? (dc.departure.destination_label ?? null) : (body.destination_label ?? null),
-        source: body.source ?? null,
-        notes: body.notes ?? null,
-        internal_notes: body.internal_notes ?? null,
-        created_by: ctx.userId,
-      });
-
-      // A file made from a lead wins it, as attaching the file on the lead does (crm/leads.ts). A lead that already
-      // has another file keeps it.
-      if (booking.lead_id) {
-        const lead = await ctx.db.one('SELECT id, full_name, status, booking_id, person_id FROM lead WHERE id = $1 FOR UPDATE', [booking.lead_id], 'Lead');
-        if (!lead.booking_id) {
-          await ctx.db.exec(
-            `UPDATE lead SET booking_id = $2, status = 'won', lost_reason = NULL, next_action_at = NULL, person_id = COALESCE(person_id, $3), updated_at = now() WHERE id = $1`,
-            [lead.id, booking.id, booking.customer_person_id],
-          );
-          if (lead.status !== 'won') await ctx.audit('lead.won', 'lead', lead.id, lead.full_name, { from: lead.status, to: 'won', booking_id: booking.id });
-        }
-      }
-
-      const travellers = await addTravellers(ctx, booking, dc, body.travellers ?? []);
-      const byPerson = new Map(travellers.map((t) => [t.person_id, t]));
-      const travellerOf = (personId: string | null | undefined) => {
-        if (!personId) return null;
-        const traveller = byPerson.get(personId);
-        if (!traveller) throw badRequest('A line or an extra names a person who is not a traveller of the file', { person_id: personId });
-        return traveller;
-      };
-      for (const extra of body.extras ?? []) {
-        await addExtraLine(ctx, booking, dc as NonNullable<typeof dc>, extra, travellerOf(extra.person_id));
-      }
-      for (const { person_id, ...line } of body.lines ?? []) {
-        await addFreeLine(ctx, booking, line, travellerOf(person_id), today);
-      }
-      if (body.discount) await applyDiscount(ctx, booking, body.discount.amount_minor, body.discount.reason);
-
-      const total = await recomputeBookingTotal(ctx.db, booking.id);
-      await ctx.audit('booking.created', 'booking', booking.id, `Dossier ${booking.ref} créé (${booking.kind}) — ${formatMoney(total, booking.currency)}`, {
-        kind: booking.kind,
-        departure_id: booking.departure_id,
-        travellers: travellers.length,
-        lines: (body.lines?.length ?? 0) + (body.extras?.length ?? 0),
-        discount_minor: body.discount?.amount_minor ?? 0,
-        total_minor: total,
-      });
-      await emitBookingEvent(ctx, booking.id, 'created');
-      if (body.status === 'option') {
-        await placeOption(ctx, booking, dc);
-        await recomputeBookingTotal(ctx.db, booking.id);
-        await emitBookingEvent(ctx, booking.id, 'optioned');
-      }
+      const booking = await createFile(ctx, body);
       return readFile(ctx, booking.id);
     },
   });

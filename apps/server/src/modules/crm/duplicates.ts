@@ -80,3 +80,88 @@ export async function assertNoDuplicate(db: Db, probe: DuplicateProbe, force: bo
   if (sameCin.length > 0) throw new AppError(409, 'duplicate', 'Another person already has this CIN', { field: 'cin', candidates: sameCin });
   return candidates;
 }
+
+/** What is compared of a person, whether they are in the database or on a line of a list being imported. */
+export interface Comparable {
+  first_name?: string | null;
+  last_name?: string | null;
+  birth_date?: string | null;
+  cin?: string | null;
+  phone?: string | null;
+  phone2?: string | null;
+  whatsapp?: string | null;
+  passports?: string[];
+}
+
+/**
+ * The same four questions as findDuplicates, answered from memory for a whole list: every person of the agency is read
+ * once, and each line of the list is added as it is read, so the same person twice in one file is seen too.
+ * A reference is a person's id, or whatever the caller names a line that is not a person yet.
+ */
+export class DuplicateIndex {
+  private readonly cins = new Map<string, string>();
+  private readonly passports = new Map<string, Set<string>>();
+  private readonly nameBirths = new Map<string, Set<string>>();
+  private readonly phoneFirsts = new Map<string, Set<string>>();
+
+  /** Every person of the agency, archived ones included. */
+  static async load(db: Db): Promise<DuplicateIndex> {
+    const index = new DuplicateIndex();
+    const passports = new Map<string, string[]>();
+    for (const row of await db.query(`SELECT person_id, number FROM person_document WHERE kind = 'passport' AND number IS NOT NULL AND number <> ''`)) {
+      if (!passports.has(row.person_id)) passports.set(row.person_id, []);
+      (passports.get(row.person_id) as string[]).push(row.number);
+    }
+    for (const row of await db.query('SELECT id, first_name, last_name, birth_date, cin, phone, phone2, whatsapp FROM person')) {
+      index.add(row.id, { ...row, passports: passports.get(row.id) });
+    }
+    return index;
+  }
+
+  private static note(map: Map<string, Set<string>>, key: string, ref: string): void {
+    if (!map.has(key)) map.set(key, new Set());
+    (map.get(key) as Set<string>).add(ref);
+  }
+
+  private static keys(person: Comparable): { cin: string | null; passports: string[]; nameBirth: string | null; phoneFirsts: string[] } {
+    const first = person.first_name ? foldText(person.first_name) : '';
+    const tails = [person.phone, person.phone2, person.whatsapp].map((phone) => (phone ? phoneTail(phone) : '')).filter((tail) => tail.length >= 6);
+    return {
+      cin: person.cin ? compactNumber(person.cin) : null,
+      passports: (person.passports ?? []).map(compactNumber).filter(Boolean),
+      nameBirth: person.first_name && person.last_name && person.birth_date ? `${person.birth_date}|${nameKey(person.first_name, person.last_name)}` : null,
+      phoneFirsts: first ? [...new Set(tails)].map((tail) => `${tail}|${first}`) : [],
+    };
+  }
+
+  /** Makes a person findable under `ref`. Adding more about the same reference later only adds ways to find it. */
+  add(ref: string, person: Comparable): void {
+    const keys = DuplicateIndex.keys(person);
+    if (keys.cin && !this.cins.has(keys.cin)) this.cins.set(keys.cin, ref);
+    for (const passport of keys.passports) DuplicateIndex.note(this.passports, passport, ref);
+    if (keys.nameBirth) DuplicateIndex.note(this.nameBirths, keys.nameBirth, ref);
+    for (const key of keys.phoneFirsts) DuplicateIndex.note(this.phoneFirsts, key, ref);
+  }
+
+  /** Who looks like this person, each with why. The strongest reasons come first: CIN, passport, name and birth date, phone and first name. */
+  find(person: Comparable): { ref: string; reasons: DuplicateReason[] }[] {
+    const keys = DuplicateIndex.keys(person);
+    const found = new Map<string, DuplicateReason[]>();
+    const note = (ref: string | undefined, reason: DuplicateReason) => {
+      if (!ref) return;
+      if (!found.has(ref)) found.set(ref, []);
+      const reasons = found.get(ref) as DuplicateReason[];
+      if (!reasons.includes(reason)) reasons.push(reason);
+    };
+    if (keys.cin) note(this.cins.get(keys.cin), 'cin');
+    for (const passport of keys.passports) for (const ref of this.passports.get(passport) ?? []) note(ref, 'passport');
+    if (keys.nameBirth) for (const ref of this.nameBirths.get(keys.nameBirth) ?? []) note(ref, 'name_birth_date');
+    for (const key of keys.phoneFirsts) for (const ref of this.phoneFirsts.get(key) ?? []) note(ref, 'phone_first_name');
+    return [...found].map(([ref, reasons]) => ({ ref, reasons }));
+  }
+
+  /** Who holds this CIN, if anyone: the database lets one person only hold it. */
+  cinHolder(cin: string): string | undefined {
+    return this.cins.get(compactNumber(cin));
+  }
+}

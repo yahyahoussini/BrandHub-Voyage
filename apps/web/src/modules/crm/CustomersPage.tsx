@@ -53,11 +53,16 @@ export function CustomersPage() {
         title={t('crm.customers.title')}
         subtitle={persons.data ? t('crm.customers.count', { count: persons.data.total }) : t('crm.customers.subtitle')}
         actions={
-          mayWrite ? (
-            <Button variant="primary" icon="user-add" to="/customers/new">
-              {t('crm.customers.new')}
+          <>
+            <Button icon="spreadsheet" to="/customers/import">
+              {t('crm.import.action')}
             </Button>
-          ) : null
+            {mayWrite ? (
+              <Button variant="primary" icon="user-add" to="/customers/new">
+                {t('crm.customers.new')}
+              </Button>
+            ) : null}
+          </>
         }
       >
         <div className="crm-toolbar">

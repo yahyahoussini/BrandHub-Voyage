@@ -2,15 +2,13 @@
 // The bytes live on disk under config.dataDir, one folder per agency; the database keeps the description.
 // Endpoints and rule codes are listed in README.md beside this file.
 import { createHash, randomUUID } from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Permission } from '@voyage/shared';
-import { loadConfig } from '../../core/config';
 import type { Row } from '../../core/db';
 import { AppError, badRequest, notFound, ruleViolation } from '../../core/errors';
 import { type Ctx, RawResponse, route, zId, zIdParams } from '../../core/http';
+import { readStoredFile, removeStoredFile, storageKey, writeStoredFile } from '../../domain/file-store';
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -23,6 +21,8 @@ interface EntityRule {
   write: Permission;
   /** The record belongs to a branch: a user limited to some branches reaches only theirs. */
   branchScoped: boolean;
+  /** The record's own module writes its files (the list an import was read from): nothing is added to it by hand. */
+  closed?: boolean;
 }
 
 // The one place that says which records take attachments and which right opens them.
@@ -36,6 +36,7 @@ const ENTITY_RULES = {
   expense: { table: 'expense', label: 'Expense', read: 'finance.read', write: 'finance.write', branchScoped: true },
   payment: { table: 'payment', label: 'Payment', read: 'payments.read', write: 'payments.collect', branchScoped: true },
   incident: { table: 'incident', label: 'Incident', read: 'quality.read', write: 'quality.write', branchScoped: false },
+  person_import: { table: 'person_import', label: 'Import', read: 'crm.read', write: 'crm.write', branchScoped: false, closed: true },
   // No right is called "settings.read": the agency's own papers are for those who manage it. Its logo is the exception (see mayRead).
   agency: { table: 'agency', label: 'Agency', read: 'settings.manage', write: 'settings.manage', branchScoped: false },
 } as const satisfies Record<string, EntityRule>;
@@ -82,18 +83,6 @@ function cleanFileName(raw: string | undefined, kind: string, type: FileType): s
   const dot = cleaned.lastIndexOf('.');
   const ext = dot > 0 ? cleaned.slice(dot + 1).toLowerCase() : '';
   return type.accepted.includes(ext) ? cleaned : `${cleaned}.${type.ext}`;
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Where a file lives, relative to the data folder. Built from the two ids only, never from anything a client sent. */
-function storageKey(agencyId: string, attachmentId: string): string {
-  if (!UUID.test(agencyId) || !UUID.test(attachmentId)) throw new Error('Storage keys are built from ids only');
-  return `${agencyId.toLowerCase()}/${attachmentId.toLowerCase()}`;
-}
-
-function diskPath(agencyId: string, attachmentId: string): string {
-  return path.join(loadConfig().dataDir, ...storageKey(agencyId, attachmentId).split('/'));
 }
 
 /**
@@ -162,8 +151,9 @@ export default async function filesModule(app: FastifyInstance): Promise<void> {
       file_name: z.string().trim().min(1).max(200).optional(),
     }),
     handler: async (ctx, { query }, { req }) => {
-      const rule = ENTITY_RULES[query.entity_type];
+      const rule: EntityRule = ENTITY_RULES[query.entity_type];
       ctx.require(rule.write);
+      if (rule.closed) throw ruleViolation('not_attachable', 'Files of this record are written by the program itself');
       const entityId = entityIdOf(ctx, query.entity_type, query.entity_id);
       await assertEntityReachable(ctx, rule, entityId);
 
@@ -191,10 +181,7 @@ export default async function filesModule(app: FastifyInstance): Promise<void> {
       await ctx.audit('attachment.uploaded', 'attachment', id, row.file_name, { entity_type: query.entity_type, entity_id: entityId, kind, size_bytes: bytes.length });
 
       // Written last, and under a temporary name first: a failure leaves no row (the transaction rolls back) and no half file.
-      const target = diskPath(ctx.agencyId, id);
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      await fs.writeFile(`${target}.part`, bytes, { mode: 0o600 });
-      await fs.rename(`${target}.part`, target);
+      await writeStoredFile(ctx.agencyId, id, bytes);
 
       return ctx.db.one(`${ATTACHMENT_SQL} WHERE a.id = $1`, [id], 'Attachment');
     },
@@ -238,13 +225,8 @@ export default async function filesModule(app: FastifyInstance): Promise<void> {
       if (!rule || !row.entity_id) throw notFound('Attachment');
       if (!(await mayRead(ctx, rule, row))) ctx.require(rule.read);
       await assertEntityReachable(ctx, rule, row.entity_id);
-      let bytes: Buffer;
-      try {
-        bytes = await fs.readFile(diskPath(row.agency_id, row.id));
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw notFound('File');
-        throw err;
-      }
+      const bytes = await readStoredFile(row.agency_id, row.id);
+      if (!bytes) throw notFound('File');
       return new RawResponse(row.mime_type, bytes, row.file_name);
     },
   });
@@ -259,6 +241,7 @@ export default async function filesModule(app: FastifyInstance): Promise<void> {
       const rule = ruleFor(row.entity_type);
       if (!rule || !row.entity_id) throw notFound('Attachment');
       ctx.require(rule.write);
+      if (rule.closed) throw ruleViolation('not_attachable', 'Files of this record are written by the program itself');
       // A file whose record was deleted since can still be removed: it would otherwise stay on disk for ever.
       if ((await entityState(ctx, rule, row.entity_id)) === 'elsewhere') throw notFound(rule.label);
 
@@ -267,7 +250,7 @@ export default async function filesModule(app: FastifyInstance): Promise<void> {
       // A file still named by a record (a passport's scan, an expense's receipt) is refused by the database: 409 still_referenced.
       await ctx.db.remove('attachment', row.id, 'Attachment');
       await ctx.audit('attachment.deleted', 'attachment', row.id, row.file_name, { entity_type: row.entity_type, entity_id: row.entity_id, kind: row.kind, sha256: row.sha256 });
-      await fs.rm(diskPath(row.agency_id, row.id), { force: true });
+      await removeStoredFile(row.agency_id, row.id);
       return { ok: true };
     },
   });

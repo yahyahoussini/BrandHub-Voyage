@@ -3,7 +3,7 @@
 <!-- Written by `npm run schema-doc` from the database itself. Do not edit by hand: change a migration, or the
      descriptions in apps/server/src/tools/schema-doc.ts, then run the command again. -->
 
-PostgreSQL 16. 75 tables in 10 areas, 4 views, 26 migration files (the last one: `0190_departure_summary_cancelled_files.sql`).
+PostgreSQL 16. 77 tables in 10 areas, 4 views, 27 migration files (the last one: `0200_person_import.sql`).
 This file is written by a command from the database itself, so it says what the schema is, not what it was meant to be.
 Why the schema has this shape (how agencies work in Morocco, what was left out on purpose) is in
 [build/SCHEMA-AND-DECISIONS.md](build/SCHEMA-AND-DECISIONS.md); the decisions are in [DECISIONS.md](DECISIONS.md).
@@ -40,7 +40,7 @@ Then run `npm run schema-doc` and commit this file with the migration: a test fa
 | Area | Tables | What it settles |
 |---|---|---|
 | [Platform and identity](#platform-and-identity) (19) | plan, agency, agency\_subscription, platform\_admin, platform\_session, platform\_audit\_log, login\_attempt, branch, app\_user, role, user\_role, user\_session, audit\_log, idempotency\_key, outbox\_event, sequence\_counter, attachment, message\_log, work\_item | Who is who, who may do what, what happened, numbering without gaps. |
-| [Customers](#customers) (6) | person, person\_document, person\_relation, organisation, lead, lead\_activity | One record per person, with documents and family. |
+| [Customers](#customers) (8) | person, person\_document, person\_relation, organisation, person\_import, import\_mapping, lead, lead\_activity | One record per person, with documents and family. |
 | [Catalogue](#catalogue) (4) | supplier, supplier\_contract, hotel, service\_catalog | Who the agency buys from, including the Saudi Umrah company. |
 | [Departures](#departures) (9) | departure, departure\_tier, departure\_stay, departure\_flight, departure\_price, departure\_extra, departure\_room\_inventory, departure\_cost, departure\_staff | The product: dates, hotels, flights, price grid, rooms held, costs. |
 | [Bookings](#bookings) (6) | partner, booking, booking\_traveller, booking\_line, ticket, contract\_document | The file of a sale, its travellers, its lines, its frozen documents. |
@@ -606,6 +606,60 @@ Agency wall: yes. The agency side may read, add, change and delete rows.
 | `is_archived` | boolean | yes | `false` |  |
 | `created_at` | timestamp with time zone | yes | `now()` |  |
 | `updated_at` | timestamp with time zone | yes | `now()` |  |
+
+### person_import
+
+One list of people brought in from an Excel or CSV file: the file kept, the columns matched, and after confirmation what became of each line.
+
+Agency wall: yes. The agency side may read, add, change and delete rows.
+
+| Column | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `id` | uuid | yes | `gen_random_uuid()` | primary key |
+| `agency_id` | uuid | yes |  | → `agency` |
+| `status` | text | yes | `'draft'` | one of: draft, confirmed |
+| `purpose` | text | yes |  | one of: customers, departure |
+| `departure_id` | uuid |  |  | → `departure` |
+| `file_name` | text | yes |  |  |
+| `file_kind` | text | yes |  | one of: xlsx, csv |
+| `attachment_id` | uuid | yes |  | → `attachment` |
+| `sheet_name` | text | yes |  |  |
+| `header_row` | integer | yes | `1` |  |
+| `mapping` | jsonb | yes | `'[]'::jsonb` |  |
+| `options` | jsonb | yes | `'{}'::jsonb` |  |
+| `result` | jsonb |  |  |  |
+| `created_by` | uuid |  |  | → `app_user` |
+| `confirmed_by` | uuid |  |  | → `app_user` |
+| `confirmed_at` | timestamp with time zone |  |  |  |
+| `created_at` | timestamp with time zone | yes | `now()` |  |
+| `updated_at` | timestamp with time zone | yes | `now()` |  |
+
+Also enforced by the database:
+
+- rule: `((purpose = 'departure') = (departure_id IS NOT NULL))`
+- rule: `((status = 'confirmed') = ((confirmed_at IS NOT NULL) AND (result IS NOT NULL)))`
+- rule: `(header_row >= 1)`
+
+### import_mapping
+
+What a column title of the agency's lists means ("GSM" is the phone), remembered for its next list.
+
+Agency wall: yes. The agency side may read, add, change and delete rows.
+
+| Column | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `id` | uuid | yes | `gen_random_uuid()` | primary key |
+| `agency_id` | uuid | yes |  | → `agency` |
+| `header_key` | text | yes |  |  |
+| `field` | text |  |  |  |
+| `updated_by` | uuid |  |  | → `app_user` |
+| `created_at` | timestamp with time zone | yes | `now()` |  |
+| `updated_at` | timestamp with time zone | yes | `now()` |  |
+
+Also enforced by the database:
+
+- rule: `(header_key <> '')`
+- unique: (`agency_id`, `header_key`)
 
 ### lead
 

@@ -26,6 +26,7 @@ npx tsc -p tsconfig.json             # types (also checks the web and server fil
 | `test/journey.e2e.test.tsx` | the daily work through the module screens |
 | `test/followup.e2e.test.tsx` | the screens that follow the work up: customer balances, tasks handed to a colleague, visas by departure, commissions to settle, supplier ratings, the journal's words |
 | `test/reviews.e2e.test.tsx` | the review path: the agent makes a link, the traveller answers without an account, the link works once, the agency replies and publishes, the public page shows it; an unknown link or agency says "not found" and the rest of the application still asks for sign-in |
+| `test/import.e2e.test.tsx` | importing a list from Excel: a departure's traveller list becomes people and one quote file per family, and sent twice books nobody twice; a customer list completes the record of a known person; an old `.xls` is refused in words and nothing of it is kept |
 
 ## How it holds together
 

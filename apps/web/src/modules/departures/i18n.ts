@@ -55,6 +55,7 @@ const TEXTS: Record<string, Tri> = {
   'departures.unit.days': ['jours', 'يومًا', 'days'],
   'departures.link.rooming': ['Rooming', 'توزيع الغرف', 'Rooming'],
   'departures.link.visas': ['Visas', 'التأشيرات', 'Visas'],
+  'departures.link.import': ['Importer des voyageurs', 'استيراد المسافرين', 'Import travellers'],
   'departures.tabs_label': ['Parties du départ', 'أقسام الرحلة', 'Parts of the departure'],
   'departures.tab.overview': ["Vue d'ensemble", 'نظرة عامة', 'Overview'],
   'departures.tab.tiers': ['Formules', 'الباقات', 'Tiers'],

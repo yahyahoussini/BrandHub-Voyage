@@ -19,7 +19,7 @@ The screens are in French, Arabic (right to left) and English.
 
 - Built and covered by automated tests: the server (every module), the agencies' screens, the back office, the hosting package.
 - **Not checked yet:** the agencies' screens have never been opened in a real browser, and the system has never been installed on a real server. The hosting steps were rehearsed on the build machine only.
-- Not built yet: anything that needs an outside account (online card payment, e-mail, WhatsApp or SMS sending, Nusuk and GDS links: the product works without them, a person does those steps by hand), and the eight features the owner added on 2026-12-13 (Excel import, passports and photos, WhatsApp buttons, pilgrim pack printing, visa papers, buses and seats, departure day, the offline app).
+- Not built yet: anything that needs an outside account (online card payment, e-mail, WhatsApp or SMS sending, Nusuk and GDS links: the product works without them, a person does those steps by hand), and seven of the eight features the owner added on 2026-12-13 (passports and photos, WhatsApp buttons, pilgrim pack printing, visa papers, buses and seats, departure day, the offline app). The first of the eight, importing customers and a departure's traveller list from Excel, is built and tested.
 
 ## What is in this repository
 
@@ -53,7 +53,7 @@ Then, from the repository folder (each `dev:` command stays running, so give eac
 npm install
 export DATABASE_URL=postgres://voyage:voyage@127.0.0.1:5432/voyage_dev
 
-npm run migrate        # creates the tables (26 migration files today)
+npm run migrate        # creates the tables (27 migration files today)
 npm run dev:server     # the program, on port 8080
 npm run seed:demo      # optional: a fictional agency with customers, departures, sales and payments
 npm run dev:web        # the agencies' application: http://localhost:5173

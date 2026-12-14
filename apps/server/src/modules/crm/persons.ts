@@ -56,6 +56,11 @@ const personPatch = z.strictObject({
 
 const SEX_OF_CIVILITY: Record<string, 'M' | 'F' | undefined> = { M: 'M', MME: 'F', MLLE: 'F' };
 
+/** The sex a civility states ("Mme" is a woman), or undefined when it states none (a child). */
+export function sexOfCivility(civility: string | null | undefined): 'M' | 'F' | undefined {
+  return civility ? SEX_OF_CIVILITY[civility] : undefined;
+}
+
 /** "Mme" says the sex: it is filled in when missing, and a contradiction is refused (the rooming rules depend on it). */
 function sexFor(civility: string | null | undefined, sex: string | null | undefined): string | null | undefined {
   const implied = civility ? SEX_OF_CIVILITY[civility] : undefined;
@@ -73,18 +78,25 @@ async function assertBranch(db: Db, branchId: string): Promise<void> {
  * candidates unless `force`. The one way a person is created, so every door applies the same checks.
  */
 export async function createPerson(ctx: Ctx, fields: Row, options: { force: boolean; passport?: Row }): Promise<Row> {
-  const sex = sexFor(fields.civility, fields.sex);
   if (fields.branch_id) await assertBranch(ctx.db, fields.branch_id);
   const lookalikes = await assertNoDuplicate(ctx.db, { ...fields, passport_number: options.passport?.number }, options.force);
+  return writePerson(ctx, fields, { passport: options.passport, detail: lookalikes.length > 0 ? { created_despite: lookalikes.map((c) => c.id) } : {} });
+}
+
+/**
+ * Writes the person, their passport and the journal line. The caller has already looked for the same person under
+ * another spelling: the form does it one person at a time (createPerson), an import for the whole list at once.
+ */
+export async function writePerson(ctx: Ctx, fields: Row, options: { passport?: Row; detail: Row }): Promise<Row> {
   const row = await ctx.db.insert('person', {
     ...fields,
-    sex,
+    sex: sexFor(fields.civility, fields.sex),
     branch_id: fields.branch_id ?? ctx.user.branch_id,
     consent_at: fields.marketing_consent ? ctx.now : undefined,
     created_by: ctx.userId,
   });
   if (options.passport) await insertDocument(ctx, row, { kind: 'passport', is_primary: true, ...options.passport });
-  await ctx.audit('person.created', 'person', row.id, personName(row), lookalikes.length > 0 ? { created_despite: lookalikes.map((c) => c.id) } : {});
+  await ctx.audit('person.created', 'person', row.id, personName(row), options.detail);
   return row;
 }
 

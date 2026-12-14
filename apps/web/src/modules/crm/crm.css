@@ -205,3 +205,87 @@
   flex-direction: column;
   gap: var(--bv-space-4);
 }
+
+/* Import of an Excel or CSV list */
+
+.crm-import-lead {
+  margin: 0;
+  max-inline-size: 60ch;
+}
+
+.crm-import-note {
+  margin: 0;
+  font-size: var(--bv-text-sm);
+}
+
+.crm-import-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--bv-space-3);
+}
+
+.crm-import-column {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--bv-space-2);
+  font-weight: var(--bv-weight-medium);
+}
+
+.crm-import-column__letter {
+  min-inline-size: 2ch;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+  font-weight: var(--bv-weight-regular);
+}
+
+.crm-import-samples {
+  display: flex;
+  flex-direction: column;
+  max-inline-size: 28ch;
+  color: var(--bv-ink-2);
+  font-size: var(--bv-text-sm);
+}
+
+.crm-import-row {
+  max-inline-size: 7rem;
+}
+
+.crm-import-empty {
+  margin: 0;
+  padding: var(--bv-space-5);
+  color: var(--bv-muted);
+  text-align: center;
+}
+
+.crm-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-3) var(--bv-space-4);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.crm-import-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-1) var(--bv-space-3);
+  font-size: var(--bv-text-sm);
+}
+
+.crm-import-remarks,
+.crm-import-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-1) var(--bv-space-2);
+  align-items: center;
+  font-size: var(--bv-text-sm);
+}
+
+.crm-import-differs {
+  flex-basis: 100%;
+  color: var(--bv-warn-text);
+}
+
+.crm-import-sentence {
+  display: block;
+}

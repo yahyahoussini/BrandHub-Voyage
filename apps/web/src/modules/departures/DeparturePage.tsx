@@ -118,6 +118,11 @@ function Loaded({ departure }: { departure: DepartureDetail }) {
                 {t('departures.link.visas')}
               </Button>
             ) : null}
+            {departure.status === 'open' && can('crm.write') && can('bookings.write') ? (
+              <Button icon="spreadsheet" to={`/customers/import?departure_id=${departure.id}`}>
+                {t('departures.link.import')}
+              </Button>
+            ) : null}
             {mayWrite ? (
               <Menu
                 label={t('common.actions')}

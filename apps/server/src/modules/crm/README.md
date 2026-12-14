@@ -127,6 +127,62 @@ Row: `id, agency_id, branch_id, person_id, full_name, phone, interest_kind, inte
   Converting an already linked lead again answers the same person (`person_created: false`).
 - There is no deletion of leads: a lead ends `won` or `lost`.
 
+## Importing a list from Excel
+
+A customer list, or the traveller list of a departure, read from a file the agency already has. The file goes up once and becomes a **draft**:
+the program finds the sheet, the title line and what each column holds; the person corrects that, sees every line as it was understood, decides the doubtful ones, and confirms.
+Nothing is written to persons or bookings before the confirmation. The code is in `import.ts` (routes), `import-file.ts` (reading `.xlsx` and `.csv`, no outside library),
+`import-values.ts` (reading one cell), `import-fields.ts` (what a column can fill, the titles it knows) and `import-rows.ts` (lines, families, duplicates).
+
+Reading needs `crm.read`, the other calls `crm.write`. A traveller list (`purpose=departure`) also needs `bookings.read` to be read and `bookings.write` to be sent, changed, confirmed or discarded.
+
+| method | address | body / query | answers |
+|---|---|---|---|
+| POST | `/person-imports` | the file's bytes (`content-type: application/octet-stream`, at most 5 MB); query `file_name`, and for a traveller list `purpose=departure` with `departure_id` | the draft |
+| GET | `/person-imports` | query `status?` (`draft`, `confirmed`), `departure_id?`, `limit`, `offset` | `{ items: [{ id, status, purpose, departure_id, departure_code, departure_title, file_name, file_kind, attachment_id, created_at, created_by, created_by_name, confirmed_at, counts }], total }`, newest first |
+| GET | `/person-imports/:id` | – | the import (below) |
+| PUT | `/person-imports/:id/mapping` | `sheet_name?`, `header_row?` (1 = first line), `columns?` (one field or null per column, in the file's order), `options?` (`{ default_occupancy? 1–6, default_tier_id? }`, traveller lists only), `remember?` | the draft, read again |
+| GET | `/person-imports/:id/rows` | query `filter?`, `limit` (max 200), `offset` | the lines of a draft, or the outcomes of a confirmed import (below) |
+| POST | `/person-imports/:id/confirm` | `decisions?`: `{ "<line>": { action: "create" \| "merge" \| "skip", person_id?, line? } }` | the import, confirmed, with `counts` and `files` |
+| DELETE | `/person-imports/:id` | – | `{ ok: true }`. Drafts only; the file is deleted with it |
+
+**The import**: `id, status, purpose, departure_id, file_name, file_kind (xlsx|csv), attachment_id, sheet_name, header_row, options, created_at, created_by, created_by_name, confirmed_at`,
+`fields` (every field a column can fill for this purpose) and `departure` (null, or `{ id, code, title, kind, status, departs_on, returns_on, currency, capacity, tiers: [{ id, code, name }], sellable, seats_left }`).
+A draft adds `sheets: [{ name, lines }]`, `columns: [{ index, title, field, samples }]` and `mapping_problems` (`name_missing` until the names have a column).
+A confirmed import adds `counts: { lines, created, merged, skipped, errors, passports_added, relations_added, files_opened, travellers_added, already_booked }` and `files: [{ booking_id, ref, travellers, total_minor, customer }]`.
+
+- **The file.** `.xlsx` (Excel, LibreOffice, Google Sheets) and `.csv` (comma, semicolon or tab; UTF-8 or Excel's Windows encoding). The old `.xls` is refused with a sentence that says to save it again as `.xlsx`.
+  The original is kept as an attachment (`entity_type=person_import`, kind `import_list`); it cannot be added to or removed by hand (`not_attachable`).
+- **Columns.** A column fills one field or none; no field is filled twice. Fields: `civility, sex, last_name, first_name, full_name` (family name first), `full_name_first` (first name first), `last_name_ar, first_name_ar,
+  birth_date, birth_place, nationality, cin, phone, phone2, whatsapp, email, address, city, profession, emergency_name, emergency_phone, special_needs, notes, passport_number, passport_issued_on, passport_expires_on,
+  passport_country, family_group` (the "Dossier" or "Famille" column: the same value on the lines of one family), `relation` (link to the head of the family), and for a traveller list `room`.
+  Titles are recognised in French, Arabic and English; with `remember: true` (the screen's default) the agency's own titles are kept in `import_mapping` and recognised next time.
+- **Lines of a draft** (`GET …/rows`, `filter`: `all`, `errors`, `warnings`, `duplicates`, `decide`): `{ status: "draft", counts: { lines, empty, errors, warnings, duplicates, create, merge, decide }, mapping_problems,
+  departure: null | { seats_left, seats_needed, files, total_minor, currency }, items, total }`. An item: `{ line, cells, person, passport, passport_number, family, relation, room, errors: [{ code, field? }],
+  warnings: [{ code, field? }], suggestion, candidates: [{ person_id, line, reasons, person }], merge: null | { person_id, line, fills, differs, adds_passport }, seat: null | { pax_type, occupancy, tier_id, price_minor },
+  booked: null | { booking_id, ref } }`. `line` is the line number in the file.
+- **Errors and warnings.** A line with an error is left out and reported; a warning is imported with the unreadable value left empty.
+  Errors: `name_incomplete, civility_sex_mismatch, birth_date_unreadable, birth_date_out_of_range, nationality_unreadable, cin_unreadable, passport_number_unreadable, too_long, passport_expiry_unreadable`,
+  and on a traveller list `room_unreadable, tier_missing, not_sold, no_bed_adult, group_too_large`.
+  Warnings: `name_split_guessed, latin_name_missing, civility_unreadable, sex_unreadable, sex_missing, birth_year_only, birth_date_missing, phone_unreadable, email_unreadable, passport_no_expiry, passport_no_number,
+  passport_expired, passport_issue_unreadable, passport_country_unreadable, relation_unreadable, relation_without_family, mahram_must_be_male, age_unknown, already_booked`.
+- **Duplicates.** Every line is compared with the agency's persons and with the lines above it, by the reasons of `POST /persons` (`cin`, `passport`, `name_birth_date`, `phone_first_name`).
+  `suggestion` is `create` (nobody alike), `merge` (same CIN or passport number: certain), `decide` (alike by name or phone: a person must say) or `none` (the line has an error).
+- **Decisions** (`POST …/confirm`). Lines without a decision follow their suggestion; every `decide` line needs one (422 `decisions_missing`, `details: { lines, count }`).
+  `merge` names one of the line's candidates (`person_id`, or `line` for a person created by a line above). `create` is refused when a candidate holds the same CIN.
+  A decision that cannot be applied answers 422 `decision_invalid` (`details.lines: [{ line, reason: "not_a_candidate" | "cin_taken" }]`) and nothing is written.
+- **Merging** fills the fields the record leaves empty and never overwrites one: a value that differs is reported in `merge.differs` and the record keeps its own.
+  A passport the person does not have yet is added; it becomes the main one when it expires later than all those on record. A passport without expiry date is not recorded, but its number still recognises the person.
+- **Families.** Lines with the same `family_group` are linked. The head is the line whose `relation` says so, else the first line of the group. On a customer list, a member without a relation word becomes `other_family` of the head;
+  on a traveller list, no link is written without a word.
+- **A traveller list** opens one **quote** file per family on the departure (customer: the head, else the first adult), through the bookings module's own pricing and checks (`domain/hooks.ts`, departure desk).
+  A line's room comes from its `room` column, else from `options.default_occupancy` (2 when not set); its tier from `options.default_tier_id` (the departure's only tier when it has one).
+  Quotes hold no seat. A person already travelling on the departure is completed but not added to a file (`already_booked`). The files carry `source = 'import'` and the file name in their internal notes.
+  The departure must be open for sale when the file is sent and when it is confirmed (422 `departure_not_open`). A file the bookings module refuses stops the whole confirmation (422 `file_refused`, `details: { lines, code, details }`).
+- **Outcomes of a confirmed import** (`GET …/rows`, `filter`: `all`, `created`, `merged`, `skipped`, `errors`): `{ status: "confirmed", counts, items: [{ line, name, outcome: "created" | "merged" | "skipped" | "error", person_id?, problems?: code[],
+  booking_id?, booking_ref? }], total }`.
+- **Limits**: 5 MB (413 `file_too_large`) and 5,000 lines (422 `too_many_rows`, `details: { max, lines }`).
+
 ## Codes
 
 | status | code | meaning |
@@ -148,6 +204,17 @@ Row: `id, agency_id, branch_id, person_id, full_name, phone, interest_kind, inte
 | 422 | `person_name_required` | the lead's name is a single word: send `person` with first and last name |
 | 422 | `lead_already_linked` | the lead is already linked to another person (`details.person_id`); change it with `PATCH /leads/:id { person_id }` |
 | 422 | `user_inactive` | a lead cannot be assigned to a deactivated user |
+| 413 | `file_too_large` | the list is larger than 5 MB |
+| 422 | `unreadable_file` | the file is not a list the program reads; `details.reason`: `old_excel`, `not_a_spreadsheet`, `damaged`, `too_large`, `empty` |
+| 422 | `too_many_rows` | more than 5,000 lines (`details: { max, lines }`): cut the list in several files |
+| 422 | `import_closed` | the import is confirmed: nothing more can be changed in it |
+| 422 | `sheet_unknown`, `header_row_invalid`, `field_unknown`, `field_twice` | the mapping names a sheet the file does not have, a title line below the last line, a field no column can fill, or the same field for two columns |
+| 422 | `tier_invalid` | the tier chosen for a traveller list does not belong to its departure |
+| 422 | `mapping_incomplete` | no column holds the names yet (`details.missing`) |
+| 422 | `nothing_to_import` | no line of the list can be read with the columns chosen |
+| 422 | `decisions_missing`, `decision_invalid` | some doubtful lines have no decision, or a decision cannot be applied (`details.lines`, `details.count`) |
+| 422 | `departure_not_open` | the departure of a traveller list is not open for sale (`details: { departure_id, departure_status }`) |
+| 422 | `file_refused` | the bookings module refused the quote file of a family (`details: { lines, code, details }`); nothing was written |
 | 400 | `validation` | malformed input: unknown field, bad phone, date, country code, number, missing `full_name` / `phone` on a lead without person, a note without text, an activity in the future, both `person_id` and `person` on convert |
 | 403 | `forbidden` | missing `crm.read` / `crm.write`; or a lead filed under a branch the caller does not work in |
 | 404 | `not_found` | no such person, document, relation, organisation, lead, branch, departure, user or booking in this agency (or, for leads and bookings, in the caller's branches) |
@@ -158,10 +225,13 @@ Row: `id, agency_id, branch_id, person_id, full_name, phone, interest_kind, inte
 `person.document_added`, `person.document_updated`, `person.document_deleted`, `person.relation_added`, `person.relation_removed`,
 `organisation.created`, `organisation.updated`, `organisation.archived`, `organisation.restored`, `organisation.deleted`,
 `lead.created`, `lead.updated` (`detail.changed`), `lead.status_changed` (`detail.from`, `detail.to`), `lead.won`, `lead.activity_added`, `lead.converted`.
+`person_import.uploaded` (`detail.purpose`, `detail.lines`), `person_import.confirmed` (`detail` = the counts), `person_import.discarded`, `import_mapping.saved` (`detail.titles`).
+A person created or completed by an import has its usual `person.created` / `person.updated` line, with `detail.import_id` and `detail.line`.
 
 ## Not built
 
 - Merging two persons found to be the same.
 - Reading an MRZ (the lines are stored as typed; their check digits are not verified, nor compared with the number and dates).
-- Deleting a person or a lead; importing persons from a file.
+- Deleting a person or a lead.
+- Importing organisations or leads from a file; reading the old `.xls` format; undoing a confirmed import as a whole.
 - `booking.lead_id` is not written when a booking is attached to a lead (the column belongs to the bookings module).

@@ -5,6 +5,8 @@ import { CustomerFormPage } from './CustomerFormPage';
 import { CustomerPage } from './CustomerPage';
 import { CustomersPage } from './CustomersPage';
 import { ar, en, fr } from './i18n';
+import { ImportPage } from './ImportPage';
+import { ImportsPage } from './ImportsPage';
 import { LeadPage } from './LeadPage';
 import { LeadsPage } from './LeadsPage';
 import { OrganisationPage } from './OrganisationPage';
@@ -20,6 +22,8 @@ export default defineModule({
   routes: [
     { path: 'customers', element: <CustomersPage />, permission: 'crm.read' },
     { path: 'customers/new', element: <CustomerFormPage />, permission: 'crm.write' },
+    { path: 'customers/import', element: <ImportsPage />, permission: 'crm.read' },
+    { path: 'customers/import/:id', element: <ImportPage />, permission: 'crm.read' },
     { path: 'customers/:id', element: <CustomerPage />, permission: 'crm.read' },
     { path: 'customers/:id/edit', element: <CustomerFormPage />, permission: 'crm.write' },
     { path: 'organisations', element: <OrganisationsPage />, permission: 'crm.read' },

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { INVERSE_RELATION, PERSON_RELATIONS, type PersonRelation } from '@voyage/shared';
 import type { Db, Row } from '../../core/db';
 import { AppError, notFound, ruleViolation } from '../../core/errors';
-import { route, zId, zIdParams } from '../../core/http';
+import { type Ctx, route, zId, zIdParams } from '../../core/http';
 import { mustPerson, optText, personName } from './common';
 
 /**
@@ -61,6 +61,33 @@ export async function listRelations(db: Db, person: Row): Promise<Row[]> {
   return items;
 }
 
+/**
+ * Records that `related` is the `relation` of `person`, from both sides, with its journal line.
+ * null when this very link is already recorded. A mahram is a man: the Umrah rules that read this relation rely on it.
+ */
+export async function linkPersons(ctx: Ctx, person: Row, related: Row, relation: PersonRelation, notes: string | null | undefined, detail: Row = {}): Promise<{ row: Row; inverse: PersonRelation } | null> {
+  if (related.id === person.id) throw ruleViolation('self_relation', 'A person cannot be related to themselves');
+  if (relation === 'mahram' && related.sex === 'F') throw ruleViolation('mahram_must_be_male', 'A mahram is a man');
+  const inverse = inverseFor(relation, person);
+  const same = await ctx.db.maybeOne('SELECT id FROM person_relation WHERE person_id = $1 AND related_person_id = $2 AND relation = $3', [person.id, related.id, relation]);
+  if (same) return null;
+
+  const row = await ctx.db.insert('person_relation', { person_id: person.id, related_person_id: related.id, relation, notes });
+  // The other side may already be there (the same link recorded under another name, like guardian and mahram).
+  await ctx.db.exec(
+    `INSERT INTO person_relation (agency_id, person_id, related_person_id, relation, notes) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (person_id, related_person_id, relation) DO NOTHING`,
+    [ctx.agencyId, related.id, person.id, inverse, notes ?? null],
+  );
+  await ctx.audit('person.relation_added', 'person', person.id, `${personName(related)} → ${relation} of ${personName(person)}`, {
+    related_person_id: related.id,
+    relation,
+    inverse_relation: inverse,
+    ...detail,
+  });
+  return { row, inverse };
+}
+
 const relationCreate = z.strictObject({
   related_person_id: zId,
   relation: z.enum(PERSON_RELATIONS),
@@ -90,27 +117,13 @@ export function registerRelationRoutes(app: FastifyInstance): void {
       if (body.related_person_id === person.id) throw ruleViolation('self_relation', 'A person cannot be related to themselves');
       const related = await ctx.db.find('person', body.related_person_id);
       if (!related) throw notFound('Related person');
-      // A mahram is a man: the Umrah rules that read this relation rely on it.
-      if (body.relation === 'mahram' && related.sex === 'F') throw ruleViolation('mahram_must_be_male', 'A mahram is a man');
-      const inverse = inverseFor(body.relation, person);
-
-      const same = await ctx.db.maybeOne('SELECT id FROM person_relation WHERE person_id = $1 AND related_person_id = $2 AND relation = $3', [person.id, related.id, body.relation]);
-      if (same) throw new AppError(409, 'duplicate', 'This relation is already recorded', { relation_id: same.id });
-
-      const row = await ctx.db.insert('person_relation', { person_id: person.id, related_person_id: related.id, relation: body.relation, notes: body.notes });
-      // The other side may already be there (the same link recorded under another name, like guardian and mahram).
-      await ctx.db.exec(
-        `INSERT INTO person_relation (agency_id, person_id, related_person_id, relation, notes) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (person_id, related_person_id, relation) DO NOTHING`,
-        [ctx.agencyId, related.id, person.id, inverse, body.notes ?? null],
-      );
-      await ctx.audit('person.relation_added', 'person', person.id, `${personName(related)} → ${body.relation} of ${personName(person)}`, {
-        related_person_id: related.id,
-        relation: body.relation,
-        inverse_relation: inverse,
-      });
+      const link = await linkPersons(ctx, person, related, body.relation, body.notes);
+      if (!link) {
+        const same = await ctx.db.one('SELECT id FROM person_relation WHERE person_id = $1 AND related_person_id = $2 AND relation = $3', [person.id, related.id, body.relation]);
+        throw new AppError(409, 'duplicate', 'This relation is already recorded', { relation_id: same.id });
+      }
       const items = await listRelations(ctx.db, person);
-      return { ...(items.find((item) => item.id === row.id) as Row), inverse_relation: inverse };
+      return { ...(items.find((item) => item.id === link.row.id) as Row), inverse_relation: link.inverse };
     },
   });
 

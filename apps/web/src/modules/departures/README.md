@@ -25,6 +25,8 @@ Tabs of `/departures/:id`:
 
 Everything that changes the departure needs `departures.write`; a completed or cancelled departure is read only.
 
+The header of an open departure also carries "Importer des voyageurs" for a user with `crm.write` and `bookings.write`: it leads to `/customers/import?departure_id=…` (the crm module's import of a traveller list from Excel).
+
 ## Endpoints called
 
 - `GET /departures`, `POST /departures`, `GET|PATCH|DELETE /departures/:id`

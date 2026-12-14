@@ -3,7 +3,9 @@
 // Money never moves here: payments, refunds and the payment plan's endpoints belong to the money module.
 // Endpoints and rule codes are listed in README.md.
 import type { FastifyInstance } from 'fastify';
+import { offerDepartureDesk } from '../../domain/hooks';
 import { registerJob } from '../../domain/jobs';
+import { departureDesk } from './desk';
 import { registerDocumentRoutes } from './documents';
 import { registerFileRoutes } from './file';
 import { expireOptions, registerLifecycleRoutes } from './lifecycle';
@@ -21,6 +23,9 @@ export default async function bookingsModule(app: FastifyInstance): Promise<void
   registerLifecycleRoutes(app);
   registerTicketRoutes(app);
   registerDocumentRoutes(app);
+
+  // Other modules sell seats through this desk, never by reading the price grid themselves.
+  offerDepartureDesk(departureDesk);
 
   registerJob('bookings.expire-options', 10, async (work) => {
     await expireOptions(work);

@@ -48,6 +48,8 @@ export const AREAS: ReadonlyArray<Area> = [
       ['person_document', 'An identity or travel document of a person (passport, CIN, residence card), with its number and its dates.'],
       ['person_relation', 'A family link between two persons (spouse, parent, child, mahram and so on), written in both directions.'],
       ['organisation', 'A company, association or school that buys for a group of people.'],
+      ['person_import', 'One list of people brought in from an Excel or CSV file: the file kept, the columns matched, and after confirmation what became of each line.'],
+      ['import_mapping', 'What a column title of the agency\'s lists means ("GSM" is the phone), remembered for its next list.'],
       ['lead', 'A prospect before there is a sale: what they asked for, where they came from, who follows them, how it ended.'],
       ['lead_activity', 'One contact with a prospect: a call, a message, a visit, a note.'],
     ],

@@ -3,6 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import { registerDocumentRoutes } from './documents';
 import { registerHistoryRoutes } from './history';
+import { registerImportRoutes } from './import';
 import { registerLeadRoutes } from './leads';
 import { registerOrganisationRoutes } from './organisations';
 import { registerPersonRoutes } from './persons';
@@ -15,4 +16,5 @@ export default async function crmModule(app: FastifyInstance): Promise<void> {
   registerHistoryRoutes(app);
   registerOrganisationRoutes(app);
   registerLeadRoutes(app);
+  registerImportRoutes(app);
 }
