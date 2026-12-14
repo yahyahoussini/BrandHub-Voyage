@@ -3,7 +3,7 @@ import { buildApp } from './app';
 import { runCli } from './cli-commands';
 import { loadConfig } from './core/config';
 import { closePool } from './core/db';
-import { migrate } from './core/migrate';
+import { assertTenantSecurity, migrate } from './core/migrate';
 import { jobNames, startJobs, stopJobs } from './domain/jobs';
 
 async function start(): Promise<void> {
@@ -12,6 +12,8 @@ async function start(): Promise<void> {
     const applied = await migrate(undefined, (m) => console.log(`[migrate] ${m}`));
     if (applied.length) console.log(`[migrate] ${applied.length} migration(s) applied`);
   }
+  // A restored database can look complete and still have lost the rules between agencies: never serve that.
+  await assertTenantSecurity();
   if (config.env === 'production') {
     if (!config.consoleHost) console.warn('[config] CONSOLE_HOST is not set: the back office is reachable on every host name under /console/.');
     if (config.consoleAllowedIps.length === 0) console.warn('[config] CONSOLE_ALLOWED_IPS is empty: the back office is not limited to your own address.');

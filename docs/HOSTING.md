@@ -28,7 +28,11 @@ Nothing was deployed, registered or bought for you. The tables say exactly what 
 | `backup.sh` as the user `voyage`, the restore drill of step 14.3, the real restore of step 14.4 | worked: same counts of sale files, payments and journal lines before and after; sign-in and download of an uploaded file on the restored copy |
 | Step 15, the update: new zip checked and unpacked, program stopped, folders swapped, `npm install --omit=dev`, program started, the line of 15.4 | worked: `{"ok":true}`, the checks of step 13 answered as before |
 | `voyage.service`, `voyage-backup.service`, `voyage-backup.timer` read by `systemd-analyze verify`; `voyage.service` rated by `systemd-analyze security` | no mistake found in the files; exposure 2.9, "OK" |
-| `docker-compose.yml` read by `docker compose config` | no mistake found in the file |
+| **Docker** (Docker 29.10, Compose 5.8): the image built from `deploy/docker/Dockerfile`, then `docker compose up` with the program, PostgreSQL 16.16 and Caddy 2.11.9 (Caddy with a copy of its file that makes test certificates) | built and started; `app` and `db` healthy, the 26 migrations applied on the empty database; the program runs as the user `node` and cannot write its own files; port 8080 on `127.0.0.1` only, the database not published |
+| Docker: the checks of step 13 through Caddy, the back office from an address that is not allowed (also with an invented `X-Forwarded-For`), then allowed after the two address lines were changed and `up -d` run again | answered as written: 403 from Caddy, then the back office; `http` sent to `https`; the back office refused on the public name (404) |
+| Docker: `create-admin`, `create-agency`, `seed-demo` (refused without `SEED_DEMO_ALLOW=1`), sign-in of an agency's owner and of an administrator with the authenticator, one agency asking for another agency's customer, a file sent and fetched back, files of 10.8 MB and 12 MB | worked; the other agency's customer was "not found"; same file back; refused by the program ("larger than 10 MB"); refused by Caddy (413) |
+| Docker: `deploy/docker/backup.sh`, the restore drill, `down` then `up`, the real restore of the Docker section (both data volumes erased, the role, the dump, the files), the image built again from changed code and the containers replaced | worked: same counts of agencies, customers, sale files, payments and journal lines before and after; sign-in and download of an uploaded file on the restored copy |
+| Docker: the same real restore **without** the `CREATE ROLE` line | `pg_restore` printed one error per table and the rules between agencies were lost. The program now refuses to start on such a database and its log says what to run (before this test it started and failed on every request of an agency) |
 
 | NOT tried anywhere | What it means for you |
 |---|---|
@@ -37,7 +41,8 @@ Nothing was deployed, registered or bought for you. The tables say exactly what 
 | Caddy from its own repository (step 9, path A) | The rehearsal used Ubuntu's older Caddy (2.6.2). The repository lines of path A install a newer one and were not run |
 | The NodeSource and PostgreSQL package sources (steps 4 and 5), `scp`, `sudo` itself | The build machine already had Node and PostgreSQL, and the work there is done as root |
 | `\password voyage` typed by hand (step 5.3) | Replaced in the rehearsal by `ALTER ROLE voyage PASSWORD`, which does the same thing without asking |
-| `docker build`, `docker compose up` | Not run: they download three images (Node, PostgreSQL, Caddy). Only the file was read for mistakes |
+| Docker with real certificates, visitors from the internet, a reboot, the cron line of the nightly backup | Caddy in Docker made test certificates, as in the rehearsal without Docker. The only visitor was the build machine itself, which the containers saw as `172.18.0.1`: that Docker passes a real visitor's address on to Caddy is how Docker's usual installation on Linux works, not something that was watched. Check 6 of step 13 is your proof |
+| `docker compose ... up -d --build` in one line | The build machine reaches the internet through a filter with its own certificate, so the image was built by `docker build` from a copy of the Dockerfile with that certificate added to its two build stages, and `up -d` then started it. The stage that makes the final image was not changed |
 | A server reached over IPv6 | The build machine has none. The nginx files listen on IPv4 only, on purpose (step 3 adds no AAAA record) |
 | The screens in a browser, through the web server | Only the server's answers were checked, with `curl`. The screens themselves are covered by the project's automated tests, not by a person clicking through them on this installation |
 | Ubuntu 22.04 | Everything above was on 24.04 |
@@ -573,6 +578,11 @@ good backup.
    `dropdb` erases the database that is there: on the old server, only when you have decided to go back to the
    backup. Everything entered after that backup is gone.
 
+   The role `voyage_tenant` of step 5.3 must exist **before** `pg_restore` runs: a dump restored into a
+   PostgreSQL without it comes back with all its rows but without the rules that keep one agency's data from
+   another. `--exit-on-error` stops such a restore at its first error, and the program refuses to start on a
+   database in that state: its log says which role or rule is missing and what to run.
+
 ## Step 15. Updating to a new release
 
 The settings file, the uploaded files, the database and the backups are never part of an update. Only
@@ -662,8 +672,15 @@ certbot. Nothing else is needed to run this release.
 
 ## Hosting with Docker instead (alternative to steps 4 to 9)
 
-For a host who prefers containers. **Not built or run on the build machine** (no Docker service there); only the
-compose file was read for mistakes. It needs the repository on the server, Docker and its compose plugin.
+For a host who prefers containers. It needs the repository on the server, Docker and its compose plugin.
+
+**Run on the build machine on 2026-12-14** with Docker 29.10 and Compose 5.8 (images `node:22-bookworm-slim`,
+`postgres:16` at 16.16, `caddy:2` at 2.11.9): the image was built, the program, the database and Caddy were
+started, and every line of this section was run, with Caddy making its own test certificates. The results are
+in the table of "Read this first". Not run there: Caddy fetching real certificates, visitors arriving from the
+internet, and the cron line of the nightly backup.
+
+### Start
 
 ```
 cd brandhub-voyage/deploy/docker
@@ -671,20 +688,114 @@ cp voyage.docker.env.example voyage.docker.env
 chmod 600 voyage.docker.env
 nano voyage.docker.env
 docker compose --env-file voyage.docker.env --profile tls up -d --build
-docker compose --env-file voyage.docker.env ps
+docker compose --env-file voyage.docker.env --profile tls ps
 docker compose --env-file voyage.docker.env logs app --tail 60
 ```
 
 In `voyage.docker.env`: a database password (`openssl rand -hex 24`), your IP address on **both** address
 lines, a setup code. `--profile tls` adds Caddy with certificates on ports 80 and 443; without it the program is
-on `127.0.0.1:8080` only and you put your own web server in front. The database and the uploaded files live in
-the Docker volumes `voyage_voyage-db` and `voyage_voyage-files`: never remove them (`docker compose down` keeps
-them; `down -v` erases them). Commands of the program:
+on `127.0.0.1:8080` only and you put your own web server in front (the files in `../server-config` work as they
+are). The first start downloads the three images (about 1.1 GB) and builds the program: a few minutes. `ps`
+must show `app` and `db` as `healthy`; the log shows `[migrate] ... applied`, then `Server listening`.
+
+The program runs inside its container as the unprivileged user `node`; its own files are read-only for it. The
+database is not reachable from outside Docker. Docker starts a container again by itself when it stops
+(`restart: unless-stopped`): the program, stopped hard on the build machine, answered again within seconds. After
+a reboot the same happens when Docker itself starts at boot (`sudo systemctl enable docker`; a reboot was not tried).
+
+The database and the uploaded files live in the Docker volumes `voyage_voyage-db` and `voyage_voyage-files`,
+Caddy's certificates in `voyage_caddy-data`: `docker compose down` keeps them; **`down -v` erases them all**.
+
+Commands of the program:
 
 ```
 docker compose --env-file voyage.docker.env exec app node server.js create-admin YOU@EXAMPLE.COM "Your Name"
-docker compose --env-file voyage.docker.env exec -T db pg_dump -U voyage --format=custom voyage > voyage-db-$(date -u +%Y%m%d).dump
+docker compose --env-file voyage.docker.env exec app node server.js create-agency SHORT-NAME "Agency Name" OWNER@EXAMPLE.COM "Owner Name"
+docker compose --env-file voyage.docker.env exec -e SEED_DEMO_ALLOW=1 app node server.js seed-demo
 ```
 
-Steps 2, 3, 10 to 13, 16 and 17 apply unchanged. The nightly backup of step 14 is written for the installation
-without Docker.
+Steps 2, 3, 10 to 13, 16 and 17 apply, with the differences below.
+
+### The back office rule, and when your address changes
+
+Caddy lets in only the address(es) of `CONSOLE_PROXY_ALLOWED_IPS` (separated by spaces) and the program only
+those of `CONSOLE_ALLOWED_IPS` (separated by commas): both lines hold your address. To change it (step 16, the
+Docker way), edit both lines in `voyage.docker.env`, then run the `up -d` line of "Start" again: Docker makes the
+two containers again with the new address and keeps the data.
+
+Do check 6 of step 13 (a phone on mobile data must get **403 Forbidden**). If your own connection gets 403 too,
+find out which address the containers see for you: open `https://voyage.brandhub.ma/healthz` from your
+connection, then
+
+```
+docker compose --env-file voyage.docker.env logs app --tail 50 | grep -o '"remoteAddress":"[^"]*"' | grep -v '"127.0.0.1"' | tail -1
+```
+
+It must print your public address. If it prints an address that starts with `172.` or `10.` for a visitor from
+outside, this Docker hides the visitors' addresses (rootless Docker and Docker Desktop are known to; neither was
+tried): the rule then refuses everybody, you included. Use Docker's usual installation on Linux (the `docker-ce` packages, run as
+root), or the installation without Docker. Never put a `172.` or `10.` address on the two lines to get in: it
+would let everybody in. On the build machine this could only be watched from the machine itself, which the
+containers saw as `172.18.0.1`; a visitor from outside was not tried.
+
+### Backups and restore
+
+`backup.sh` in this folder makes the same two files as step 14 (`voyage-db-DATE.dump` and
+`voyage-files-DATE.tar.gz`) through the running containers, keeps 14 days and deletes older ones only after a
+good backup. Once, then every night at 02:30:
+
+```
+sudo install -d -m 700 /var/backups/voyage
+sudo /PATH/TO/brandhub-voyage/deploy/docker/backup.sh
+echo '30 2 * * * root /PATH/TO/brandhub-voyage/deploy/docker/backup.sh >> /var/log/voyage-backup.log 2>&1' | sudo tee /etc/cron.d/voyage-backup
+```
+
+The run must end with `[backup] done: ...`. Step 14.2 applies as written: copy the newest pair off the server.
+
+**Restore drill** (into a second, empty database; the live one is not touched). `pg_restore` must print
+nothing; the two counts must be your number of agencies and the number of migrations in `VERSION`:
+
+```
+docker compose --env-file voyage.docker.env exec -T db createdb -U voyage voyage_restore_test
+docker compose --env-file voyage.docker.env exec -T db pg_restore -U voyage -d voyage_restore_test --no-owner --exit-on-error < /var/backups/voyage/voyage-db-DATE.dump
+docker compose --env-file voyage.docker.env exec -T db psql -U voyage -d voyage_restore_test -c "select count(*) as agencies from agency" -c "select count(*) as migrations from schema_migration"
+docker compose --env-file voyage.docker.env exec -T db dropdb -U voyage voyage_restore_test
+```
+
+**A real restore** (the server was lost, or the data was damaged). On a new server do "Start" up to `nano`
+(the same settings), do **not** start the program, and begin at the third line below (the line with `tar`
+builds the program's image first there: a few minutes). On the old server the
+first two lines stop everything and erase the database and the uploaded files that are there: only when you
+have decided to go back to the backup. Everything entered after that backup is gone.
+
+```
+docker compose --env-file voyage.docker.env --profile tls down
+docker volume rm voyage_voyage-db voyage_voyage-files
+docker compose --env-file voyage.docker.env up -d db
+docker compose --env-file voyage.docker.env exec -T db psql -U voyage -d voyage -c "CREATE ROLE voyage_tenant NOLOGIN" -c "GRANT voyage_tenant TO voyage"
+docker compose --env-file voyage.docker.env exec -T db pg_restore -U voyage -d voyage --no-owner --exit-on-error < voyage-db-DATE.dump
+docker compose --env-file voyage.docker.env run --rm -T --no-deps --entrypoint tar app -xzf - -C /data < voyage-files-DATE.tar.gz
+docker compose --env-file voyage.docker.env --profile tls up -d --build
+```
+
+Wait some seconds after `up -d db` before the next line (the new database needs them to come up). **The line
+with `CREATE ROLE` is not optional.** A new, empty PostgreSQL does not have the role `voyage_tenant`; a dump
+restored without it comes back with all its rows but without the rules that keep one agency's data from
+another. `--exit-on-error` stops such a restore at its first error, and the program refuses to start on a
+database in that state: its log then says which role or rule is missing and what to run.
+
+### Updating
+
+Back up first (`backup.sh`), then, in the repository's folder on the server:
+
+```
+git pull
+cd deploy/docker
+docker compose --env-file voyage.docker.env --profile tls up -d --build
+docker compose --env-file voyage.docker.env logs app --tail 40
+```
+
+The new image is built while the old program keeps running; the agencies see a stop of some seconds when the
+container is replaced. The log shows `[migrate] applying ...` for whatever the new version adds to the
+database. If the new `voyage.docker.env.example` has a setting your file does not have, add it. Going back to
+the previous version means the real restore above with the backup you just took, on the previous commit.

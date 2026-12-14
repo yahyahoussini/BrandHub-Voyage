@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # BrandHub Voyage as a container image, for hosts that prefer containers.
 #
 # Build from the repository root (the build context is the whole repository; .dockerignore keeps it small):

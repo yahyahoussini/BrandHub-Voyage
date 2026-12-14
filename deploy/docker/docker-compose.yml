@@ -9,8 +9,8 @@
 # Commands of the program:
 #   docker compose --env-file voyage.docker.env exec app node server.js create-admin you@example.com "Your Name"
 #   docker compose --env-file voyage.docker.env exec -e SEED_DEMO_ALLOW=1 app node server.js seed-demo
-# Backup of the database (uploaded files are in the volume "voyage-files"):
-#   docker compose --env-file voyage.docker.env exec -T db pg_dump -U voyage --format=custom voyage > voyage-db-$(date -u +%Y%m%d).dump
+# Backup of the database and of the uploaded files (volume "voyage-files"), and how to restore: ./backup.sh and
+# the Docker section of docs/HOSTING.md.
 
 name: voyage
 

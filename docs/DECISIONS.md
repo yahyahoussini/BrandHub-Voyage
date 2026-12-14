@@ -99,6 +99,9 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 |---|---|---|---|
 | The nginx files of the hosting package listen on IPv4 only | The hosting steps add no AAAA (IPv6) record, because the rule that keeps the back office private compares IPv4 addresses; and a `listen [::]` line stops nginx from starting on a server whose IPv6 is switched off | Add the two `listen [::]` lines and an IPv6 entry to the allow rule together | 2026-12-14 |
 | The hosting rehearsal used Ubuntu's own nginx and Caddy packages, with test certificates made on the spot | The build machine has no public name. [HOSTING.md](HOSTING.md) keeps installing Caddy from its own repository and says in its "not tried" table that those lines were not run | Nothing to overrule: it is a limit of the rehearsal | 2026-12-14 |
+| At every start the program checks that the database still has the role `voyage_tenant`, the right to switch to it and one protection rule per agency table, and stops with a sentence that says what to run if not | A backup restored into a new PostgreSQL without that role comes back with every row and no rule between agencies. Found in the Docker test: the program started, said "healthy" and failed on every agency request without saying why | Remove the call to `assertTenantSecurity` in `apps/server/src/main.ts` | 2026-12-14 |
+| The Docker path has its own backup script (`deploy/docker/backup.sh`) and its own restore, update and change-of-address steps in [HOSTING.md](HOSTING.md) | The Docker section had one `pg_dump` line and nothing for the uploaded files; its restore, tried on the build machine, failed without the role | Nothing to overrule: it adds what was missing | 2026-12-14 |
+| The Dockerfile has no `# syntax=` line | That line downloads a fourth image at every build and the file needs nothing from it | Put the line back as the first line of `deploy/docker/Dockerfile` | 2026-12-14 |
 
 ## Documentation
 
