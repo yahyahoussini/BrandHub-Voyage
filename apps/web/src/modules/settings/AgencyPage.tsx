@@ -154,9 +154,11 @@ function problemText(path: string, t: Translate): string | null {
 }
 
 type Errors = Record<string, string>;
+/** The rules this page edits. The wording of the WhatsApp messages has its own page (/settings/messages). */
+type Rules = Omit<AgencySettings, 'whatsapp_templates'>;
 
 /** Checks the form and turns it into what the server stores. */
-function read(values: Values, t: Translate): { errors: Errors; profile: AgencyProfileInput; rules: AgencySettings } {
+function read(values: Values, t: Translate): { errors: Errors; profile: AgencyProfileInput; rules: Rules } {
   const errors: Errors = {};
   const flag = (path: string) => {
     errors[path] = problemText(path, t) ?? t('common.field.required');
@@ -194,7 +196,7 @@ function read(values: Values, t: Translate): { errors: Errors; profile: AgencyPr
     flag('settings.passport_storage_places');
   }
 
-  const rules: AgencySettings = {
+  const rules: Rules = {
     deposit_percent: whole('deposit_percent'),
     balance_due_days_before: whole('balance_due_days_before'),
     option_hold_hours: whole('option_hold_hours'),
@@ -233,7 +235,7 @@ function read(values: Values, t: Translate): { errors: Errors; profile: AgencyPr
 }
 
 /** Only what differs from what the server holds. */
-function changesOf(agency: Agency, profile: AgencyProfileInput, rules: AgencySettings): AgencyPatch {
+function changesOf(agency: Agency, profile: AgencyProfileInput, rules: Rules): AgencyPatch {
   const patch: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(profile)) if (value !== agency[name as keyof AgencyProfileInput]) patch[name] = value;
   const changed: Record<string, unknown> = {};

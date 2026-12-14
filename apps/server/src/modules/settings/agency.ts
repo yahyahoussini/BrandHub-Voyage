@@ -1,7 +1,17 @@
 // /agency: the agency's identity (legal mentions printed on receipts and contracts) and the rules its owner may change.
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { type AgencySettings, DEFAULT_AGENCY_SETTINGS, LOCALES, resolveSettings } from '@voyage/shared';
+import {
+  type AgencySettings,
+  DEFAULT_AGENCY_SETTINGS,
+  LOCALES,
+  WHATSAPP_MESSAGE_KINDS,
+  WHATSAPP_TEMPLATE_MAX,
+  type WhatsappMessageKind,
+  bracketsBalanced,
+  resolveSettings,
+  unknownPlaceholders,
+} from '@voyage/shared';
 import type { Db } from '../../core/db';
 import { ruleViolation } from '../../core/errors';
 import { route, zId, zMoney } from '../../core/http';
@@ -10,6 +20,23 @@ import { currentSubscription, optText, zOptEmail } from './common';
 
 const zBasisPoints = z.number().int().min(0).max(10_000);
 const zPrefix = z.string().regex(/^[A-Z0-9]{1,6}$/, 'Expected 1 to 6 characters among A-Z and 0-9');
+
+// A wording is checked when it is saved, not when a message is prepared: a value name the message does not know
+// (a typing mistake) would reach the customer between its braces.
+function zWording(kind: WhatsappMessageKind) {
+  return z
+    .string()
+    .trim()
+    .min(1)
+    .max(WHATSAPP_TEMPLATE_MAX)
+    .refine((text) => unknownPlaceholders(kind, text).length === 0, { message: 'The wording names a value this message does not have' })
+    .refine(bracketsBalanced, { message: 'Square brackets must come in pairs' });
+}
+const zWhatsappTemplates = z
+  .strictObject(
+    Object.fromEntries(WHATSAPP_MESSAGE_KINDS.map((kind) => [kind, z.strictObject(Object.fromEntries(LOCALES.map((locale) => [locale, zWording(kind)]))).partial()])),
+  )
+  .partial();
 
 // One entry per rule in AgencySettings: `satisfies` makes the compiler refuse a rule added to the shared type and forgotten here.
 const settingsShape = {
@@ -31,6 +58,7 @@ const settingsShape = {
     .array(z.string().trim().min(1).max(60))
     .max(60)
     .refine((places) => new Set(places.map((place) => place.toLowerCase())).size === places.length, 'The same place is listed twice'),
+  whatsapp_templates: zWhatsappTemplates,
 } satisfies Record<keyof AgencySettings, z.ZodTypeAny>;
 
 const settingsPatch = z.strictObject(settingsShape).partial();
@@ -104,8 +132,8 @@ export function registerAgencyRoutes(app: FastifyInstance): void {
       const changedSettings: Record<string, { from: unknown; to: unknown }> = {};
       for (const [key, value] of Object.entries(settingsChange ?? {})) {
         const from = before[key as keyof AgencySettings];
-        // A list is compared by what it holds: the same places sent again are not a change.
-        const same = Array.isArray(value) ? JSON.stringify(value) === JSON.stringify(from) : value === from;
+        // A list or a set of wordings is compared by what it holds: the same places sent again are not a change.
+        const same = typeof value === 'object' && value !== null ? JSON.stringify(value) === JSON.stringify(from) : value === from;
         if (value !== undefined && !same) changedSettings[key] = { from, to: value };
       }
       const settingsMoved = Object.keys(changedSettings).length > 0;

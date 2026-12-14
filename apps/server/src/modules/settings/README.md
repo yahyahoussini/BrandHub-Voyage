@@ -37,6 +37,7 @@ Anything else is refused with 400 `validation`: `status`, `slug`, the plan, `def
 | `mahram_required_under_age` | integer 1–120, or null (no rule) |
 | `passport_min_validity_months` | integer 0–24 |
 | `passport_storage_places` | list of at most 60 names (1–60 characters each, no name twice whatever the capitals): where the agency keeps the passports it holds (safe, cupboard A, box 3). Empty: the place is written by hand |
+| `whatsapp_templates` | the agency's own wording of the WhatsApp messages: `{ <kind>: { fr?, ar?, en? } }`, kinds `missing_documents`, `balance_due`, `meeting_invitation`, `programme`, `visa_ready`. A text is 1 to 1000 characters, names only the values of its kind (`{prenom}`, `{solde}`…) and has matching `[` `]`. A kind or a language left out keeps the product's text. Rules and values: the messages module's README |
 
 Beside the row: `settings_defaults` (the product's defaults, to show "default: 50 %"), `subscription`
 (`{ status, starts_on, ends_on, plan_code, plan_name, max_users, max_branches }` for the period covering today, or `null`; read-only, set by BrandHub),

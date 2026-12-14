@@ -35,6 +35,8 @@ import {
   type SupplierKind,
   type VatRegime,
   type VisaStatus,
+  type WhatsappMessageKind,
+  type WhatsappValueName,
 } from '@voyage/shared';
 import type { Dictionaries, Dictionary } from './I18nProvider';
 
@@ -363,6 +365,8 @@ interface EnumLabels {
   incident_category: Record<IncidentCategory, Tri>;
   incident_severity: Record<IncidentSeverity, Tri>;
   agency_status: Record<AgencyStatus, Tri>;
+  whatsapp_message_kind: Record<WhatsappMessageKind, Tri>;
+  whatsapp_value: Record<WhatsappValueName, Tri>;
 }
 
 /** The closed lists that have labels: t(enumKey('booking_status', 'confirmed')). `occupancy` takes the number of beds. */
@@ -633,6 +637,33 @@ const ENUMS: EnumLabels = {
     active: ['Active', 'نشطة', 'Active'],
     suspended: ['Suspendue', 'موقوفة', 'Suspended'],
     closed: ['Clôturée', 'مغلقة', 'Closed'],
+  },
+  whatsapp_message_kind: {
+    missing_documents: ['Pièces manquantes', 'الوثائق الناقصة', 'Missing papers'],
+    balance_due: ['Solde à régler', 'الباقي المستحق', 'Balance to pay'],
+    meeting_invitation: ['Convocation à la réunion', 'دعوة إلى الاجتماع', 'Meeting invitation'],
+    programme: ['Programme du voyage', 'برنامج السفر', 'Trip programme'],
+    visa_ready: ['Visa prêt', 'التأشيرة جاهزة', 'Visa ready'],
+  },
+  whatsapp_value: {
+    prenom: ['Prénom de la personne', 'الاسم الشخصي', "Person's first name"],
+    nom: ['Nom de la personne', 'الاسم العائلي', "Person's last name"],
+    agence: ["Nom de l'agence", 'اسم الوكالة', "Agency's name"],
+    telephone_agence: ["Téléphone de l'agence", 'هاتف الوكالة', "Agency's phone"],
+    voyage: ['Titre du voyage', 'عنوان السفر', 'Title of the trip'],
+    date_depart: ['Date de départ', 'تاريخ المغادرة', 'Departure date'],
+    date_retour: ['Date de retour', 'تاريخ العودة', 'Return date'],
+    documents: ['Liste des pièces manquantes', 'لائحة الوثائق الناقصة', 'List of the missing papers'],
+    date_limite: ['Date limite de remise', 'آخر أجل للتسليم', 'Deadline to hand them in'],
+    dossier: ['Référence du dossier', 'مرجع الملف', 'File reference'],
+    solde: ['Montant restant à payer', 'المبلغ المتبقي', 'Amount left to pay'],
+    echeance: ['Date de la prochaine échéance', 'تاريخ الاستحقاق المقبل', 'Date of the next instalment'],
+    date_reunion: ['Jour de la réunion', 'يوم الاجتماع', 'Day of the meeting'],
+    heure_reunion: ['Heure de la réunion', 'ساعة الاجتماع', 'Time of the meeting'],
+    lieu_reunion: ['Lieu de la réunion', 'مكان الاجتماع', 'Place of the meeting'],
+    programme: ['Vols et hôtels du voyageur', 'رحلات وفنادق المسافر', "Traveller's flights and hotels"],
+    point_rdv: ['Point de rendez-vous du départ', 'نقطة الالتقاء للرحلة', "Departure's meeting point"],
+    numero_visa: ['Numéro du visa', 'رقم التأشيرة', 'Visa number'],
   },
 };
 

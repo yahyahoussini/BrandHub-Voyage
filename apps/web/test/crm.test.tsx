@@ -443,6 +443,8 @@ describe('/customers/:id', () => {
     expect(screen.getByText('C482913')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Nouveau dossier' }).getAttribute('href')).toBe('/bookings/new?person_id=p-amina');
     expect(screen.getByRole('link', { name: 'Modifier' }).getAttribute('href')).toBe('/customers/p-amina/edit');
+    // Who may prepare a message (here through the right to read files) gets the way to the WhatsApp page.
+    expect(screen.getByRole('link', { name: 'Message WhatsApp' }).getAttribute('href')).toBe('/messages/whatsapp/person/p-amina');
 
     expect(screen.getByText('XA1234567')).toBeTruthy();
     expect((await screen.findAllByText('Passeport valable pour ce voyage')).length).toBeGreaterThan(0);
@@ -584,6 +586,7 @@ describe('/customers/:id', () => {
     await screen.findByRole('heading', { name: 'Amina El Fassi' });
     expect(screen.queryByRole('link', { name: 'Modifier' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Nouveau dossier' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Message WhatsApp' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Ajouter un document' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Actions sur : Passeport' })).toBeNull();
   });

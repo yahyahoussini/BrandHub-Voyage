@@ -295,6 +295,11 @@ describe('visa of a departure', () => {
     await screen.findByText('Bennani Youssef');
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Actions' })).toBeNull();
+    // Reading is enough to prepare the two visa messages of the departure.
+    await user.click(screen.getByRole('button', { name: 'Messages WhatsApp' }));
+    expect((await screen.findByRole('menuitem', { name: 'Réclamer les pièces manquantes' })).getAttribute('href')).toBe(`/messages/whatsapp/departure/${D1}?kind=missing_documents`);
+    expect(screen.getByRole('menuitem', { name: 'Annoncer les visas prêts' }).getAttribute('href')).toBe(`/messages/whatsapp/departure/${D1}?kind=visa_ready`);
+    await user.keyboard('{Escape}');
 
     await user.click(screen.getByRole('button', { name: 'Ouvrir le dossier de Bennani Youssef' }));
     const panel = await screen.findByRole('dialog');

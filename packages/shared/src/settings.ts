@@ -1,3 +1,5 @@
+import type { WhatsappTemplates } from './messages';
+
 // Rules an agency owner can change. Stored in agency.settings (jsonb); anything missing falls back to these defaults.
 
 export interface AgencySettings {
@@ -29,6 +31,8 @@ export interface AgencySettings {
   passport_min_validity_months: number;
   /** Where the agency keeps the passports it holds (safe, cupboard, box 1…): the list offered when a passport is received or put away. */
   passport_storage_places: string[];
+  /** The agency's own wording of the WhatsApp messages it sends by hand, per kind and language. Empty: the product's wording. */
+  whatsapp_templates: WhatsappTemplates;
 }
 
 export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
@@ -47,6 +51,7 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   mahram_required_under_age: null,
   passport_min_validity_months: 6,
   passport_storage_places: [],
+  whatsapp_templates: {},
 };
 
 export function resolveSettings(stored: Partial<AgencySettings> | null | undefined): AgencySettings {

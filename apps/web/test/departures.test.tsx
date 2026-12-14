@@ -340,6 +340,8 @@ describe('departure page: overview and status', () => {
     expect(screen.getByText('15 / 45')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Rooming' }).getAttribute('href')).toBe(`/rooming/${D1}`);
     expect(screen.getByRole('link', { name: 'Visas' }).getAttribute('href')).toBe(`/visa/${D1}`);
+    // A draft has no travellers to write to yet.
+    expect(screen.queryByRole('link', { name: 'Messages WhatsApp' })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Ouvrir à la vente' }));
     const dialog = await screen.findByRole('alertdialog');
@@ -376,7 +378,10 @@ describe('departure page: overview and status', () => {
       (call) => (call.method === 'POST' && call.path.endsWith('/status') ? refusal(422, 'has_confirmed_bookings', '5 confirmed file(s) travel on this departure. Cancel them first.', { bookings: 5 }) : undefined),
     );
     const { user } = open(`/departures/${D1}`);
-    await user.click(await screen.findByRole('button', { name: 'Annuler le départ' }));
+    await screen.findByRole('button', { name: 'Annuler le départ' });
+    // Once on sale, the page leads to the prepared WhatsApp messages of the departure.
+    expect(screen.getByRole('link', { name: 'Messages WhatsApp' }).getAttribute('href')).toBe(`/messages/whatsapp/departure/${D1}?kind=meeting_invitation`);
+    await user.click(screen.getByRole('button', { name: 'Annuler le départ' }));
     const dialog = await screen.findByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: 'Annuler le départ' }));
     expect(within(dialog).getByText('Indiquez le motif de l’annulation.')).toBeTruthy();

@@ -247,6 +247,7 @@ const ACTION_LABELS: Record<string, Label> = {
   'incident.updated': { fr: 'Incident modifié', ar: 'تعديل حادث', en: 'Incident changed' },
   'incident.status_changed': { fr: "Statut d'un incident modifié", ar: 'تغيير حالة حادث', en: 'Incident status changed' },
   'feedback_invitation.created': { fr: 'Invitation à donner son avis créée', ar: 'إنشاء دعوة لإبداء الرأي', en: 'Feedback invitation created' },
+  'whatsapp.opened': { fr: 'Message WhatsApp ouvert', ar: 'فتح رسالة واتساب', en: 'WhatsApp message opened' },
   'feedback.submitted': { fr: 'Avis de voyageur reçu', ar: 'استلام رأي مسافر', en: 'Traveller feedback received' },
   'review.published': { fr: 'Avis publié', ar: 'نشر رأي', en: 'Review published' },
   'review.hidden': { fr: 'Avis masqué', ar: 'إخفاء رأي', en: 'Review hidden' },

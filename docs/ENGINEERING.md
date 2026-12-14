@@ -186,6 +186,7 @@ A module is done when `npx tsc -p apps/server/tsconfig.json` is clean and its te
 | finance | `/supplier-invoices`, `/supplier-payments`, `/fx-rates`, `/departures/:id/costs`, `/departures/:id/pnl`, `/suppliers/:id/statement` |
 | commissions | `/partners`, `/commission-rules`, `/commission-entries`, `/commission-settlements`, `/bookings/:id/commissions` |
 | visa | `/document-requirements`, `/departures/:id/documents`, `/travellers/:id/document-checks`, `/visa-cases`, `/departures/:id/visas`, `/passports`, `/departures/:id/manifest` |
+| messages | `/whatsapp-messages/prepare`, `/whatsapp-messages/departure/:id`, `/whatsapp-messages` (history of a person, record of an opening) |
 | quality | `/feedback-invitations`, `/feedback`, `/reviews`, `/incidents`, `/supplier-reviews`, and the public `/public/feedback/:token`, `/public/agencies/:slug/reviews` |
 | dashboard | `/dashboard`, `/work-items`, `/search`, `/reports/…` |
 | console (under `/console-api`) | `/auth/…` (core), `/agencies`, `/plans`, `/subscriptions`, `/admins`, `/audit-log`, `/stats` |

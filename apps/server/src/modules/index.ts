@@ -13,6 +13,7 @@ import commissionsModule from './commissions/index';
 import visaModule from './visa/index';
 import qualityModule from './quality/index';
 import dashboardModule from './dashboard/index';
+import messagesModule from './messages/index';
 import consoleModuleImpl from './console/index';
 
 export const modules: ((app: FastifyInstance) => Promise<void>)[] = [
@@ -29,6 +30,7 @@ export const modules: ((app: FastifyInstance) => Promise<void>)[] = [
   visaModule,
   qualityModule,
   dashboardModule,
+  messagesModule,
 ];
 
 export const consoleModule = consoleModuleImpl;

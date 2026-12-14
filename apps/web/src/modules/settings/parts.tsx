@@ -1,4 +1,4 @@
-// Pieces the settings screens share: the links between the five pages, text that reads left to right, a paused text filter
+// Pieces the settings screens share: the links between the six pages, text that reads left to right, a paused text filter
 // and the name of a role or a right in the reader's language.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
@@ -15,6 +15,7 @@ export const PAGE_RIGHTS = {
   users: 'users.manage',
   roles: ['settings.manage', 'users.manage'],
   journal: 'audit.read',
+  messages: 'settings.manage',
 } as const satisfies Record<string, PermissionRule>;
 
 const PAGES: ReadonlyArray<{ id: keyof typeof PAGE_RIGHTS; to: string; icon: IconName }> = [
@@ -22,6 +23,7 @@ const PAGES: ReadonlyArray<{ id: keyof typeof PAGE_RIGHTS; to: string; icon: Ico
   { id: 'branches', to: '/settings/branches', icon: 'branch' },
   { id: 'users', to: '/settings/users', icon: 'users' },
   { id: 'roles', to: '/settings/roles', icon: 'shield' },
+  { id: 'messages', to: '/settings/messages', icon: 'chat' },
   { id: 'journal', to: '/settings/journal', icon: 'audit' },
 ];
 

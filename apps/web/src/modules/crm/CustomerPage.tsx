@@ -75,6 +75,11 @@ function CustomerFile({ person }: { person: PersonDetail }) {
                 ]}
               />
             ) : null}
+            {can(['visa.read', 'bookings.read', 'departures.read']) && !person.is_archived ? (
+              <Button icon="chat" to={`/messages/whatsapp/person/${person.id}`}>
+                {t('crm.customer.whatsapp')}
+              </Button>
+            ) : null}
             {mayWrite ? (
               <Button icon="edit" to={`/customers/${person.id}/edit`}>
                 {t('common.edit')}

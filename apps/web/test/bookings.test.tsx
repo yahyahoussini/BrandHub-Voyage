@@ -773,6 +773,8 @@ describe('/bookings/:id — the file', () => {
     // The main action of a confirmed file with a balance is to take a payment; cancelling sits in the menu.
     expect((await screen.findByRole('link', { name: 'Encaisser' })).getAttribute('href')).toBe('/payments/new?booking_id=b1');
     await user.click(screen.getByRole('button', { name: 'Autres actions' }));
+    // With a balance left, the menu leads to the prepared WhatsApp reminder for the customer of this file.
+    expect((await screen.findByRole('menuitem', { name: 'Relance du solde par WhatsApp' })).getAttribute('href')).toMatch(/^\/messages\/whatsapp\/person\/[^?]+\?kind=balance_due&booking_id=b1$/);
     await user.click(await screen.findByRole('menuitem', { name: 'Annuler le dossier' }));
 
     expect(said(dialog())).toContain('Barème : 25 % de 39 500,00 DH à 20 jours du départ.');

@@ -54,6 +54,7 @@ export const FILE = {
   'bookings.file.action.cancel': ['Annuler le dossier', 'إلغاء الملف', 'Cancel the file'],
   'bookings.file.action.collect': ['Encaisser', 'تحصيل أداء', 'Take a payment'],
   'bookings.file.action.more': ['Autres actions', 'إجراءات أخرى', 'More actions'],
+  'bookings.file.action.whatsapp_balance': ['Relance du solde par WhatsApp', 'تذكير بالباقي عبر واتساب', 'Balance reminder by WhatsApp'],
 
   'bookings.file.option.title': ['Poser une option sur {ref} ?', 'وضع حجز مؤقت على {ref}؟', 'Place an option on {ref}?'],
   'bookings.file.option.text': [

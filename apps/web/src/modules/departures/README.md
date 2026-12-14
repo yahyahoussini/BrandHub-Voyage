@@ -9,7 +9,7 @@ Navigation group "operations". Server module: `apps/server/src/modules/departure
 | --- | --- | --- |
 | `/departures` | `departures.read` | List with search, kind, status, period, branch and order filters (kept in the address), seats sold and left, travellers by state, "from" price. Sold, collected and balance columns only for `payments.read`, `finance.read` or `departures.costs`. "Nouveau départ" for `departures.write`. |
 | `/departures/new` | `departures.write` | Creation form with exactly the fields `POST /departures` takes (identity, dates, capacity, terms of sale and cancellation scale, Umrah partner and Nusuk contract, deadlines, customer texts). |
-| `/departures/:id` | `departures.read` | The departure, one tab at a time through `?tab=`. Links to `/rooming/:id` (`rooming.read`) and `/visa/:id` (`visa.read`). |
+| `/departures/:id` | `departures.read` | The departure, one tab at a time through `?tab=`. Links to `/rooming/:id` (`rooming.read`), `/visa/:id` (`visa.read`) and, once the departure is no longer a draft, "Messages WhatsApp" → `/messages/whatsapp/departure/:id?kind=meeting_invitation`. |
 
 Tabs of `/departures/:id`:
 

@@ -3,7 +3,7 @@
 <!-- Written by `npm run schema-doc` from the database itself. Do not edit by hand: change a migration, or the
      descriptions in apps/server/src/tools/schema-doc.ts, then run the command again. -->
 
-PostgreSQL 16. 77 tables in 10 areas, 4 views, 28 migration files (the last one: `0210_passport_storage.sql`).
+PostgreSQL 16. 77 tables in 10 areas, 4 views, 29 migration files (the last one: `0220_message_context.sql`).
 This file is written by a command from the database itself, so it says what the schema is, not what it was meant to be.
 Why the schema has this shape (how agencies work in Morocco, what was left out on purpose) is in
 [build/SCHEMA-AND-DECISIONS.md](build/SCHEMA-AND-DECISIONS.md); the decisions are in [DECISIONS.md](DECISIONS.md).
@@ -456,6 +456,10 @@ Agency wall: yes. The agency side may read, add, change and delete rows.
 | `created_by` | uuid |  |  | → `app_user` |
 | `created_at` | timestamp with time zone | yes | `now()` |  |
 | `sent_at` | timestamp with time zone |  |  |  |
+| `person_id` | uuid |  |  | → `person`, removed with it |
+| `booking_id` | uuid |  |  | → `booking`, emptied when it is removed |
+| `departure_id` | uuid |  |  | → `departure`, emptied when it is removed |
+| `locale` | text |  |  | one of: fr, ar, en |
 
 ### work_item
 

@@ -34,6 +34,10 @@ export function StatusActions({ onEdit }: { onEdit: () => void }) {
   if (mayReopen) moves.push({ id: 'reopen', label: t('bookings.file.action.reopen'), icon: 'undo', onSelect: () => setMove('reopen') });
   if (mayComplete) moves.push({ id: 'complete', label: t('bookings.file.action.complete'), icon: 'check', onSelect: () => setMove('complete') });
   if (mayEdit) moves.push({ id: 'edit', label: t('bookings.file.action.edit'), icon: 'edit', onSelect: onEdit });
+  // A prepared WhatsApp reminder for what is left to pay, addressed to the customer of the file (messages module).
+  if (file.customer_person_id && file.balance.balance_minor > 0 && (file.status === 'option' || file.status === 'confirmed' || file.status === 'completed')) {
+    moves.push({ id: 'whatsapp_balance', label: t('bookings.file.action.whatsapp_balance'), icon: 'chat', to: `/messages/whatsapp/person/${file.customer_person_id}?kind=balance_due&booking_id=${file.id}` });
+  }
   if (mayCancel) {
     if (moves.length > 0) moves.push({ type: 'separator' });
     moves.push({ id: 'cancel', label: t('bookings.file.action.cancel'), icon: 'close', tone: 'danger', onSelect: () => setMove('cancel') });

@@ -1,0 +1,86 @@
+/* Message screens. Logical properties only, so the layout mirrors in Arabic. */
+.messages-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-4);
+}
+
+.messages-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-3);
+}
+
+.messages-ltr {
+  unicode-bidi: isolate;
+}
+
+.messages-stack {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+  align-items: flex-start;
+}
+
+.messages-recipient {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+  align-items: baseline;
+}
+.messages-recipient__note {
+  flex-basis: 100%;
+  color: var(--bv-warn-text);
+  font-size: var(--bv-text-sm);
+}
+
+/* The text keeps its line breaks: the programme is one line per flight and hotel. */
+.messages-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-inline-size: 34rem;
+}
+.messages-text--clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+
+.messages-actions,
+.messages-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+  align-items: center;
+}
+
+.messages-state {
+  margin: 0;
+  font-size: var(--bv-text-sm);
+}
+
+.messages-counts {
+  margin: 0;
+  padding: var(--bv-space-3) var(--bv-space-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2) var(--bv-space-4);
+  border-block-end: 1px solid var(--bv-line);
+  font-size: var(--bv-text-sm);
+}
+
+.messages-warn {
+  color: var(--bv-warn-text);
+  font-size: var(--bv-text-sm);
+}
+
+.messages-details > summary {
+  cursor: pointer;
+}
+.messages-details > .messages-text {
+  margin-block-start: var(--bv-space-2);
+}

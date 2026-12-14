@@ -62,6 +62,9 @@ const TEXTS: Record<string, Tri> = {
   ],
   'visa.departure.load_failed': ["Les visas de ce départ n'ont pas pu être chargés.", 'تعذّر تحميل تأشيرات هذه الرحلة.', 'The visas of this departure could not be loaded.'],
   'visa.departure.open': ['Voir le départ', 'عرض الرحلة', 'Open the departure'],
+  'visa.link.whatsapp': ['Messages WhatsApp', 'رسائل واتساب', 'WhatsApp messages'],
+  'visa.link.whatsapp_missing': ['Réclamer les pièces manquantes', 'طلب الوثائق الناقصة', 'Ask for the missing papers'],
+  'visa.link.whatsapp_ready': ['Annoncer les visas prêts', 'إعلان التأشيرات الجاهزة', 'Announce the visas that are ready'],
   'visa.departure.cases': ['Dossiers visa des voyageurs', 'ملفات تأشيرات المسافرين', 'Travellers’ visa cases'],
   'visa.departure.empty': ['Aucun dossier visa pour ce départ', 'لا يوجد ملف تأشيرة لهذه الرحلة', 'No visa case for this departure'],
   'visa.departure.empty_umrah': [

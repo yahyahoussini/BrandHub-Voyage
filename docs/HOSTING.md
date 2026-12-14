@@ -296,7 +296,7 @@ Where things are from now on:
    ```
    [migrate] applying 0001_platform_identity.sql
    ...one line per file...
-   [migrate] 28 migration(s) applied
+   [migrate] 29 migration(s) applied
    {"level":30,...,"msg":"Server listening at http://127.0.0.1:8080"}
    [jobs] bookings.expire-options, visa.alerts
    ```

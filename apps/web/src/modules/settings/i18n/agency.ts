@@ -6,6 +6,7 @@ export const fr = {
   'settings.nav.branches': 'Succursales',
   'settings.nav.users': 'Utilisateurs',
   'settings.nav.roles': 'Rôles et droits',
+  'settings.nav.messages': 'Messages WhatsApp',
   'settings.nav.journal': 'Journal',
 
   'settings.agency.title': 'Paramètres',
@@ -147,6 +148,7 @@ export const ar: typeof fr = {
   'settings.nav.branches': 'الفروع',
   'settings.nav.users': 'المستخدمون',
   'settings.nav.roles': 'الأدوار والصلاحيات',
+  'settings.nav.messages': 'رسائل واتساب',
   'settings.nav.journal': 'السجل',
 
   'settings.agency.title': 'الإعدادات',
@@ -288,6 +290,7 @@ export const en: typeof fr = {
   'settings.nav.branches': 'Branches',
   'settings.nav.users': 'Users',
   'settings.nav.roles': 'Roles and rights',
+  'settings.nav.messages': 'WhatsApp messages',
   'settings.nav.journal': 'Journal',
 
   'settings.agency.title': 'Settings',

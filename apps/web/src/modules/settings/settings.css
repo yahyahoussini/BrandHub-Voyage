@@ -278,3 +278,33 @@
   color: var(--bv-ink-2);
   font-size: var(--bv-text-sm);
 }
+
+/* /settings/messages: the wording of the WhatsApp messages. */
+.settings-values {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--bv-space-2) var(--bv-space-4);
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+}
+.settings-wording__caption {
+  margin: 0 0 var(--bv-space-1);
+  font-size: var(--bv-text-sm);
+}
+.settings-wording__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.settings-wording__text--preview {
+  padding: var(--bv-space-3);
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-control);
+}
+.settings-wording__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-3);
+  align-items: center;
+}

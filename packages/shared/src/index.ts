@@ -4,3 +4,4 @@ export * from './permissions';
 export * from './enums';
 export * from './money';
 export * from './settings';
+export * from './messages';

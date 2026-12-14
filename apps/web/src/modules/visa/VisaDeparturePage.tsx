@@ -269,6 +269,17 @@ function Board({ data }: { data: DepartureVisas }) {
             <Button icon="passport" to={`/visa/${departure.id}/passports`}>
               {t('visa.passports.title')}
             </Button>
+            {/* Prepared WhatsApp messages for the whole departure (messages module): reading the visas is enough. */}
+            <Menu
+              label={t('visa.link.whatsapp')}
+              iconOnly={false}
+              icon="chat"
+              variant="secondary"
+              items={[
+                { id: 'whatsapp_missing', label: t('visa.link.whatsapp_missing'), to: `/messages/whatsapp/departure/${departure.id}?kind=missing_documents` },
+                { id: 'whatsapp_ready', label: t('visa.link.whatsapp_ready'), to: `/messages/whatsapp/departure/${departure.id}?kind=visa_ready` },
+              ]}
+            />
             {mayWrite ? (
               <Menu
                 label={t('common.actions')}

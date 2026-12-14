@@ -118,6 +118,11 @@ function Loaded({ departure }: { departure: DepartureDetail }) {
                 {t('departures.link.visas')}
               </Button>
             ) : null}
+            {departure.status !== 'draft' ? (
+              <Button icon="chat" to={`/messages/whatsapp/departure/${departure.id}?kind=meeting_invitation`}>
+                {t('departures.link.messages')}
+              </Button>
+            ) : null}
             {departure.status === 'open' && can('crm.write') && can('bookings.write') ? (
               <Button icon="spreadsheet" to={`/customers/import?departure_id=${departure.id}`}>
                 {t('departures.link.import')}
