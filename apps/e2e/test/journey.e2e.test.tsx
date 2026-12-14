@@ -186,7 +186,83 @@ describe('create a customer', () => {
 });
 
 describe('create a supplier and a hotel', () => {
-  it.todo('create a supplier and a hotel: no catalogue screen exists yet (apps/web/src/modules/catalogue is empty)');
+  it('records a transport company from its form, then a hotel in Madinah that is bought through a supplier', async () => {
+    const { agency, user } = await signInAs('operations');
+    const app = await openApp('/');
+    await shellFor(app, user);
+
+    // The agency has no supplier yet: the list says so and offers the form.
+    await openSection(app, 'Fournisseurs');
+    await app.findByRole('heading', { level: 1, name: 'Fournisseurs' });
+    expect(await page(app).findByText('Aucun fournisseur enregistré')).toBeTruthy();
+    await app.user.click(app.getAllByRole('button', { name: 'Nouveau fournisseur' })[0] as HTMLElement);
+    let dialog = within(await app.findByRole('dialog'));
+
+    // Nothing typed: the two fields a supplier cannot do without say so, nothing is sent.
+    await app.user.click(dialog.getByRole('button', { name: 'Créer le fournisseur' }));
+    expect(dialog.getAllByText('Ce champ est obligatoire').length).toBe(2);
+    expect(exchanges('POST', '/api/suppliers')).toEqual([]);
+
+    await app.user.selectOptions(dialog.getByLabelText(/^Type/), 'Transporteur');
+    await app.user.type(dialog.getByLabelText(/^Nom/), 'Autocars Atlas Essai');
+    await app.user.type(dialog.getByLabelText(/^Pays/), 'ma');
+    await app.user.type(dialog.getByLabelText(/^E-mail/), 'Reservation@Autocars-Atlas.example.test');
+    await app.user.click(dialog.getByRole('button', { name: 'Créer le fournisseur' }));
+    await findToast('« Autocars Atlas Essai » est créé.', { tone: 'ok' });
+
+    expect(exchanges('POST', '/api/suppliers').map((exchange) => exchange.status)).toEqual([200]);
+    const transport = await agency.tenant((db) => db.maybeOne('SELECT id, kind, name, country, email, default_currency, is_active FROM supplier WHERE name = $1', ['Autocars Atlas Essai']));
+    // The country is stored in capitals and the address in small letters, whatever was typed.
+    expect(transport).toMatchObject({ kind: 'transport', name: 'Autocars Atlas Essai', country: 'MA', email: 'reservation@autocars-atlas.example.test', default_currency: 'MAD', is_active: true });
+    // The page opens the record just created.
+    await app.findByRole('heading', { level: 1, name: 'Autocars Atlas Essai' });
+    expect(app.currentPath()).toBe(`/suppliers/${String(transport?.id)}`);
+    expect(page(app).getAllByText('Transporteur').length).toBeGreaterThan(0);
+
+    // A second supplier, the hotel group the rooms are bought from.
+    await openSection(app, 'Fournisseurs');
+    await page(app).findByText('Autocars Atlas Essai');
+    await app.user.click(app.getAllByRole('button', { name: 'Nouveau fournisseur' })[0] as HTMLElement);
+    dialog = within(await app.findByRole('dialog'));
+    await app.user.selectOptions(dialog.getByLabelText(/^Type/), 'Hôtel');
+    await app.user.type(dialog.getByLabelText(/^Nom/), 'Dar Taiba Groupe Essai');
+    await app.user.type(dialog.getByLabelText(/^Pays/), 'sa');
+    await app.user.click(dialog.getByRole('button', { name: 'Créer le fournisseur' }));
+    await findToast('« Dar Taiba Groupe Essai » est créé.', { tone: 'ok' });
+    await app.findByRole('heading', { level: 1, name: 'Dar Taiba Groupe Essai' });
+    const group = await agency.tenant((db) => db.maybeOne('SELECT id, kind, country FROM supplier WHERE name = $1', ['Dar Taiba Groupe Essai']));
+    expect(group).toMatchObject({ kind: 'hotel', country: 'SA' });
+
+    // The hotel itself, in Madinah, 400 metres from the Haram.
+    await openSection(app, 'Hôtels');
+    await app.findByRole('heading', { level: 1, name: 'Hôtels' });
+    await app.user.click((await app.findAllByRole('button', { name: 'Nouvel hôtel' }))[0] as HTMLElement);
+    dialog = within(await app.findByRole('dialog'));
+    await app.user.type(dialog.getByLabelText(/^Nom/), 'Dar Taiba Essai');
+    await app.user.type(dialog.getByLabelText(/^Ville/), 'Madinah');
+    // A distance is a whole number of metres: "3,5" is refused in words and nothing is sent.
+    await app.user.type(dialog.getByLabelText(/^Distance au Haram/), '3,5');
+    await app.user.click(dialog.getByRole('button', { name: 'Créer l’hôtel' }));
+    expect(await dialog.findByText('Saisissez un nombre entier de mètres entre 0 et 100 000.')).toBeTruthy();
+    expect(exchanges('POST', '/api/hotels')).toEqual([]);
+    await app.user.clear(dialog.getByLabelText(/^Distance au Haram/));
+    await app.user.type(dialog.getByLabelText(/^Distance au Haram/), '400');
+    // The supplier is searched by its name, among the ones just recorded.
+    await app.user.type(dialog.getByRole('combobox', { name: /^Fournisseur/ }), 'Taiba');
+    await app.user.click(await app.findByRole('option', { name: /Dar Taiba Groupe Essai/ }));
+    await app.user.click(dialog.getByRole('button', { name: 'Créer l’hôtel' }));
+    await findToast('« Dar Taiba Essai » est créé.', { tone: 'ok' });
+
+    expect(exchanges('POST', '/api/hotels').map((exchange) => exchange.status)).toEqual([200]);
+    const hotel = await agency.tenant((db) => db.maybeOne('SELECT name, city, country, distance_m::int AS distance_m, stars, supplier_id, is_active FROM hotel WHERE name = $1', ['Dar Taiba Essai']));
+    expect(hotel).toMatchObject({ name: 'Dar Taiba Essai', city: 'Madinah', country: 'SA', distance_m: 400, stars: null, supplier_id: group?.id, is_active: true });
+
+    // After a reload the list still shows the hotel, read from the server.
+    await app.reload();
+    await shellFor(app, user);
+    expect(await page(app).findByText('Dar Taiba Essai')).toBeTruthy();
+    expect(page(app).getAllByText('Madinah').length).toBeGreaterThan(0);
+  });
 });
 
 describe('create a departure with a price grid', () => {
@@ -266,7 +342,7 @@ describe('create a departure with a price grid', () => {
 });
 
 describe('create a booking on it', () => {
-  it('sells a place on an open departure as a quote, at the price the server computes', async () => {
+  it('sells a place on an open departure as a quote, at the price the server computes, and lands on the file of that quote', async () => {
     const { agency, user } = await signInAs('sales_agent');
     // The departure (two formulas, a full price grid) and the customer are already on the server: their own screens have their own journeys.
     const { departure, tiers } = await makeDeparture(agency, { title: 'Omra Ramadan' });
@@ -330,9 +406,25 @@ describe('create a booking on it', () => {
     expect(rows).toMatchObject({ kind: 'umrah', status: 'quote', departure_id: departure.id, tier_id: economy.id, customer_person_id: customer.id, total_minor: 1770000, travellers: 1, occupancy: 4 });
     expect(created.text).toBe(`Devis ${String(rows?.ref)} créé`);
     await waitFor(() => expect(app.currentPath()).toBe(`/bookings/${String(rows?.id)}`));
-  });
 
-  it.todo('open the file of the quote just created: /bookings/:id is not served by any module yet, the wizard lands on "Page introuvable"');
+    // The wizard lands on the file of the quote: its reference, what it is, whose it is, where it stands, who travels, what it is worth.
+    await app.findByRole('heading', { level: 1, name: String(rows?.ref) });
+    await app.settle();
+    expect(app.queryByText('Page introuvable')).toBeNull();
+    expect(page(app).getByText('Omra · Rachid Tazi')).toBeTruthy();
+    expect(page(app).getAllByText('Devis').length).toBeGreaterThan(0);
+    expect(app.getByRole('tab', { name: /^Voyageurs/ }).getAttribute('aria-selected')).toBe('true');
+    expect(within(app.getByRole('tabpanel')).getAllByText('Rachid Tazi').length).toBeGreaterThan(0);
+    expect(page(app).getAllByText('17 700,00 DH').length).toBeGreaterThan(0);
+
+    // The page showed the answer of the creation. After a reload the same file is read again from the server.
+    await app.reload();
+    await shellFor(app, user);
+    await app.findByRole('heading', { level: 1, name: String(rows?.ref) });
+    expect(exchanges('GET', `/api/bookings/${String(rows?.id)}`).map((exchange) => exchange.status)).toContain(200);
+    expect(page(app).getByText('Omra · Rachid Tazi')).toBeTruthy();
+    expect(page(app).getAllByText('17 700,00 DH').length).toBeGreaterThan(0);
+  });
 });
 
 describe('collect a cash payment', () => {
@@ -370,6 +462,10 @@ describe('collect a cash payment', () => {
     expect((app.getByRole('combobox', { name: /^Caisse/ }) as HTMLSelectElement).value).toBe(agency.cashDeskId);
     await app.user.type(field(app, 'Fond de caisse'), '500');
     await app.user.click(app.getByRole('button', { name: 'Ouvrir la caisse' }));
+    // The page says, with the name of the desk, that it is open and that money can be taken.
+    const deskRow = await agency.tenant((db) => db.maybeOne('SELECT name FROM cash_desk WHERE id = $1', [agency.cashDeskId]));
+    const opened = await findToast('est ouverte : vous pouvez encaisser.', { tone: 'ok' });
+    expect(opened.text).toBe(`${String(deskRow?.name)} est ouverte : vous pouvez encaisser.`);
     // The page turns into the sheet of the open session, float in the drawer.
     expect((await page(app).findAllByText('500,00 DH')).length).toBeGreaterThan(0);
     expect(page(app).queryByRole('button', { name: 'Ouvrir la caisse' })).toBeNull();
@@ -420,6 +516,4 @@ describe('collect a cash payment', () => {
     await app.findByRole('heading', { level: 1, name: 'Caisse' });
     expect((await page(app).findAllByText('5 512,50 DH')).length).toBeGreaterThan(0);
   });
-
-  it.todo('say "Caisse … ouverte." once the desk is open: the message never shows, the form is replaced by the session sheet before its own success handler runs');
 });

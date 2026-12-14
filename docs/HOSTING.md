@@ -6,32 +6,40 @@ One program serves both names, with a PostgreSQL database beside it. Follow the 
 
 ## Read this first: what has been tried and what has not
 
-**This package has run only on the machine that built it. It has never been installed on a real server.**
-Nothing was deployed, registered or bought for you. The table says exactly what was tried there.
+**This package has never been installed on a real server.** It was rehearsed from the release zip on the
+machine that built it, on 2026-12-14, with the commands of this guide wherever that machine allows them.
+Nothing was deployed, registered or bought for you. The tables say exactly what was tried there and what was not.
 
 | Tried on the build machine (Ubuntu 24.04, Node 22.23, PostgreSQL 16.15) | Result |
 |---|---|
-| Making the release (`npm run release`): folder and zip | worked |
-| Unpacking the zip in an empty folder and starting `node server.js` from it, with only the settings of `voyage.env.example` | worked; the database tables were created by the program at start |
-| Health address, the agencies' page on the public name, the back office page on the private name | answered as steps 8 and 13 say |
-| The back office refused on the public name, the agencies' API refused on the private name | refused (404) |
-| The back office refused for an address that is not in `CONSOLE_ALLOWED_IPS` | refused (404 from the program itself) |
-| First administrator with the setup code; `create-admin`, `create-agency`, `migrate`, `seed-demo` from the release folder, also through `voyage-cli.sh` as an unprivileged user | worked; the agency owner and the administrator then signed in |
-| A database user with only the rights step 5.3 gives yours (it may create neither databases nor roles; the role `voyage_tenant` is granted to it; it owns its database): start, `create-agency`, sign-in, `seed-demo`, `backup.sh` | worked; the program created all its tables with that user |
-| `backup.sh`, then a restore of its two archives into a second database and folder, then the program started on the restored copy | worked: sign-in and download of an uploaded file from the restored copy |
-| `voyage.service`, `voyage-backup.service`, `voyage-backup.timer` read by `systemd-analyze verify` | no mistake found in the files |
+| Making the release (`npm run release`): folder, zip and `.sha256` | worked |
+| Step 5.3 typed as the `postgres` superuser on a fresh database server, with `ALTER ROLE voyage PASSWORD` in place of the interactive `\password` | worked: the user may create neither databases nor roles, has `voyage_tenant`, owns its database |
+| Step 6: the system user (`useradd`), `sha256sum -c`, `unzip`, the move to `/opt/voyage/app` owned by root, the `install` lines of step 6.5 | worked |
+| `npm install --omit=dev` (step 6.4) in the unpacked release | worked: `added 66 packages`, 0 vulnerabilities reported, `package-lock.json` left unchanged |
+| The program started from `/opt/voyage/app` as the user `voyage`, with only the settings of `/etc/voyage.env` (started by hand, not by systemd) | worked; at the first start it applied its 26 database migrations with the database user of step 5.3 |
+| nginx 1.24 (Ubuntu's own package) with the two nginx files of this package and test certificates made on the spot, put where certbot puts the real ones | `nginx -t` successful; every check of step 13 answered as written |
+| Caddy 2.6.2 (Ubuntu's own package) with the `Caddyfile` of this package; for the run, a copy that makes its own test certificates | `caddy validate` said `Valid configuration`; every check of step 13 answered as written |
+| The back office from an address that is not yours, also with an invented `X-Forwarded-For` header | refused by the web server (403), nginx and Caddy alike |
+| The same when the web server lets the address in but `CONSOLE_ALLOWED_IPS` does not name it | refused by the program itself (404) |
+| The back office on the public name, also with an invented `X-Forwarded-Host` header; the agencies' API on the private name | refused (404) |
+| Step 10 through the web server: wrong setup code, right setup code, the authenticator app, sign-in with and without its code | refused, then worked; the list of agencies was refused until the authenticator was linked |
+| `voyage-cli create-admin`, `create-agency`, `seed-demo` (refused without `SEED_DEMO_ALLOW=1`, then 205 requests in about 6 seconds, then "already exists" the second time) | worked; the agency owner signed in on the public name and changed the one-time password |
+| A file sent and fetched back through the web server; a file of 10.5 MB; a file of 12 MB | same file back; refused by the program ("larger than 10 MB"); refused by the web server (413) |
+| `backup.sh` as the user `voyage`, the restore drill of step 14.3, the real restore of step 14.4 | worked: same counts of sale files, payments and journal lines before and after; sign-in and download of an uploaded file on the restored copy |
+| Step 15, the update: new zip checked and unpacked, program stopped, folders swapped, `npm install --omit=dev`, program started, the line of 15.4 | worked: `{"ok":true}`, the checks of step 13 answered as before |
+| `voyage.service`, `voyage-backup.service`, `voyage-backup.timer` read by `systemd-analyze verify`; `voyage.service` rated by `systemd-analyze security` | no mistake found in the files; exposure 2.9, "OK" |
 | `docker-compose.yml` read by `docker compose config` | no mistake found in the file |
 
 | NOT tried anywhere | What it means for you |
 |---|---|
-| A real VPS, DNS, the firewall, certificates | Steps 3, 4 and 9 are written from how these tools work, not from a run |
-| `npm install --omit=dev` (step 6.4) | On the build machine the five packages were linked from the project's own folder instead of being installed. The `package-lock.json` in the release was made by the release script and checked with `npm ls` only |
-| systemd actually starting the program | The service files were only read for mistakes. The protection settings in `voyage.service` have never run with Node |
-| `Caddyfile` and the two nginx files | Neither Caddy, nginx nor certbot exists on the build machine: `caddy validate` and `nginx -t` were not run. You run them in step 9; if one reports a mistake, stop and send the message to your engineer |
-| `docker build`, `docker compose up` | The build machine has no running Docker service |
-| The system commands of steps 4 to 16: `apt`, the NodeSource, PostgreSQL and Caddy package sources, `ufw`, `useradd`, `scp`, `certbot`, every `systemctl` and `journalctl` line, `reboot`, and `sudo` itself | The build machine is not a server: nothing may be installed on it, systemd does not run there and the work is done as root. These lines are the tools' usual commands, written from memory of their documentation |
-| The lines of step 5.3 typed as the `postgres` superuser, and `\password` | The build machine gives no superuser. The same three things (user, grant of `voyage_tenant`, database owned by the user) were made there by another database user with `CREATE ROLE ... LOGIN PASSWORD`, and the program ran on the result (see the table above) |
-| The screens in a browser | Only the server's answers were checked, with `curl`. Nobody clicked through the pages on this build |
+| A real VPS, DNS, the firewall (`ufw`), real certificates (certbot, Caddy's automatic ones) | Steps 3, 4, the certificate parts of step 9 and checks 8 and 9 of step 13 are written from how these tools work, not from a run. The certificates of the rehearsal were test ones made on the machine |
+| systemd actually starting the program, the backup timer, a reboot | The build machine does not run systemd. The service files were only read for mistakes: the protection settings in `voyage.service` have never run with Node. Every `systemctl` and `journalctl` line is the tools' usual command, not a line that was run |
+| Caddy from its own repository (step 9, path A) | The rehearsal used Ubuntu's older Caddy (2.6.2). The repository lines of path A install a newer one and were not run |
+| The NodeSource and PostgreSQL package sources (steps 4 and 5), `scp`, `sudo` itself | The build machine already had Node and PostgreSQL, and the work there is done as root |
+| `\password voyage` typed by hand (step 5.3) | Replaced in the rehearsal by `ALTER ROLE voyage PASSWORD`, which does the same thing without asking |
+| `docker build`, `docker compose up` | Not run: they download three images (Node, PostgreSQL, Caddy). Only the file was read for mistakes |
+| A server reached over IPv6 | The build machine has none. The nginx files listen on IPv4 only, on purpose (step 3 adds no AAAA record) |
+| The screens in a browser, through the web server | Only the server's answers were checked, with `curl`. The screens themselves are covered by the project's automated tests, not by a person clicking through them on this installation |
 | Ubuntu 22.04 | Everything above was on 24.04 |
 
 **The rule for every key and password:** it lives in `/etc/voyage.env` on your server and nowhere else.
@@ -202,7 +210,7 @@ The password goes into `/etc/voyage.env` in step 7 and nowhere else.
    `NOT INCLUDED` is a test release: do not install it.
 
 4. Install the packages the program needs (five, listed in `package.json`, with what they need themselves).
-   This step needs the internet and was **not run on the build machine**.
+   This step needs the internet. On the build machine it took a few seconds.
 
    ```
    cd /opt/voyage/app
@@ -283,9 +291,9 @@ Where things are from now on:
    ```
    [migrate] applying 0001_platform_identity.sql
    ...one line per file...
-   [migrate] 24 migration(s) applied
+   [migrate] 26 migration(s) applied
    {"level":30,...,"msg":"Server listening at http://127.0.0.1:8080"}
-   [jobs] bookings.expire-options
+   [jobs] bookings.expire-options, visa.alerts
    ```
 
    The number of migrations is the one in `VERSION`; the `[jobs]` line names the work the program does by
@@ -423,7 +431,7 @@ sudo voyage-cli create-admin YOU@EXAMPLE.COM "Your Name"
 ```
 
 It prints a one-time password once. Sign in with it, then change it on your account page and link your
-authenticator app straight away: for an administrator made this way the program does not insist on either.
+authenticator app: the back office asks for both, in that order, and answers nothing else until they are done.
 
 ## Step 11. The first agency
 
@@ -452,12 +460,13 @@ customers, bookings and payments, so that you can look around. All names in it a
 Load it. On a production server the program refuses unless you say it is on purpose, hence the first word:
 
 ```
-sudo SEED_DEMO_ALLOW=1 voyage-cli seed-demo | tail -n 6
+sudo SEED_DEMO_ALLOW=1 voyage-cli seed-demo | tail -n 5
 ```
 
-It works through a few hundred requests (4 seconds on the build machine); `| tail -n 6` hides them and keeps the end.
+It works through about 200 requests (6 seconds on the build machine); `| tail -n 5` hides them and keeps the end.
 The last lines are in French: `Propriétaire :` is the demonstration owner's e-mail address and
-`Mot de passe à usage unique :` the one-time password, shown once. If it stops instead, the last line says
+`Mot de passe à usage unique :` the one-time password, shown once. The line after them says that the four other
+demonstration accounts get their password from the owner, in the application. If it stops instead, the last line says
 which request was refused: send it to your engineer. Running it a second time changes nothing.
 
 Removing it. **There is no command that removes one agency.** Two ways:

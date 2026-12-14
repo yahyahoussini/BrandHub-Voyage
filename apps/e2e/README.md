@@ -85,11 +85,12 @@ The journeys written so far, each on a fresh agency:
 | Journey | Driven through the screens | Prepared on the server |
 |---|---|---|
 | create a customer | list, form, look-alike dialog, file, search | nothing |
+| create a supplier and a hotel | suppliers list, supplier form and record, hotels list, hotel form, the supplier search, reload | nothing |
 | create a departure with a price grid | list, form, formula dialog, grid, reload | nothing |
-| create a booking on it | the guided sale up to the quote, the server's live price | the departure and the customer |
-| collect a cash payment | finding the file, opening the cash desk, the payment, the receipt, the drawer | a confirmed file |
+| create a booking on it | the guided sale up to the quote, the server's live price, the file of the quote, reload | the departure and the customer |
+| collect a cash payment | finding the file, opening the cash desk and its "is open" message, the payment, the receipt, the drawer | a confirmed file |
 
-What is still `it.todo` says in its title which screen is missing or what it does wrong.
+No journey is `it.todo` today (2026-12-14). When one is, its title says which screen is missing or what it does wrong.
 
 What the harness gives (`src/harness.ts`):
 

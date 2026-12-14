@@ -1,6 +1,6 @@
 # BrandHub Voyage: build progress
 
-Last updated: 2026-12-14 13:45 UTC. Overall: about 89% (my own estimate: what is left is checking, hosting and the final docs, not new modules). The eight features the owner added on 2026-12-13 (next steps 7 to 14) are not counted in this figure: none of them is started.
+Last updated: 2026-12-14 14:20 UTC. Overall: about 91% (my own estimate: what is left is the final docs, the parts of step 6 that need no outside account, and what cannot be checked on the build machine: a real server, and the agencies' screens in a real browser). The eight features the owner added on 2026-12-13 (next steps 7 to 14) are not counted in this figure: none of them is started.
 
 ## Steps
 
@@ -13,8 +13,8 @@ Last updated: 2026-12-14 13:45 UTC. Overall: about 89% (my own estimate: what is
 | 5 | Shared UI kit (packages/ui) and web shell | Done, tested |
 | 6 | Agencies' screens (apps/web): every module above has its pages | Done: 253 tests in 16 files pass together, typecheck clean, build made (2026-12-14 13:41 UTC). Never yet seen in a real browser. |
 | 7 | Back office app (apps/console) for voyage.brandhubos.cloud | Done: 48 tests pass; checked in a real browser against the real server on 2026-12-13 19:50 UTC (first admin set-up, authenticator, every page, plan, agency creation with the owner's one-time password, owner password reset, trial to active, suspend, close, second admin with forced password change, journal, overview): no refused request, no page error. |
-| 8 | End-to-end tests (apps/e2e, jsdom against the real server) | Done: 31 pass, 3 todo (2026-12-14 13:41 UTC). The 3 todo lines are out of date, see "Known defects". |
-| 9 | Hosting package (deploy/, scripts/make-release.mjs, docs/HOSTING.md) | Written and tried on the build machine by its author; not rechecked. npm install --omit=dev, nginx, caddy, docker build and systemd never actually run. |
+| 8 | End-to-end tests (apps/e2e, jsdom against the real server) | Done: 32 pass, none left as to-do (2026-12-14 14:15 UTC). The six journeys: customer, supplier and hotel, departure with its price grid, sale up to the file of the quote, cash payment with the "desk is open" message. |
+| 9 | Hosting package (deploy/, scripts/make-release.mjs, docs/HOSTING.md) | Rechecked on 2026-12-14 by a full rehearsal from the release zip on the build machine: database user of step 5.3 made as the postgres superuser, `npm install --omit=dev` (66 packages, lock file unchanged), the program run as the user `voyage`, nginx 1.24 and Caddy 2.6.2 (Ubuntu's packages) with the shipped files and test certificates, every check of step 13, steps 10 to 12, backup, restore drill, real restore, and the update of step 15. All worked; one defect found and fixed (nginx files, see the decisions). Never run: a real server, DNS, firewall, real certificates, systemd starting the units (the files were only read by `systemd-analyze`), `docker build` and `docker compose up` (only `docker compose config`). docs/HOSTING.md says the same in its first two tables. |
 | 10 | Final docs: README.md, docs/SCHEMA.md, docs/DECISIONS.md | Not written yet (ENGINEERING.md mentions them) |
 
 ## Next steps (in order)
@@ -22,7 +22,7 @@ Last updated: 2026-12-14 13:45 UTC. Overall: about 89% (my own estimate: what is
 1. ~~Check the back office app against the real server.~~ Done 2026-12-13 (step 7 above).
 2. ~~Fix the core defects listed below, with tests.~~ Done 2026-12-13 (see the "Fixed on" lists). Sending e-mail needs a mail account the owner sets up, so it moved to step 6.
 3. ~~Fill the server gaps the screens reported (below), then let the screens use them.~~ Done 2026-12-14 (see "Server gaps the screens reported").
-4. Recheck the hosting package yourself; make the release zip (`npm run release`); keep docs/HOSTING.md exact.
+4. ~~Recheck the hosting package yourself; make the release zip (`npm run release`); keep docs/HOSTING.md exact.~~ Done 2026-12-14 (step 9 above). The zip is made by `npm run release` from the commit that is checked out; it is not kept in the repository (`release/` is ignored).
 5. Write README.md (what it is, how to run, how to host), docs/SCHEMA.md and docs/DECISIONS.md (from docs/build/SCHEMA-AND-DECISIONS.md plus the decisions below).
 6. Not yet built at all: plan and seat limits per agency subscription, online card payment, e-mail sending (no mail setting yet: one-time passwords are shown once on screen and handed over by the admin), WhatsApp/SMS sending, Nusuk and GDS links, the public review page `/avis/<token>`. Each needs an outside account the owner must set up; build the parts that do not need one.
 Steps 7 to 14 are in the order the owner chose on 2026-12-13: what agencies feel on day one first, the offline app last.
@@ -38,8 +38,12 @@ Steps 7 to 14 are in the order the owner chose on 2026-12-13: what agencies feel
 
 ## Known defects (reported while building; check each before fixing)
 
-One open, in the tests and not in the product:
-- The 3 `it.todo` lines of apps/e2e/test/journey.e2e.test.tsx were written before the screens were finished and are no longer true: the catalogue screens exist (suppliers, hotels), `/bookings/:id` is served, and the cash desk says when it is open. Turn each into a journey (create a supplier and a hotel; open the file of the quote just made; read the "desk is open" message) with step 4.
+None open.
+
+Fixed on 2026-12-14:
+- The 3 `it.todo` lines of apps/e2e/test/journey.e2e.test.tsx are now journeys that pass: a supplier and a hotel are created through their screens; the sale lands on the file of its quote and the file is read again after a reload; the cash desk says "… est ouverte : vous pouvez encaisser." when it opens.
+- The two nginx files of the hosting package made `nginx -t` fail on a server whose IPv6 is switched off (`listen [::]:80`: "Address family not supported by protocol"). They now listen on IPv4 only.
+- docs/HOSTING.md was out of date in four places: 24 migrations instead of 26 and one job instead of two in the log example of step 8; step 10 said the program does not insist that a command-line administrator change the password and link an authenticator (it does, both); step 12 said `tail -n 6` (one request line still showed; `tail -n 5` keeps exactly the end).
 
 The ones found while building were fixed on 2026-12-13, as listed below.
 
@@ -81,6 +85,9 @@ None open. The seven reported were filled on 2026-12-14, server and screens, eac
 
 ## Decisions made during the build
 
+- 2026-12-14: the nginx files of the hosting package listen on IPv4 only. The hosting steps tell the owner to add no AAAA (IPv6) record, because the rule that keeps the back office private compares IPv4 addresses, so nobody arrives over IPv6; and a `listen [::]` line stops nginx from starting on a server whose IPv6 is switched off. An owner who wants IPv6 later adds the two `listen [::]` lines and an IPv6 entry to the allow rule together.
+- 2026-12-14: the hosting rehearsal used Ubuntu's own nginx and Caddy packages on the build machine, with test certificates made on the spot. docs/HOSTING.md keeps installing Caddy from its own repository (a newer version) and says in its "not tried" table that those lines were not run.
+- 2026-12-14: the journey "open the file of the quote" is the end of the sale journey, not a journey of its own: the file a person lands on is the one the sale just made, and a second sale only to open it would test the same screens twice.
 - 2026-12-14: what customers owe has its own endpoint and page (`/customer-balances`, `/balances`), read with `payments.read` or `reports.read`. It is the same reading as the balances report (total less collected plus refunded, on confirmed, completed and cancelled files that still owe), so the page, the report and the home figures cannot disagree. Sums are per currency and never added across currencies.
 - 2026-12-14: any signed-in user may read the names of the agency's active people (`/users/directory`: id, name, branch, nothing else), because handing a task to a colleague needs them. E-mail, role and phone stay behind `users.read`.
 - 2026-12-14: a to-do item is handed to one person at a time; handing it over replaces the person who had it and writes `work_item.assigned` in the journal. A person who no longer has access is refused by the server (`assignee_inactive`).
