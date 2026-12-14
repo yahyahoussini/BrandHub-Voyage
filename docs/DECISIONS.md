@@ -21,6 +21,7 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 | Hajj is left out | A separate regime | Say if you want it planned | Before the build |
 | Nothing is sent automatically (WhatsApp, SMS, e-mail) | It needs the owner's accounts, and it reaches people in the agency's name | Connect a provider later | Before the build |
 | Files (scans, photos, PDFs) are stored on the server's disk, outside the database | Simple to back up | Object storage later | Before the build |
+| Online card payment, e-mail, WhatsApp or SMS sending, Nusuk and GDS links are not started. Only what works without an outside account was built: plan limits, review links, public review pages | Each depends on the provider the owner signs with, a sender never tried against the real service is not production standard, and the product works without them (a person does the step by hand) | Name the provider: the build takes it as its next step. E-mail (SMTP) first: it replaces the one-time passwords handed over by hand | 2026-12-14 |
 
 ## Selling and seats
 
@@ -66,6 +67,9 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 | Visa progress belongs to the visa module and asks for `visa.read` only | A person who follows visas needs no right on departures to see the "Par départ" tab | Say so | 2026-12-14 |
 | Changing a user's e-mail keeps their password and their open sessions | It is a correction of the sign-in name, not a reset. To force a new sign-in, reset the password | Say so | 2026-12-14 |
 | The demonstration data is filled through the API as each demo person, and every demo account still has to replace its one-time password at first sign-in | The printed one-time passwords still have to be replaced at first sign-in, as for any real account | Say so | 2026-12-13 |
+| A plan's active users and active branches are real limits: adding one beyond the plan, or switching one back on, is refused. What already exists is never switched off | Seats are what a plan sells, and a refusal at the moment of adding is the only one that costs the agency no work | Remove the two `assertPlanSeat` calls in the settings module | 2026-12-14 |
+| Files per month are counted and shown to the agency and to BrandHub, never refused | Refusing a sale in the middle of the month would cost the agency a customer because of a billing matter | Add the refusal in bookings creation using `planUsage` from `src/domain/plan-limits.ts` | 2026-12-14 |
+| The limits are those of the period the back office shows. An ended period keeps its limits until the next one is written; no plan at all means no limit. Simultaneous additions are put in line by a database lock | A late renewal entry must never lock an agency out or free it of every limit | Say so | 2026-12-14 |
 
 ## Clock and languages
 
@@ -83,6 +87,11 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 | Screens are tested with jsdom and Testing Library; end-to-end tests run the real server through Fastify's inject | A real browser (Playwright) could not be installed on the build machine. So the agencies' app has never been opened in a real browser, which [build/PROGRESS.md](build/PROGRESS.md) says | Run the app in a real browser before launch | During the build |
 | "Open the file of the quote" is the end of the sale journey, not a journey of its own | The file a person lands on is the one the sale just made; a second sale only to open it would test the same screens twice | Say so | 2026-12-14 |
 | `package-lock.json` lists the end-to-end workspace, so `npm ci` installs from the lock file | It did not before: the workspace had been added without refreshing the lock | None needed | 2026-12-14 |
+| Pages without sign-in are declared by a screen module (`publicRoutes`). The first word of their address must be their own and none of the application's; anything else is left out | The review form belongs to the quality module, and the rule keeps a mistake in one module from opening the application to people who are not signed in | Say so | 2026-12-14 |
+| The review form is `/avis/<token>` and an agency's published reviews are `/agences/<slug>/avis`, on the agencies' host name. The form speaks the language of the visitor's browser | The traveller reads it on their own phone | Say so | 2026-12-14 |
+| The public reviews page is reached by its link only: the whole application tells search engines not to list it | The application is a work tool; listing it would put sign-in pages in search results | Serve the reviews page with its own `index` line, or show the reviews on the agency's own website from `GET /api/public/agencies/<slug>/reviews` | 2026-12-14 |
+| The system sends no review link itself: the screen shows each link once with a prepared message and the agent sends it by hand. A link not copied is replaced by inviting the traveller again. A repeated request never makes a second link | Sending needs a WhatsApp, SMS or mail account the owner has not opened; the server keeps only the link's fingerprint, so a stolen database gives no working link | Open a sending account and ask for the sending to be built | 2026-12-14 |
+| A public page still lets the application ask "who is signed in" and does not wait for the answer | Skipping it would mean a second start-up path for two pages; the request costs nothing and shows nothing | Say so | 2026-12-14 |
 
 ## Hosting
 

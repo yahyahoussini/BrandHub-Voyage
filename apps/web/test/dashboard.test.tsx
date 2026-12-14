@@ -17,7 +17,7 @@ import { guardRoutes } from '../src/core/guards';
 import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 import dashboardModule from '../src/modules/dashboard';
 
-vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [] }));
+vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
 
 vi.setConfig({ testTimeout: 30_000 });
 

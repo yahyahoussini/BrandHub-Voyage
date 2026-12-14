@@ -9,7 +9,8 @@ import { DEFAULT_AGENCY_SETTINGS, type Permission } from '@voyage/shared';
 import { I18nProvider, KitProvider, type Lang } from '@voyage/ui';
 import { AuthContext, allows, type AuthContextValue, type AuthState, type Me } from '../src/core/auth';
 import { safeNext } from '../src/core/guards';
-import { moduleDictionaries } from '../src/core/registry';
+import { isPublicAddress, moduleDictionaries } from '../src/core/registry';
+import * as registry from '../src/core/registry';
 import { RouterLink, appRoutes } from '../src/core/routes';
 import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 
@@ -17,6 +18,7 @@ import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 vi.mock('../src/core/registry', async () => {
   const { createElement } = await import('react');
   const { defineModule } = await import('../src/core/module');
+  const { isAmong, publicRoutesOf } = await import('../src/core/public');
   const guides = defineModule({
     id: 'guides',
     nav: [{ to: '/guides', label: 'guides.nav', icon: 'user-check', permission: 'catalogue.read', group: 'catalogue', order: 40 }],
@@ -25,6 +27,16 @@ vi.mock('../src/core/registry', async () => {
       { path: 'guides/new', element: createElement('p', null, 'NOUVEL ACCOMPAGNATEUR'), permission: 'catalogue.write' },
     ],
     printRoutes: [{ path: 'guides/:id/card', element: createElement('p', null, 'FICHE IMPRIMABLE'), permission: 'catalogue.read' }],
+    publicRoutes: [
+      { path: 'avis/:token', element: createElement('p', null, 'FORMULAIRE PUBLIC') },
+      // None of these may ever open: each would hand a part of the application to people who are not signed in.
+      { path: '*', element: createElement('p', null, 'PAGE VOLÉE') },
+      { path: ':anything', element: createElement('p', null, 'PAGE VOLÉE') },
+      { path: '/', element: createElement('p', null, 'PAGE VOLÉE') },
+      { path: 'sign-in', element: createElement('p', null, 'PAGE VOLÉE') },
+      { path: 'print/guides/:id/card', element: createElement('p', null, 'PAGE VOLÉE') },
+      { path: 'profile', element: createElement('p', null, 'PAGE VOLÉE') },
+    ],
     i18n: { fr: { 'guides.nav': 'Accompagnateurs' }, ar: { 'guides.nav': 'المرافقون' }, en: { 'guides.nav': 'Guides' } },
   });
   const cash = defineModule({
@@ -37,7 +49,13 @@ vi.mock('../src/core/registry', async () => {
     i18n: { fr: { 'cash.nav.payments': 'Encaissements', 'cash.nav.help': 'Aide caisse' } },
   });
   const modules = [cash, guides];
+  // The refused pages are reported on the console, once: that report is expected here.
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const open = publicRoutesOf(modules);
+  const refused = quiet.mock.calls.length;
+  quiet.mockRestore();
   return {
+    refusedPublicPages: refused,
     modules,
     moduleDictionaries: modules.flatMap((module) => (module.i18n ? [module.i18n] : [])),
     moduleNavItems: modules.flatMap((module) => module.nav ?? []),
@@ -45,6 +63,8 @@ vi.mock('../src/core/registry', async () => {
     shellRoutes: modules.flatMap((module) => module.routes ?? []),
     hasModuleHome: false,
     printRoutes: modules.flatMap((module) => module.printRoutes ?? []),
+    publicRoutes: open,
+    isPublicAddress: (pathname: string) => isAmong(open, pathname),
   };
 });
 
@@ -121,6 +141,33 @@ describe('without a session', () => {
       expect(html, path).not.toContain('LISTE DES ACCOMPAGNATEURS');
       expect(html, path).not.toContain('FICHE IMPRIMABLE');
     }
+  });
+});
+
+describe('a page open to anyone', () => {
+  it('opens without a session and without the shell, whoever looks', () => {
+    for (const state of [ANONYMOUS, session(['catalogue.read']), session([], { must_change_password: true })]) {
+      const html = draw('/avis/abc123', state);
+      expect(html).toContain('FORMULAIRE PUBLIC');
+      expect(html).not.toContain('app-header');
+    }
+  });
+
+  it('opens nothing else: a module cannot declare the application itself as public', () => {
+    expect((registry as unknown as { refusedPublicPages: number }).refusedPublicPages).toBe(6);
+    for (const path of ['/', '/guides', '/profile', '/print/guides/1/card', '/sign-in', '/anything', '/avis', '/avis/abc123/more']) {
+      const html = draw(path, ANONYMOUS);
+      expect(html, path).not.toContain('PAGE VOLÉE');
+      expect(html, path).not.toContain('FORMULAIRE PUBLIC');
+      expect(html, path).not.toContain('LISTE DES ACCOMPAGNATEURS');
+    }
+    expect(draw('/sign-in', ANONYMOUS)).toContain('Connexion');
+  });
+
+  it('is recognised by its first word only', () => {
+    expect(isPublicAddress('/avis/abc123')).toBe(true);
+    expect(isPublicAddress('/avis')).toBe(true);
+    for (const path of ['/', '/guides', '/sign-in', '/print/guides/1/card', '/profile', '/anything']) expect(isPublicAddress(path), path).toBe(false);
   });
 });
 

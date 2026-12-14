@@ -121,3 +121,127 @@
 .quality-subjects__row dd {
   margin: 0;
 }
+
+/* ── The two pages open to anyone: the traveller's review form and the agency's published reviews ── */
+.quality-public {
+  display: grid;
+  gap: var(--bv-space-5);
+}
+.quality-public__head {
+  display: grid;
+  gap: var(--bv-space-2);
+}
+.quality-public__lead {
+  margin: 0;
+  color: var(--bv-ink-2);
+}
+.quality-public__wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bv-space-2);
+  padding-block: var(--bv-space-6);
+  color: var(--bv-muted);
+}
+.quality-public__more {
+  display: grid;
+  gap: var(--bv-space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.quality-public__more legend {
+  padding: 0;
+  margin-block-end: var(--bv-space-3);
+  color: var(--bv-ink-2);
+  font-size: var(--bv-text-sm);
+}
+.quality-public__rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-2);
+}
+.quality-public__consent {
+  display: grid;
+  gap: var(--bv-space-4);
+  padding-block-start: var(--bv-space-4);
+  border-block-start: 1px solid var(--bv-line);
+}
+.quality-public-reviews {
+  display: grid;
+  gap: var(--bv-space-5);
+}
+.quality-public-reviews__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--bv-space-2);
+  margin: 0;
+}
+.quality-public-reviews__list {
+  display: grid;
+  gap: var(--bv-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quality-public-review {
+  display: grid;
+  gap: var(--bv-space-2);
+}
+.quality-public-review__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bv-space-2);
+}
+.quality-public-review__reply {
+  display: grid;
+  gap: var(--bv-space-1);
+  padding-inline-start: var(--bv-space-3);
+  border-inline-start: 3px solid var(--bv-line);
+  font-size: var(--bv-text-sm);
+}
+
+/* ── Invitations: the links shown once after their creation ── */
+.quality-invite__intro {
+  flex: 1 1 18rem;
+}
+.quality-invite__list {
+  display: grid;
+  gap: var(--bv-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quality-invite__item {
+  display: grid;
+  gap: var(--bv-space-2);
+  padding-block-end: var(--bv-space-4);
+  border-block-end: 1px solid var(--bv-line);
+}
+.quality-invite__item:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+.quality-invite__link {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--bv-font-mono, ui-monospace, monospace);
+  font-size: var(--bv-text-sm);
+  text-align: start;
+  user-select: all;
+}
+.quality-invite__skipped {
+  margin: var(--bv-space-2) 0 0;
+  padding-inline-start: var(--bv-space-5);
+  color: var(--bv-ink-2);
+  font-size: var(--bv-text-sm);
+}
+.quality-public-link {
+  color: var(--bv-blue);
+  font-size: var(--bv-text-sm);
+}

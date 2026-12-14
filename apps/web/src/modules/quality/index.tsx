@@ -3,6 +3,8 @@ import { defineModule } from '../../core/module';
 import { ar, en, fr } from './i18n';
 import { FeedbackPage } from './pages/FeedbackPage';
 import { IncidentsPage } from './pages/IncidentsPage';
+import { AgencyReviewsPage } from './pages/public/AgencyReviewsPage';
+import { FeedbackFormPage } from './pages/public/FeedbackFormPage';
 import { SupplierReviewsPage } from './pages/SupplierReviewsPage';
 
 export default defineModule({
@@ -16,6 +18,11 @@ export default defineModule({
     { path: 'quality/feedback', element: <FeedbackPage />, permission: 'quality.read' },
     { path: 'quality/incidents', element: <IncidentsPage />, permission: 'quality.read' },
     { path: 'quality/supplier-reviews', element: <SupplierReviewsPage />, permission: 'quality.read' },
+  ],
+  // Opened without signing in: the traveller's review form behind an invitation link, and the agency's published reviews.
+  publicRoutes: [
+    { path: 'avis/:token', element: <FeedbackFormPage /> },
+    { path: 'agences/:slug/avis', element: <AgencyReviewsPage /> },
   ],
   i18n: { fr, ar, en },
 });

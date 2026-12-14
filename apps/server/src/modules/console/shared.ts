@@ -6,29 +6,12 @@ import { z } from 'zod';
 import { type ConsoleCtx, type ConsoleRouteDef, consoleRoute } from '../../core/console';
 import type { Db, Row } from '../../core/db';
 import { AppError } from '../../core/errors';
+import { MONTH_START, OPEN_STATUSES, PLATFORM_TZ, TODAY, coversToday, currentPeriodFirst, effectiveStatus, isOpen } from '../../domain/plan-limits';
+
+// The platform's clock and the rule that says which period counts are shared with the agency side, which enforces the same limits.
+export { MONTH_START, OPEN_STATUSES, PLATFORM_TZ, TODAY, coversToday, effectiveStatus, isOpen };
 
 type AnySchema = z.ZodTypeAny;
-
-/** BrandHub works on Moroccan time: "today", "this month" and date filters are read in this zone. */
-export const PLATFORM_TZ = 'Africa/Casablanca';
-/** SQL for today's date on the platform. */
-export const TODAY = `(now() AT TIME ZONE '${PLATFORM_TZ}')::date`;
-/** SQL for the first instant of the current month on the platform, as a timestamp without zone. */
-export const MONTH_START = `date_trunc('month', now() AT TIME ZONE '${PLATFORM_TZ}')`;
-
-/** A subscription period still counts as running while its stored status is one of these. */
-export const OPEN_STATUSES = ['trial', 'active', 'past_due'] as const;
-const OPEN_SQL = OPEN_STATUSES.map((s) => `'${s}'`).join(', ');
-
-/** SQL: true when the period of alias `s` is open by its stored status (whatever its dates). */
-export const isOpen = (s: string): string => `${s}.status IN (${OPEN_SQL})`;
-
-/** SQL: the status to show. A period whose end date has passed reads `expired` without anything being rewritten. */
-export const effectiveStatus = (s: string): string =>
-  `CASE WHEN ${isOpen(s)} AND ${s}.ends_on IS NOT NULL AND ${s}.ends_on < ${TODAY} THEN 'expired' ELSE ${s}.status END`;
-
-/** SQL: true when the period of alias `s` is open and covers today. */
-export const coversToday = (s: string): string => `(${isOpen(s)} AND ${s}.starts_on <= ${TODAY} AND (${s}.ends_on IS NULL OR ${s}.ends_on >= ${TODAY}))`;
 
 /** SQL: a period's price brought to one month (a yearly plan is divided by twelve). `p` is the plan alias. */
 export const monthlyPrice = (s: string, p: string): string => `(CASE WHEN ${p}.billing_period = 'year' THEN round(${s}.price_minor / 12.0) ELSE ${s}.price_minor END)::bigint`;
@@ -74,11 +57,7 @@ export const CURRENT_SUBSCRIPTION_JOIN = `
     SELECT s.id, s.plan_id, s.status, s.starts_on, s.ends_on, s.price_minor, s.currency, ${effectiveStatus('s')} AS effective_status
     FROM agency_subscription s
     WHERE s.agency_id = a.id
-    ORDER BY ${coversToday('s')} DESC,
-             (s.starts_on <= ${TODAY}) DESC,
-             CASE WHEN s.starts_on <= ${TODAY} THEN s.starts_on END DESC NULLS LAST,
-             s.starts_on ASC,
-             s.created_at DESC
+    ORDER BY ${currentPeriodFirst('s')}
     LIMIT 1
   ) cur ON true
   LEFT JOIN plan cp ON cp.id = cur.plan_id`;

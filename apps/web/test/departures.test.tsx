@@ -17,7 +17,7 @@ import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 import departuresModule from '../src/modules/departures';
 
 // The shell finds every module on disk; these tests draw this module alone.
-vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [] }));
+vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
 
 vi.setConfig({ testTimeout: 30_000 });
 

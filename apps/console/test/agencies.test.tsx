@@ -249,7 +249,7 @@ describe("an agency's page", () => {
     expect(screen.getAllByText('Agadir')).toHaveLength(2);
   });
 
-  it('shows usage against the limits of the plan and says they are not enforced', async () => {
+  it('shows usage against the limits of the plan and says which ones the platform refuses', async () => {
     const plan = server.addPlan({ name: 'Essentiel', max_users: 1, max_branches: 3, max_bookings_per_month: null });
     const agency = server.addAgency({ trade_name: 'Atlas Horizons' });
     agency.users.push(server.user({ email: 'agent@atlas.test' }));
@@ -260,7 +260,8 @@ describe("an agency's page", () => {
     expect(screen.getByText('Limite dépassée')).toBeTruthy();
     expect(screen.getByText('1 sur 3')).toBeTruthy();
     expect(screen.getByText(/12 · Sans limite/)).toBeTruthy();
-    expect(screen.getByText(/la plateforme ne bloque pas une agence qui les dépasse/)).toBeTruthy();
+    expect(screen.getByText(/La plateforme refuse un utilisateur actif ou une succursale active de plus que la formule/)).toBeTruthy();
+    expect(screen.getByText(/Les réservations du mois sont seulement comptées/)).toBeTruthy();
   });
 
   it('says that an agency does not exist', async () => {

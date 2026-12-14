@@ -650,11 +650,11 @@ Checked in the program's code for this release, not assumed:
 | Not there | What the product does instead | The account that would be yours to open, if you want it later |
 |---|---|---|
 | **Online card payment** | A card payment is typed in as a payment method, like cash or a cheque. No link to any bank or payment company | A merchant account with a payment provider |
-| **WhatsApp or SMS sending** | WhatsApp numbers are kept on customers. Where a message is needed (a feedback link), the program writes the text and a person copies it into WhatsApp or an SMS and sends it by hand. The program itself sends nothing | A WhatsApp Business or SMS provider account |
+| **WhatsApp or SMS sending** | WhatsApp numbers are kept on customers. Where a message is needed (a review link, made in Qualité, "Liens d’avis"), the program writes the text and a person copies it into WhatsApp or an SMS and sends it by hand. The traveller answers at `https://voyage.brandhub.ma/avis/…` without an account, and the reviews the agency publishes show at `https://voyage.brandhub.ma/agences/<the agency's short name>/avis`. The program itself sends nothing | A WhatsApp Business or SMS provider account |
 | **A link to Nusuk** | Nusuk contract references are typed in by hand | The agencies' own Nusuk access stays theirs |
 | **A link to a GDS** (Amadeus, Sabre, Travelport) | Flights and tickets are typed in | A GDS contract |
 | **E-mail sending** | The server has **no e-mail setting at all** (there is no SMTP variable to fill): it never sends an e-mail. One-time passwords appear on screen and a person hands them over. There is no "forgot my password" e-mail: an agency's administrator, or you in the back office, sets a new one-time password | A sending e-mail account (SMTP), once the program can use one |
-| **Plan limits** | The back office shows an agency's use against its plan; nothing is blocked automatically | none |
+| **A limit on files per month, and an automatic step when a plan's period ends** | The plan's active users and active branches are real limits: adding one beyond the plan is refused with a clear sentence (what already exists is never switched off). Files per month are counted and shown to the agency and to you, never refused. When a period ends the agency keeps working with that plan's limits until you write the next period in the back office | none |
 | **A copy of the backups outside the server, and an alert when the site is down** | Step 14.2 is by hand. Nothing watches the site | A storage place and a monitoring service of your choice |
 
 Accounts that are yours today: the VPS, the DNS of the two domains, and (path B) the e-mail address you give

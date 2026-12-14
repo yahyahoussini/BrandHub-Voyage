@@ -15,6 +15,8 @@ export const fr = {
   'error.role_beyond_own_rights': "Ce rôle contient des droits que vous n'avez pas vous-même.",
   'error.system_role': 'Les rôles standards ne peuvent être ni modifiés ni supprimés. Créez votre propre rôle.',
   'error.role_in_use': "Des utilisateurs détiennent encore ce rôle. Retirez-le-leur d'abord.",
+  'error.plan_user_limit': 'Votre formule {plan_name} permet {limit} utilisateurs actifs et vous en avez {used}. Désactivez un compte ou contactez BrandHub pour changer de formule.',
+  'error.plan_branch_limit': 'Votre formule {plan_name} permet {limit} succursales actives et vous en avez {used}. Désactivez une succursale ou contactez BrandHub pour changer de formule.',
 };
 
 export const ar: typeof fr = {
@@ -32,6 +34,8 @@ export const ar: typeof fr = {
   'error.role_beyond_own_rights': 'يتضمن هذا الدور صلاحيات لا تتوفر عليها أنت.',
   'error.system_role': 'الأدوار الأساسية لا تُعدَّل ولا تُحذف. أنشئ دورًا خاصًّا بك.',
   'error.role_in_use': 'ما زال مستخدمون يحملون هذا الدور. اسحبه منهم أولًا.',
+  'error.plan_user_limit': 'يسمح اشتراكك {plan_name} بـ {limit} من المستخدمين النشطين ولديك {used}. عطِّل حسابًا أو اتصل بـ BrandHub لتغيير الاشتراك.',
+  'error.plan_branch_limit': 'يسمح اشتراكك {plan_name} بـ {limit} من الفروع النشطة ولديك {used}. عطِّل فرعًا أو اتصل بـ BrandHub لتغيير الاشتراك.',
 };
 
 export const en: typeof fr = {
@@ -49,4 +53,6 @@ export const en: typeof fr = {
   'error.role_beyond_own_rights': 'This role holds rights you do not have yourself.',
   'error.system_role': 'Standard roles cannot be changed or deleted. Create your own role instead.',
   'error.role_in_use': 'Some users still hold this role. Take it from them first.',
+  'error.plan_user_limit': 'Your {plan_name} plan allows {limit} active users and you have {used}. Deactivate an account or contact BrandHub to change your plan.',
+  'error.plan_branch_limit': 'Your {plan_name} plan allows {limit} active branches and you have {used}. Deactivate a branch or contact BrandHub to change your plan.',
 };

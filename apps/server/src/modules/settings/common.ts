@@ -56,11 +56,3 @@ export interface CurrentSubscription {
 export async function currentSubscription(db: Db): Promise<CurrentSubscription | null> {
   return db.maybeOne<CurrentSubscription>(CURRENT_SUBSCRIPTION_SQL);
 }
-
-export async function countActiveUsers(db: Db): Promise<number> {
-  return (await db.scalar<number>('SELECT count(*)::int FROM app_user WHERE is_active')) ?? 0;
-}
-
-export async function countActiveBranches(db: Db): Promise<number> {
-  return (await db.scalar<number>('SELECT count(*)::int FROM branch WHERE is_active')) ?? 0;
-}

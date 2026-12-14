@@ -5,7 +5,8 @@ import { type AgencySettings, DEFAULT_AGENCY_SETTINGS, LOCALES, resolveSettings 
 import type { Db } from '../../core/db';
 import { ruleViolation } from '../../core/errors';
 import { route, zId, zMoney } from '../../core/http';
-import { countActiveBranches, countActiveUsers, currentSubscription, optText, zOptEmail } from './common';
+import { planLimits, planUsage } from '../../domain/plan-limits';
+import { currentSubscription, optText, zOptEmail } from './common';
 
 const zBasisPoints = z.number().int().min(0).max(10_000);
 const zPrefix = z.string().regex(/^[A-Z0-9]{1,6}$/, 'Expected 1 to 6 characters among A-Z and 0-9');
@@ -58,7 +59,10 @@ async function readAgency(db: Db, agencyId: string) {
     settings: resolveSettings(row.settings),
     settings_defaults: DEFAULT_AGENCY_SETTINGS,
     subscription: await currentSubscription(db),
-    usage: { active_users: await countActiveUsers(db), active_branches: await countActiveBranches(db) },
+    // What the plan allows and what is used of it. The limits are those the server enforces: they stay those of the last
+    // period when it has ended and BrandHub has not written the next one, so they may be set while `subscription` is null.
+    limits: await planLimits(db),
+    usage: await planUsage(db),
   };
 }
 

@@ -19,7 +19,7 @@ The screens are in French, Arabic (right to left) and English.
 
 - Built and covered by automated tests: the server (every module), the agencies' screens, the back office, the hosting package.
 - **Not checked yet:** the agencies' screens have never been opened in a real browser, and the system has never been installed on a real server. The hosting steps were rehearsed on the build machine only.
-- Not built yet: anything that needs an outside account (online card payment, e-mail, WhatsApp or SMS sending, Nusuk and GDS links), and the eight features the owner added on 2026-12-13 (Excel import, passports and photos, WhatsApp buttons, pilgrim pack printing, visa papers, buses and seats, departure day, the offline app).
+- Not built yet: anything that needs an outside account (online card payment, e-mail, WhatsApp or SMS sending, Nusuk and GDS links: the product works without them, a person does those steps by hand), and the eight features the owner added on 2026-12-13 (Excel import, passports and photos, WhatsApp buttons, pilgrim pack printing, visa papers, buses and seats, departure day, the offline app).
 
 ## What is in this repository
 

@@ -33,6 +33,9 @@ export type ModuleRoute =
   | (IndexRouteObject & { permission?: PermissionRule })
   | (Omit<NonIndexRouteObject, 'children'> & { permission?: PermissionRule; children?: ModuleRoute[] });
 
+/** A page outside the session: a path that names at least one fixed segment, and what to draw there. */
+export type PublicRoute = Pick<NonIndexRouteObject, 'element' | 'Component' | 'lazy'> & { path: string };
+
 export interface ModuleDefinition {
   /** Unique, and equal to the folder name. */
   id: string;
@@ -42,6 +45,12 @@ export interface ModuleDefinition {
   routes?: ModuleRoute[];
   /** Pages drawn without the shell, under /print/ ({ path: 'receipts/:id' } is /print/receipts/:id). */
   printRoutes?: ModuleRoute[];
+  /**
+   * Pages anyone opens without signing in, drawn without the shell ({ path: 'avis/:token' } is /avis/:token).
+   * They carry no permission: whoever has the address sees the page, so a page here shows only what its own
+   * public endpoint answers and never reads the session.
+   */
+  publicRoutes?: PublicRoute[];
   /** This module provides the page at '/': one of its routes is { index: true, element: … }. */
   home?: boolean;
   /** The module's texts: { fr: {...}, ar: {...}, en: {...} }. Keys start with the module id. */

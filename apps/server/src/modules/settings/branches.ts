@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Db } from '../../core/db';
 import { notFound, ruleViolation } from '../../core/errors';
 import { route, zIdParams, zListQuery, zQueryBool } from '../../core/http';
+import { assertPlanSeat } from '../../domain/plan-limits';
 import { likeEscape, optText } from './common';
 
 const zCode = z
@@ -69,6 +70,7 @@ export function registerBranchRoutes(app: FastifyInstance): void {
     permission: 'settings.manage',
     body: branchCreate,
     handler: async (ctx, { body }) => {
+      await assertPlanSeat(ctx.db, 'branch');
       const row = await ctx.db.insert('branch', body);
       await ctx.audit('branch.created', 'branch', row.id, `${row.code} · ${row.name}`);
       return readBranch(ctx.db, row.id);
@@ -139,6 +141,7 @@ export function registerBranchRoutes(app: FastifyInstance): void {
     handler: async (ctx, { params }) => {
       const branch = await ctx.db.get('branch', params.id, 'Branch');
       if (!branch.is_active) {
+        await assertPlanSeat(ctx.db, 'branch');
         await ctx.db.update('branch', params.id, { is_active: true }, 'Branch');
         await ctx.audit('branch.activated', 'branch', params.id, `${branch.code} · ${branch.name}`);
       }

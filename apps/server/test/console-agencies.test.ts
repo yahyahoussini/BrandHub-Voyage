@@ -242,7 +242,7 @@ describe('console: reading agencies', () => {
       users: { used: 2, limit: 1, over: true },
       branches: { used: 1, limit: 1, over: false },
       bookings_this_month: { used: 3, limit: 5, over: false },
-      limits_enforced: false,
+      enforced: { users: true, branches: true, bookings_this_month: false },
     });
 
     const bare = await makeConsoleAgency(admin);

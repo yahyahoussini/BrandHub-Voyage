@@ -218,6 +218,7 @@ export default defineModule({
 - Amounts: `<Money minor={…} currency="MAD" />`; dates: `<DateText value="2027-02-10" />`.
 - Errors: show `ApiError.message`, or a translated text for known `code`s. Never fail silently.
 - Printing (receipt, contract, rooming list, manifest): a route under `/print/…` rendered without the shell, with print CSS; the page calls `window.print()` from a visible button.
+- Pages without sign-in (a traveller's review form, an agency's public reviews): `publicRoutes: [{ path: 'avis/:token', element: <FeedbackFormPage /> }]` in `defineModule`. They are drawn before the session is known, in `BareLayout`, and call only `/api/public/…` addresses. The first word of the path is lower-case letters, digits and hyphens, and is none of the words the application keeps for itself (`sign-in`, `print`, `api`, `console-api`, `assets`, `profile`, `change-password`); `core/public.ts` leaves any other path out and says so in the browser's console, so a public page can never take the place of a signed-in one (`apps/web/test/shell.test.tsx` checks it). A screen test's stand-in for `core/registry` carries `publicRoutes: []` and `isPublicAddress: () => false`.
 
 The exact component list and props are in `packages/ui/README.md`.
 

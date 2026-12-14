@@ -17,6 +17,23 @@ export interface Subscription {
   max_branches: number | null;
 }
 
+/** What the plan allows (null: no limit). The limits stay those of the last period when it ended and BrandHub wrote no new one. */
+export interface PlanLimits {
+  plan_code: string | null;
+  plan_name: string | null;
+  max_users: number | null;
+  max_branches: number | null;
+  max_bookings_per_month: number | null;
+}
+
+/** What the agency uses today; `month` is the month the files are counted in ('YYYY-MM'). */
+export interface PlanUsage {
+  month: string;
+  active_users: number;
+  active_branches: number;
+  bookings_this_month: number;
+}
+
 /** GET /agency and the answer of PATCH /agency. */
 export interface Agency {
   id: string;
@@ -44,7 +61,8 @@ export interface Agency {
   settings: AgencySettings;
   settings_defaults: AgencySettings;
   subscription: Subscription | null;
-  usage: { active_users: number; active_branches: number };
+  limits: PlanLimits;
+  usage: PlanUsage;
 }
 
 export interface AgencyProfileInput {

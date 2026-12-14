@@ -13,7 +13,7 @@ import { guardRoutes } from '../src/core/guards';
 import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 import settings from '../src/modules/settings';
 
-vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [] }));
+vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
 
 if (typeof Element.prototype.scrollIntoView !== 'function') Element.prototype.scrollIntoView = () => undefined;
 
@@ -197,6 +197,25 @@ describe('/settings/users', () => {
     expect(shown.getByText('Tmp-7Q4k-Zp2w')).toBeTruthy();
     await user.click(shown.getByRole('button', { name: 'Fermer' }));
     await waitFor(() => expect(screen.queryByText('Tmp-7Q4k-Zp2w')).toBeNull());
+  });
+
+  it('says what the plan allows when it refuses one more user, and keeps the form open', async () => {
+    const calls = serve({
+      ...BASE,
+      'GET /users': list([KARIM]),
+      'POST /users': refuse(422, 'plan_user_limit', 'The plan allows 3 active users and the agency has 3.', { limit: 3, used: 3, plan_name: 'Essentiel' }),
+    });
+    const { user } = open('/settings/users', OWNER);
+
+    await user.click(await screen.findByRole('button', { name: 'Inviter un utilisateur' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByLabelText(/^E-mail/), 'youssef.berrada@example.test');
+    await user.type(dialog.getByLabelText(/^Nom complet/), 'Youssef Berrada');
+    await user.click(dialog.getByRole('button', { name: 'Inviter un utilisateur' }));
+
+    await waitFor(() => expect(sent(calls, 'POST', '/users')).toHaveLength(1));
+    expect(await dialog.findByText('Votre formule Essentiel permet 3 utilisateurs actifs et vous en avez 3. Désactivez un compte ou contactez BrandHub pour changer de formule.')).toBeTruthy();
+    expect((dialog.getByLabelText(/^Nom complet/) as HTMLInputElement).value).toBe('Youssef Berrada');
   });
 
   it('keeps the owner role for every branch and words the refusal of the server', async () => {

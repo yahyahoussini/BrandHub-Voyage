@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import type { AgencySettings, Locale } from '@voyage/shared';
 import {
   Alert,
+  Badge,
   Button,
   Card,
   DateText,
@@ -571,7 +572,19 @@ function LogoCard({ agency }: { agency: Agency }) {
 function PlanCard({ agency }: { agency: Agency }) {
   const { t, has } = useI18n();
   const plan = agency.subscription;
-  const within = (used: number, limit: number | null | undefined) => (limit === null || limit === undefined ? t('settings.plan.unlimited', { used }) : t('settings.plan.used_of', { used, limit }));
+  const { limits, usage } = agency;
+  // A seat limit that is reached stops additions; the monthly files are only counted, so going over is a notice.
+  const within = (used: number, limit: number | null, kind: 'seat' | 'count') => {
+    if (limit === null) return t('settings.plan.unlimited', { used });
+    const note = kind === 'seat' ? (used >= limit ? 'full' : null) : used > limit ? 'over' : null;
+    return (
+      <span className="settings-plan-use">
+        {t('settings.plan.used_of', { used, limit })}
+        {note ? <Badge tone="warn">{t(`settings.plan.${note}`)}</Badge> : null}
+      </span>
+    );
+  };
+  const full = (limits.max_users !== null && usage.active_users >= limits.max_users) || (limits.max_branches !== null && usage.active_branches >= limits.max_branches);
   const status = plan ? (has(`settings.plan.status.${plan.status}`) ? t(`settings.plan.status.${plan.status}`) : plan.status) : null;
 
   return (
@@ -590,12 +603,15 @@ function PlanCard({ agency }: { agency: Agency }) {
               </>
             ) : null,
           },
-          { label: t('settings.plan.users'), value: within(agency.usage.active_users, plan?.max_users) },
-          { label: t('settings.plan.branches'), value: within(agency.usage.active_branches, plan?.max_branches) },
+          { label: t('settings.plan.users'), value: within(usage.active_users, limits.max_users, 'seat') },
+          { label: t('settings.plan.branches'), value: within(usage.active_branches, limits.max_branches, 'seat') },
+          { label: t('settings.plan.bookings'), value: within(usage.bookings_this_month, limits.max_bookings_per_month, 'count') },
           { label: t('common.currency'), value: <Ltr>{agency.default_currency}</Ltr> },
           { label: t('settings.plan.timezone'), value: <Ltr>{agency.timezone}</Ltr> },
         ]}
       />
+      {!plan && limits.plan_name ? <p className="settings-plan-note">{t('settings.plan.ended', { plan_name: limits.plan_name })}</p> : null}
+      {full ? <p className="settings-plan-note">{t('settings.plan.full_note')}</p> : null}
     </Card>
   );
 }

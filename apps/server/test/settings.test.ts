@@ -50,7 +50,8 @@ describe('settings: /agency', () => {
     expect(res.body.settings.booking_ref_prefix).toBe('BV');
     expect(res.body.settings_defaults.balance_due_days_before).toBe(15);
     expect(res.body.subscription).toBeNull();
-    expect(res.body.usage).toEqual({ active_users: 1, active_branches: 1 });
+    expect(res.body.limits).toEqual({ plan_code: null, plan_name: null, max_users: null, max_branches: null, max_bookings_per_month: null });
+    expect(res.body.usage).toMatchObject({ active_users: 1, active_branches: 1, bookings_this_month: 0 });
 
     const guide = await a.userWithRole('guide');
     expect((await guide.api.get('/agency')).status).toBe(200);

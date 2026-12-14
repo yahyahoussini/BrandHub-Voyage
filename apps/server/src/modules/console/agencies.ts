@@ -9,6 +9,7 @@ import { badRequest, conflict, notFound, ruleViolation } from '../../core/errors
 import { zId, zIdParams, zListQuery, zOptText } from '../../core/http';
 import { loadConfig } from '../../core/config';
 import { hashPassword, temporaryPassword } from '../../core/security';
+import { createdThisMonth } from '../../domain/plan-limits';
 import { provisionAgency } from '../../domain/provision';
 import {
   AGENCY_COLUMNS,
@@ -388,7 +389,7 @@ export function registerAgencyRoutes(app: FastifyInstance): void {
                 to_char(${MONTH_START}, 'YYYY-MM') AS month,
                 (SELECT count(*)::int FROM app_user u WHERE u.agency_id = a.id AND u.is_active) AS users,
                 (SELECT count(*)::int FROM branch br WHERE br.agency_id = a.id AND br.is_active) AS branches,
-                (SELECT count(*)::int FROM booking b WHERE b.agency_id = a.id AND b.created_at >= ${MONTH_START} AT TIME ZONE '${PLATFORM_TZ}') AS bookings_this_month
+                (SELECT count(*)::int FROM booking b WHERE b.agency_id = a.id AND ${createdThisMonth('b')}) AS bookings_this_month
          FROM agency a ${CURRENT_SUBSCRIPTION_JOIN}
          WHERE a.id = $1`,
         [params.id],
@@ -404,8 +405,8 @@ export function registerAgencyRoutes(app: FastifyInstance): void {
         users: usageLine(row.users, row.max_users ?? null),
         branches: usageLine(row.branches, row.max_branches ?? null),
         bookings_this_month: usageLine(row.bookings_this_month, row.max_bookings_per_month ?? null),
-        // A report for BrandHub: nothing stops an agency that goes over its plan yet.
-        limits_enforced: false,
+        // Seats are refused on the agency side once the plan is full; files per month are counted and shown, never refused.
+        enforced: { users: true, branches: true, bookings_this_month: false },
       };
     },
   });

@@ -12,7 +12,7 @@ Whoever holds either one may read `/branches`, `/roles` and `/permissions`.
 
 | method | address | permission | body | answers |
 |---|---|---|---|---|
-| GET | `/agency` | any signed-in user | – | the `agency` row (`settings` resolved: every rule present, defaults filled in) + `settings_defaults` + `subscription` + `usage` |
+| GET | `/agency` | any signed-in user | – | the `agency` row (`settings` resolved: every rule present, defaults filled in) + `settings_defaults` + `subscription` + `limits` + `usage` |
 | PATCH | `/agency` | `settings.manage` | any of the fields below | same as GET, after the change |
 
 PATCH fields (all optional; `""` or `null` clears an optional text): `legal_name` (2–200), `trade_name` (2–200), `licence_type` (`ODV` \| `DV` \| null),
@@ -39,7 +39,24 @@ Anything else is refused with 400 `validation`: `status`, `slug`, the plan, `def
 
 Beside the row: `settings_defaults` (the product's defaults, to show "default: 50 %"), `subscription`
 (`{ status, starts_on, ends_on, plan_code, plan_name, max_users, max_branches }` for the period covering today, or `null`; read-only, set by BrandHub),
-`usage` (`{ active_users, active_branches }`).
+`limits` (`{ plan_code, plan_name, max_users, max_branches, max_bookings_per_month }`, `null` = no limit) and
+`usage` (`{ month: 'YYYY-MM', active_users, active_branches, bookings_this_month }`, the month and "today" being those of Africa/Casablanca).
+
+### Plan limits
+
+The limits are those of the plan BrandHub gave the agency (written in the back office, never from here). They come from
+`src/domain/plan-limits.ts`, which the back office's usage report reads too, so both sides always count the same way.
+
+- Which plan: the period covering today; when none does, the latest one that has started; else the next one to come.
+  An agency whose period ended therefore keeps that plan's limits (`subscription` is `null`, `limits` is not) until
+  BrandHub writes the new period. An agency that never had a period has no limit.
+- `max_users` and `max_branches` are seats and are refused once full: `POST /users`, `PATCH /users/:id` with
+  `is_active: true` on an inactive account, `POST /branches` and `POST /branches/:id/activate` on an inactive branch
+  answer `422 plan_user_limit` / `plan_branch_limit`. Nothing that exists is ever switched off: on a smaller plan the
+  agency keeps everyone, and only additions stop until it is back under the limit. Deactivating frees the seat.
+  Two additions arriving together take one seat: the count and the write are serialised per agency.
+- `max_bookings_per_month` is counted and shown, never refused: a sale at the desk is not turned away because of the
+  plan. BrandHub sees the agency "over" in its usage report and deals with it by talking to the agency.
 
 ## Branches
 
@@ -119,6 +136,8 @@ The summary stays as it was written, in French.
 | `role_beyond_own_rights` | a role you give, create or widen holds rights you do not have (`details.missing`) |
 | `system_role` | standard roles cannot be changed or deleted |
 | `role_in_use` | the role is still held by users (`details.user_count`) |
+| `plan_user_limit` | the plan's active users are all taken; `details = { limit, used, plan_name }` |
+| `plan_branch_limit` | the plan's active branches are all taken; `details = { limit, used, plan_name }` |
 
 Other answers: 400 `validation` (bad field, unknown field, same role listed twice for the same branch), 403 `forbidden`, 404 `not_found` (also for another agency's ids), 409 `duplicate` (branch code, role code, user e-mail).
 
@@ -130,5 +149,5 @@ Other answers: 400 `validation` (bad field, unknown field, same role listed twic
 
 ## Not built
 
-- Plan limits are shown (`subscription.max_users`, `max_branches`, `usage`) but not enforced: going over the plan does not block creating a user or a branch.
+- No refusal on files per month (decided: see "Plan limits" above), and no automatic step when a period ends: the plan stays as it was until BrandHub writes the next period.
 - Changing `timezone` and `default_currency` of the agency.

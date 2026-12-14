@@ -14,6 +14,7 @@ import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 import quality from '../src/modules/quality';
 import type { Feedback, FeedbackSummary, Review } from '../src/modules/quality/data/feedback';
 import type { Incident } from '../src/modules/quality/data/incidents';
+import type { Invitation, IssuedInvitation } from '../src/modules/quality/data/invitations';
 import { clockIn } from '../src/modules/quality/lib';
 import { FeedbackPage } from '../src/modules/quality/pages/FeedbackPage';
 import { IncidentsPage } from '../src/modules/quality/pages/IncidentsPage';
@@ -23,7 +24,7 @@ import { SupplierReviewsPage } from '../src/modules/quality/pages/SupplierReview
 if (typeof Element.prototype.scrollIntoView !== 'function') Element.prototype.scrollIntoView = () => undefined;
 
 // core/i18n reads the registry, which loads every module of the application: these tests only need this one.
-vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [] }));
+vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
 
 interface Call {
   method: string;
@@ -665,5 +666,241 @@ describe('/quality/feedback', () => {
     const drawer = await screen.findByRole('dialog', { name: 'Avis de Fatima Z.' });
     expect(within(drawer).getByText('Merci pour votre retour.')).toBeTruthy();
     expect(within(drawer).queryByRole('button', { name: 'Masquer' })).toBeNull();
+  });
+});
+
+// ── /quality/feedback, invitations tab ──
+
+const INVITATION: Invitation = {
+  id: 'inv1',
+  booking_id: 'bk1',
+  booking_traveller_id: 'bt1',
+  person_id: 'p1',
+  sent_via: 'whatsapp',
+  sent_at: '2027-02-27T09:00:00.000Z',
+  expires_at: '2027-04-28T09:00:00.000Z',
+  used_at: null,
+  created_at: '2027-02-27T09:00:00.000Z',
+  state: 'sent',
+  booking_ref: 'BV-2027-00042',
+  departure_id: 'dep1',
+  departure_code: 'OMR-2702',
+  trip_label: 'Omra Février 2027',
+  first_name: 'Fatima Zahra',
+  last_name: 'Tazi',
+};
+const ISSUED: IssuedInvitation = {
+  ...INVITATION,
+  id: 'inv2',
+  token: 'k3Jf8aQ2xWm0Zr7T',
+  link_path: '/avis/k3Jf8aQ2xWm0Zr7T',
+  message: { channel: 'whatsapp', to_address: '+212600000001', body: 'Bonjour Fatima Zahra, donnez-nous votre avis : {link}\nAtlas Voyages Essai' },
+};
+const BOOKING_CHOICE = { id: 'bk1', ref: 'BV-2027-00042', kind: 'umrah', status: 'completed', customer_name: 'Fatima Zahra Tazi', departure_code: 'OMR-2702' };
+const DEPARTURE_CHOICE = { id: 'dep1', code: 'OMR-2702', title: 'Omra Février 2027', status: 'completed', departs_on: '2027-02-10', returns_on: '2027-02-24' };
+
+describe('/quality/feedback, invitations', () => {
+  it('lists the invitations with their state in words and filters them on the server', async () => {
+    const api = fakeServer({
+      'GET /feedback-invitations': { body: { items: [INVITATION, { ...INVITATION, id: 'inv0', state: 'used', used_at: '2027-03-01T10:00:00.000Z', sent_via: null, first_name: null, last_name: null }], total: 2 } },
+    });
+    const user = userEvent.setup();
+    draw('/quality/feedback?tab=invitations', MANAGER, FEEDBACK_PAGE);
+    const table = await screen.findByRole('table', { name: 'Invitations' });
+    expect(said(table)).toContain('Fatima Zahra Tazi');
+    expect(said(table)).toContain('BV-2027-00042 · OMR-2702');
+    expect(said(table)).toContain('WhatsApp');
+    expect(within(table).getByText('En attente')).toBeTruthy();
+    expect(within(table).getByText('Avis reçu')).toBeTruthy();
+    expect(said(table)).toContain('Voyageur sans nom');
+    expect(said(table)).toContain('Non précisé');
+    expect(screen.getByText('2 invitations')).toBeTruthy();
+    expect(said()).toContain('Le système n’envoie rien');
+    // No link is ever in the list: it was shown once, when the invitation was created.
+    expect(said()).not.toContain('/avis/');
+
+    await user.click(screen.getByRole('radio', { name: 'Expirée' }));
+    await waitFor(() => expect(api.calls.some((call) => call.path === '/feedback-invitations' && call.query.get('state') === 'expired')).toBe(true));
+    await user.type(screen.getByRole('searchbox', { name: 'Rechercher un dossier ou un voyageur' }), 'tazi');
+    await waitFor(() => expect(api.calls.some((call) => call.path === '/feedback-invitations' && call.query.get('q') === 'tazi')).toBe(true));
+  });
+
+  it('says when no invitation was ever created, and offers nothing to create to a reader', async () => {
+    fakeServer({ 'GET /feedback-invitations': { body: { items: [], total: 0 } } });
+    draw('/quality/feedback?tab=invitations', READER, FEEDBACK_PAGE);
+    expect(await screen.findByText('Aucune invitation pour l’instant')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Inviter un voyageur' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Inviter un départ' })).toBeNull();
+  });
+
+  it('invites a traveller of a file, once, and shows the link and the prepared message to copy', async () => {
+    const api = fakeServer({
+      'GET /feedback-invitations': { body: { items: [INVITATION], total: 1 } },
+      'GET /bookings': { body: { items: [BOOKING_CHOICE], total: 1 } },
+      'GET /bookings/bk1': {
+        body: {
+          id: 'bk1',
+          travellers: [
+            { id: 'bt1', status: 'active', is_lead: true, person: { id: 'p1', first_name: 'Fatima Zahra', last_name: 'Tazi' } },
+            { id: 'bt2', status: 'active', is_lead: false, person: { id: 'p2', first_name: 'Youssef', last_name: 'Tazi' } },
+            { id: 'bt3', status: 'cancelled', is_lead: false, person: { id: 'p3', first_name: 'Omar', last_name: 'Tazi' } },
+          ],
+        },
+      },
+      'POST /feedback-invitations': { body: ISSUED },
+    });
+    const user = userEvent.setup();
+    draw('/quality/feedback?tab=invitations', MANAGER, FEEDBACK_PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Inviter un voyageur' }));
+    const form = await screen.findByRole('dialog', { name: 'Inviter un voyageur à donner son avis' });
+    await user.click(within(form).getByRole('button', { name: 'Créer le lien' }));
+    expect(within(form).getByText('Choisissez le dossier.')).toBeTruthy();
+    expect(api.sent('POST', '/feedback-invitations')).toHaveLength(0);
+
+    await pick(user, within(form).getByRole('combobox', { name: 'Dossier' }), '42', /BV-2027-00042/);
+    // A traveller who was cancelled did not travel: only the two active ones can be invited.
+    const traveller = await within(form).findByLabelText('Voyageur');
+    expect(within(traveller).queryByRole('option', { name: 'Omar Tazi' })).toBeNull();
+    await user.selectOptions(traveller, 'bt2');
+    await user.selectOptions(within(form).getByLabelText('Comment allez-vous l’envoyer ?'), 'sms');
+    await user.click(within(form).getByRole('button', { name: 'Créer le lien' }));
+
+    const result = await screen.findByRole('dialog', { name: 'Liens d’avis créés' });
+    const sent = api.sent('POST', '/feedback-invitations');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.body).toEqual({ booking_id: 'bk1', booking_traveller_id: 'bt2', sent_via: 'sms' });
+    expect(sent[0]?.headers['Idempotency-Key']).toBeTruthy();
+    expect(said(result)).toContain('1 lien créé.');
+    expect(said(result)).toContain('ne s’affichent qu’une seule fois');
+    expect(said(result)).toContain('À envoyer à : +212600000001');
+    expect(said(result)).toContain('http://localhost:3000/avis/k3Jf8aQ2xWm0Zr7T');
+    // The message is ready to paste: the address stands where the server left its placeholder.
+    expect(said(result)).toContain('donnez-nous votre avis : http://localhost:3000/avis/k3Jf8aQ2xWm0Zr7T');
+    expect(said(result)).not.toContain('{link}');
+
+    // user-event gives the page a clipboard of its own: what was copied is read back from it.
+    await user.click(within(result).getByRole('button', { name: 'Copier le message : Fatima Zahra Tazi' }));
+    await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('Bonjour Fatima Zahra, donnez-nous votre avis : http://localhost:3000/avis/k3Jf8aQ2xWm0Zr7T\nAtlas Voyages Essai'));
+    await user.click(within(result).getByRole('button', { name: 'Copier le lien : Fatima Zahra Tazi' }));
+    await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('http://localhost:3000/avis/k3Jf8aQ2xWm0Zr7T'));
+
+    await user.click(within(result).getByRole('button', { name: 'J’ai copié les liens' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(said()).not.toContain('k3Jf8aQ2xWm0Zr7T');
+  });
+
+  it('says a refusal in words and keeps the form, and says when a repeated request cannot show its link again', async () => {
+    let turn = 0;
+    const api = fakeServer({
+      'GET /feedback-invitations': { body: { items: [], total: 0 } },
+      'GET /bookings': { body: { items: [BOOKING_CHOICE], total: 1 } },
+      'GET /bookings/bk1': { body: { id: 'bk1', travellers: [] } },
+      'POST /feedback-invitations': () => {
+        turn += 1;
+        return turn === 1 ? rule('already_answered', 'This person already gave feedback on this booking') : { body: { ok: true } };
+      },
+    });
+    const user = userEvent.setup();
+    draw('/quality/feedback?tab=invitations', MANAGER, FEEDBACK_PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Inviter un voyageur' }));
+    const form = await screen.findByRole('dialog', { name: 'Inviter un voyageur à donner son avis' });
+    await pick(user, within(form).getByRole('combobox', { name: 'Dossier' }), '42', /BV-2027-00042/);
+    await user.click(within(form).getByRole('button', { name: 'Créer le lien' }));
+    expect(await within(form).findByText('Cette personne a déjà donné son avis sur ce dossier.')).toBeTruthy();
+
+    await user.click(within(form).getByRole('button', { name: 'Créer le lien' }));
+    const result = await screen.findByRole('dialog', { name: 'Liens d’avis créés' });
+    expect(said(result)).toContain('son lien ne peut plus être affiché');
+    const sent = api.sent('POST', '/feedback-invitations');
+    // The same opening of the form sends the same key: a retry never creates a second link.
+    expect(sent[0]?.headers['Idempotency-Key']).toBe(sent[1]?.headers['Idempotency-Key']);
+    expect(sent[1]?.body).toEqual({ booking_id: 'bk1', booking_traveller_id: null, sent_via: 'whatsapp' });
+  });
+
+  it('invites every file of a departure, asks before inviting a group that is not back, and lists the files left out', async () => {
+    let turn = 0;
+    const api = fakeServer({
+      'GET /feedback-invitations': { body: { items: [], total: 0 } },
+      'GET /departures': { body: { items: [DEPARTURE_CHOICE], total: 1 } },
+      'POST /departures/dep1/feedback-invitations': () => {
+        turn += 1;
+        if (turn === 1) return rule('trip_not_finished', 'Feedback is asked after the return date', { returns_on: '2027-02-24', today: '2027-02-20' });
+        return {
+          body: {
+            departure_id: 'dep1',
+            items: [ISSUED, { ...ISSUED, id: 'inv3', booking_ref: 'BV-2027-00043', first_name: 'Karim', last_name: 'Bennani', token: 'Zz9', link_path: '/avis/Zz9', message: { channel: 'whatsapp', to_address: '', body: 'Bonjour Karim : {link}' } }],
+            total: 2,
+            skipped: [
+              { booking_id: 'bk7', booking_ref: 'BV-2027-00047', reason: 'already_answered' },
+              { booking_id: 'bk8', booking_ref: 'BV-2027-00048', reason: 'no_traveller' },
+            ],
+          },
+        };
+      },
+    });
+    const user = userEvent.setup();
+    draw('/quality/feedback?tab=invitations', MANAGER, FEEDBACK_PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Inviter un départ' }));
+    const form = await screen.findByRole('dialog', { name: 'Inviter tous les dossiers d’un départ' });
+    expect(within(form).queryByRole('checkbox', { name: 'Inviter quand même avant le retour du groupe' })).toBeNull();
+    await pick(user, within(form).getByRole('combobox', { name: 'Départ' }), 'omr', /OMR-2702/);
+    await user.click(within(form).getByRole('button', { name: 'Créer les liens' }));
+    expect(await within(form).findByText(/Le groupe n’est pas encore rentré \(retour le 24 fév\. 2027\)/)).toBeTruthy();
+    expect(api.sent('POST', '/departures/dep1/feedback-invitations')[0]?.body).toEqual({ sent_via: 'whatsapp', force: false });
+
+    await user.click(within(form).getByRole('checkbox', { name: 'Inviter quand même avant le retour du groupe' }));
+    await user.click(within(form).getByRole('button', { name: 'Créer les liens' }));
+    const result = await screen.findByRole('dialog', { name: 'Liens d’avis créés' });
+    expect(api.sent('POST', '/departures/dep1/feedback-invitations')[1]?.body).toEqual({ sent_via: 'whatsapp', force: true });
+    expect(said(result)).toContain('2 liens créés.');
+    expect(said(result)).toContain('Karim Bennani');
+    expect(said(result)).toContain('Aucun numéro ni adresse dans la fiche de cette personne.');
+    expect(said(result)).toContain('Bonjour Karim : http://localhost:3000/avis/Zz9');
+    expect(said(result)).toContain('Dossiers laissés de côté');
+    expect(said(result)).toContain('BV-2027-00047 : avis déjà donné');
+    expect(said(result)).toContain('BV-2027-00048 : aucun voyageur actif');
+  });
+
+  it('says when a departure had nobody left to invite', async () => {
+    fakeServer({
+      'GET /feedback-invitations': { body: { items: [], total: 0 } },
+      'GET /departures': { body: { items: [DEPARTURE_CHOICE], total: 1 } },
+      'POST /departures/dep1/feedback-invitations': { body: { departure_id: 'dep1', items: [], total: 0, skipped: [{ booking_id: 'bk7', booking_ref: 'BV-2027-00047', reason: 'already_invited' }] } },
+    });
+    const user = userEvent.setup();
+    draw('/quality/feedback?tab=invitations', MANAGER, FEEDBACK_PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Inviter un départ' }));
+    const form = await screen.findByRole('dialog', { name: 'Inviter tous les dossiers d’un départ' });
+    await pick(user, within(form).getByRole('combobox', { name: 'Départ' }), 'omr', /OMR-2702/);
+    await user.click(within(form).getByRole('button', { name: 'Créer les liens' }));
+    const result = await screen.findByRole('dialog', { name: 'Liens d’avis créés' });
+    expect(said(result)).toContain('Aucun lien créé');
+    expect(said(result)).toContain('BV-2027-00047 : lien encore valable');
+    // Nothing to lose: the dialog closes like any other.
+    expect(within(result).queryByRole('button', { name: 'J’ai copié les liens' })).toBeNull();
+    expect(within(result).getAllByRole('button', { name: 'Fermer' }).length).toBeGreaterThan(0);
+  });
+
+  it('gives the address of the agency’s public reviews page on the reviews tab', async () => {
+    fakeServer({ 'GET /reviews': { body: { items: [], total: 0 } } });
+    const user = userEvent.setup();
+    draw('/quality/feedback?tab=reviews', READER, FEEDBACK_PAGE);
+    expect(await screen.findByText('Page publique des avis')).toBeTruthy();
+    expect(said()).toContain('http://localhost:3000/agences/atlas-essai/avis');
+    expect(screen.getByRole('link', { name: 'Ouvrir la page' }).getAttribute('href')).toBe('/agences/atlas-essai/avis');
+    await user.click(screen.getByRole('button', { name: 'Copier l’adresse' }));
+    await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('http://localhost:3000/agences/atlas-essai/avis'));
+  });
+
+  it('is written in Arabic and in English', async () => {
+    fakeServer({ 'GET /feedback-invitations': { body: { items: [INVITATION], total: 1 } } });
+    const arabic = draw('/quality/feedback?tab=invitations', MANAGER, FEEDBACK_PAGE, 'ar');
+    expect(await screen.findByRole('table', { name: 'الدعوات' })).toBeTruthy();
+    expect(said()).not.toMatch(/quality\.(invitations|invitation_state|sent_via)\./);
+    arabic.unmount();
+    draw('/quality/feedback?tab=invitations', MANAGER, FEEDBACK_PAGE, 'en');
+    expect(await screen.findByRole('table', { name: 'Invitations' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Invite a traveller' })).toBeTruthy();
+    expect(said()).not.toMatch(/quality\.(invitations|invitation_state|sent_via)\./);
   });
 });

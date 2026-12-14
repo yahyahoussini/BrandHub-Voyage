@@ -25,6 +25,7 @@ npx tsc -p tsconfig.json             # types (also checks the web and server fil
 | `test/shell.e2e.test.tsx` | sign-in and out, navigation by role, language, profile, forced password change, suspended agency |
 | `test/journey.e2e.test.tsx` | the daily work through the module screens |
 | `test/followup.e2e.test.tsx` | the screens that follow the work up: customer balances, tasks handed to a colleague, visas by departure, commissions to settle, supplier ratings, the journal's words |
+| `test/reviews.e2e.test.tsx` | the review path: the agent makes a link, the traveller answers without an account, the link works once, the agency replies and publishes, the public page shows it; an unknown link or agency says "not found" and the rest of the application still asks for sign-in |
 
 ## How it holds together
 
@@ -89,6 +90,7 @@ The journeys written so far, each on a fresh agency:
 | create a departure with a price grid | list, form, formula dialog, grid, reload | nothing |
 | create a booking on it | the guided sale up to the quote, the server's live price, the file of the quote, reload | the departure and the customer |
 | collect a cash payment | finding the file, opening the cash desk and its "is open" message, the payment, the receipt, the drawer | a confirmed file |
+| ask a traveller for a review and publish it | the links tab and its dialog, the public form with no session, the used link, the reviews tab, reply and publish, the agency's public page | a confirmed file |
 
 No journey is `it.todo` today (2026-12-14). When one is, its title says which screen is missing or what it does wrong.
 

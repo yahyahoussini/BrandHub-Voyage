@@ -893,7 +893,7 @@ export class FakeServer {
         users: line(agency.users.filter((u) => u.is_active).length, currentPlan?.max_users ?? null),
         branches: line(agency.branches_count, currentPlan?.max_branches ?? null),
         bookings_this_month: line(agency.bookings_count, currentPlan?.max_bookings_per_month ?? null),
-        limits_enforced: false,
+        enforced: { users: true, branches: true, bookings_this_month: false },
       };
     });
 

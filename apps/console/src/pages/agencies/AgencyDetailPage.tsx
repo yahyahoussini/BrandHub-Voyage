@@ -69,7 +69,7 @@ function UsageCard({ agencyId }: { agencyId: string }) {
               <UsageLine label={t('agencies.usage.branches')} usage={data.branches} />
               <UsageLine label={t('agencies.usage.bookings')} usage={data.bookings_this_month} />
             </ul>
-            {data.limits_enforced ? null : <p className="con-card-note bv-muted">{t('agencies.usage.not_enforced')}</p>}
+            <p className="con-card-note bv-muted">{t(data.enforced.users && data.enforced.branches ? 'agencies.usage.seats_enforced' : 'agencies.usage.not_enforced')}</p>
           </>
         )}
       </QueryState>

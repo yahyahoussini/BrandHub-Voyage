@@ -14,7 +14,7 @@ import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 import crm from '../src/modules/crm';
 
 // The real registry loads every module of the application; these tests draw this one alone.
-vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [] }));
+vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
 
 // jsdom draws nothing, so it has no scrolling: the kit's pickers ask for it when they move through their options.
 if (typeof Element.prototype.scrollIntoView !== 'function') Element.prototype.scrollIntoView = () => undefined;

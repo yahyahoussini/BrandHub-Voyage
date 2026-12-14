@@ -1,7 +1,8 @@
 // Module discovery. Every apps/web/src/modules/<name>/index.tsx present at build time is part of the application;
 // with none, the shell still builds and runs (sign-in, profile, default home).
 import type { Dictionaries } from '@voyage/ui';
-import type { ModuleDefinition, ModuleRoute, NavItem } from './module';
+import type { ModuleDefinition, ModuleRoute, NavItem, PublicRoute } from './module';
+import { isAmong, publicRoutesOf } from './public';
 
 const discovered = import.meta.glob<{ default?: ModuleDefinition }>('../modules/*/index.tsx', { eager: true });
 
@@ -52,3 +53,11 @@ export const shellRoutes: readonly ModuleRoute[] = modules.flatMap((module) => {
 export const hasModuleHome: boolean = homeModule !== undefined && shellRoutes.some((route) => route.index === true);
 
 export const printRoutes: readonly ModuleRoute[] = modules.flatMap((module) => module.printRoutes ?? []);
+
+/** The pages open to anyone, without a session (core/public.ts says which paths are accepted). */
+export const publicRoutes: readonly PublicRoute[] = publicRoutesOf(modules);
+
+/** Whether an address of the browser is one of the public pages. */
+export function isPublicAddress(pathname: string): boolean {
+  return isAmong(publicRoutes, pathname);
+}

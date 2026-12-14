@@ -119,7 +119,7 @@ The `/auth/…` routes stay reachable so the administrator can put things right.
 | POST | `/agencies/:id/reactivate` | optional `status`: `'trial'`\|`'active'` | `Agency` (`suspended` → `trial` when its current period is a running trial, else `active`; `status` overrides) |
 | POST | `/agencies/:id/close` | `reason` (3–500) | `Agency` (any status → `closed`, final; sessions ended; running and future periods become `cancelled`, a running one ends today; the data stays) |
 | POST | `/agencies/:id/reset-owner-password` | optional `user_id` (required when the agency has several active owners) | `{ user: { id, email, full_name, must_change_password: true }, temporary_password }` (that owner's sessions are ended) |
-| GET | `/agencies/:id/usage` | — | `{ agency_id, month: 'YYYY-MM', plan_id, plan_code, plan_name, subscription_status, users: Usage, branches: Usage, bookings_this_month: Usage, limits_enforced: false }` with `Usage = { used, limit: int|null, over: boolean }` |
+| GET | `/agencies/:id/usage` | — | `{ agency_id, month: 'YYYY-MM', plan_id, plan_code, plan_name, subscription_status, users: Usage, branches: Usage, bookings_this_month: Usage, enforced: { users: true, branches: true, bookings_this_month: false } }` with `Usage = { used, limit: int|null, over: boolean }` |
 
 `POST /agencies` creates the agency with its head office, standard roles, owner, cash desk and document checklist.
 With `plan_id`: a first period starting today at the plan's price — `trial_days > 0` gives a `trial` period ending
@@ -139,8 +139,10 @@ subscriptions: Subscription[]                         // every period, latest st
 audit: JournalLine[]                                  // the last 20 platform journal lines about this agency, newest first
 ```
 
-`GET /agencies/:id/usage` is a **report only: plan limits are not enforced on agencies yet** (`limits_enforced` is
-always `false`). `users` = active users vs `max_users`, `branches` = active branches vs `max_branches`,
+`GET /agencies/:id/usage` reports usage against the plan. `enforced` says what the agencies' side does with each limit:
+active users and active branches are refused once full (`422 plan_user_limit` / `plan_branch_limit` in the settings
+module), bookings per month are only counted. Both sides read the limits and the counts from
+`src/domain/plan-limits.ts`. `users` = active users vs `max_users`, `branches` = active branches vs `max_branches`,
 `bookings_this_month` = bookings created this month vs `max_bookings_per_month`. The limits are those of the current
 period's plan; without one every `limit` is `null`. `over` is `used > limit`.
 
@@ -268,7 +270,7 @@ Database refusals keep their usual codes: `409 duplicate`, `409 still_referenced
 
 ## Not built
 
-- Plan limits are reported (`GET /agencies/:id/usage`), **not enforced** on agencies.
+- Bookings per month are reported, never refused (decided; users and branches are refused by the settings module).
 - No automatic suspension or expiry job: `expired` is computed on read and a person decides what follows.
 - No "sign in as the agency", no access to an agency's customers, bookings or money rows.
 - No deletion of agencies or administrators: an agency is closed, an administrator deactivated.

@@ -264,3 +264,17 @@
   max-block-size: 22rem;
   overflow: auto;
 }
+
+/* The plan card: what is used beside what the plan allows, and the notes under the list. */
+.settings-plan-use {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-2);
+}
+
+.settings-plan-note {
+  margin-block: var(--bv-space-3) 0;
+  color: var(--bv-ink-2);
+  font-size: var(--bv-text-sm);
+}

@@ -16,7 +16,7 @@ import { guardRoutes } from '../src/core/guards';
 import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 import commissionsModule from '../src/modules/commissions';
 
-vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [] }));
+vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
 vi.setConfig({ testTimeout: 30_000 });
 // jsdom draws no layout: the picker's list scrolls its active choice into view.
 if (typeof Element.prototype.scrollIntoView !== 'function') Element.prototype.scrollIntoView = () => undefined;

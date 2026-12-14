@@ -14,7 +14,7 @@ import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 import settings from '../src/modules/settings';
 
 // The real registry loads every module of the application; these tests draw this one alone.
-vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [] }));
+vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
 
 // jsdom draws nothing, so it has no scrolling: the kit's pickers ask for it when they move through their options.
 if (typeof Element.prototype.scrollIntoView !== 'function') Element.prototype.scrollIntoView = () => undefined;
@@ -144,7 +144,8 @@ const AGENCY = {
   created_at: '2026-09-01T09:00:00.000Z',
   updated_at: '2026-12-01T09:00:00.000Z',
   subscription: { status: 'active', starts_on: '2026-09-01', ends_on: null, plan_code: 'pro', plan_name: 'Pro', max_users: 10, max_branches: 3 },
-  usage: { active_users: 4, active_branches: 2 },
+  limits: { plan_code: 'pro', plan_name: 'Pro', max_users: 10, max_branches: 3, max_bookings_per_month: 200 },
+  usage: { month: '2026-12', active_users: 4, active_branches: 2, bookings_this_month: 37 },
 };
 
 describe('/settings', () => {
@@ -166,6 +167,8 @@ describe('/settings', () => {
     expect((screen.getByLabelText(/^Taux du droit de timbre/) as HTMLInputElement).value).toBe('0,25');
     expect(screen.getByText(/La part du total demandée au client pour confirmer un dossier/)).toBeTruthy();
     expect(screen.getByText('4 sur 10')).toBeTruthy();
+    expect(screen.getByText('37 sur 200')).toBeTruthy();
+    expect(screen.queryByText('Limite atteinte')).toBeNull();
     expect(screen.getByText('Tout est enregistré.')).toBeTruthy();
 
     await user.clear(tradeName);
@@ -267,6 +270,44 @@ describe('/settings', () => {
     serve({ 'GET /agency': refuse(500, 'internal', 'Boom') });
     open('/settings', OWNER);
     expect(await screen.findByRole('button', { name: 'Réessayer' })).toBeTruthy();
+  });
+
+  it('says which plan limit is reached, and that the files of the month are over the plan', async () => {
+    serve({
+      'GET /agency': {
+        ...AGENCY,
+        limits: { plan_code: 'essentiel', plan_name: 'Essentiel', max_users: 4, max_branches: 3, max_bookings_per_month: 30 },
+        usage: { month: '2026-12', active_users: 4, active_branches: 2, bookings_this_month: 37 },
+      },
+    });
+    open('/settings', OWNER);
+
+    expect(await screen.findByText('4 sur 4')).toBeTruthy();
+    expect(screen.getByText('2 sur 3')).toBeTruthy();
+    expect(screen.getByText('37 sur 30')).toBeTruthy();
+    expect(screen.getAllByText('Limite atteinte')).toHaveLength(1);
+    expect(screen.getAllByText('Au-delà de la formule')).toHaveLength(1);
+    expect(screen.getByText(/Une limite de votre formule est atteinte/)).toBeTruthy();
+  });
+
+  it('keeps showing the limits of a plan whose period ended, and no limit when the plan sets none', async () => {
+    serve({
+      'GET /agency': {
+        ...AGENCY,
+        subscription: null,
+        limits: { plan_code: 'decouverte', plan_name: 'Découverte', max_users: 5, max_branches: null, max_bookings_per_month: null },
+        usage: { month: '2026-12', active_users: 4, active_branches: 2, bookings_this_month: 37 },
+      },
+    });
+    open('/settings', OWNER);
+
+    expect(await screen.findByText('Aucune formule en cours')).toBeTruthy();
+    expect(screen.getByText('4 sur 5')).toBeTruthy();
+    expect(screen.getByText('2 (sans limite)')).toBeTruthy();
+    expect(screen.getByText('37 (sans limite)')).toBeTruthy();
+    expect(screen.getByText(/La période de votre formule Découverte est terminée/)).toBeTruthy();
+    expect(screen.queryByText('Limite atteinte')).toBeNull();
+    expect(screen.queryByText(/Une limite de votre formule est atteinte/)).toBeNull();
   });
 
   it('is written in Arabic', async () => {

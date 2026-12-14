@@ -16,7 +16,7 @@ import money from '../src/modules/money';
 import { CashDeskPage } from '../src/modules/money/pages/CashDeskPage';
 
 // core/i18n reads the registry, which loads every module of the application: these tests only need this one.
-vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [] }));
+vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
 
 interface Call {
   method: string;

@@ -100,7 +100,8 @@ export interface AgencyUsage {
   users: Usage;
   branches: Usage;
   bookings_this_month: Usage;
-  limits_enforced: boolean;
+  /** Which limits the platform refuses to go over (true) and which it only counts (false). */
+  enforced: { users: boolean; branches: boolean; bookings_this_month: boolean };
 }
 
 export interface OwnerRef {

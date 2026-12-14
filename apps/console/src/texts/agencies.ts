@@ -135,6 +135,11 @@ export const AGENCIES_TEXTS: Record<string, Tri> = {
   'agencies.usage.branches': ['Succursales actives', 'الفروع النشطة', 'Active branches'],
   'agencies.usage.bookings': ['Réservations créées ce mois-ci', 'الحجوزات المنشأة هذا الشهر', 'Bookings created this month'],
   'agencies.usage.over': ['Limite dépassée', 'تم تجاوز الحد', 'Over the limit'],
+  'agencies.usage.seats_enforced': [
+    "La plateforme refuse un utilisateur actif ou une succursale active de plus que la formule ; ce qui existe déjà n'est jamais bloqué. Les réservations du mois sont seulement comptées : une agence qui dépasse continue de vendre.",
+    'ترفض المنصة مستخدمًا نشطًا أو فرعًا نشطًا زائدًا عن العرض، ولا توقف أبدًا ما هو موجود. حجوزات الشهر تُحصى فقط: الوكالة التي تتجاوز الحد تواصل البيع.',
+    'The platform refuses one more active user or active branch than the plan allows; what already exists is never blocked. The bookings of the month are only counted: an agency that goes over keeps selling.',
+  ],
   'agencies.usage.not_enforced': [
     'Ces limites sont indicatives : la plateforme ne bloque pas une agence qui les dépasse.',
     'هذه الحدود إرشادية: المنصة لا توقف وكالة تجاوزتها.',

@@ -12,7 +12,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { BareRouteErrorPage, RouteErrorPage } from './pages/RouteErrorPage';
 import { SignInPage } from './pages/SignInPage';
 import { StartingPage } from './pages/StatusPages';
-import { hasModuleHome, printRoutes, shellRoutes } from './registry';
+import { hasModuleHome, printRoutes, publicRoutes, shellRoutes } from './registry';
 
 const OUTSIDE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 
@@ -39,8 +39,16 @@ const shellPages: RouteObject[] = [
   { path: '*', element: <NotFoundPage /> },
 ];
 
+/** The pages anyone opens without a session: no guard, no shell. Each brings its own layout. */
+const publicPages: RouteObject[] = publicRoutes.map(({ path, ...page }) => ({
+  path: `/${path.replace(/^\/+/, '')}`,
+  errorElement: <BareRouteErrorPage />,
+  children: [{ index: true, ...page }],
+}));
+
 export const appRoutes: RouteObject[] = [
   { path: SIGN_IN_PATH, element: <SignInPage />, errorElement: <BareRouteErrorPage /> },
+  ...publicPages,
   {
     path: '/print',
     element: (

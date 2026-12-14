@@ -1,10 +1,11 @@
 // /quality/feedback — what travellers said after their trip: every answer with its ratings and comment, a departure's
 // summary (averages, spread, recommendation and response rates), and the reviews travellers agreed to publish, which
-// the agency reads, publishes or hides, and answers. Tab, departure and the review opened are kept in the address
+// the agency reads, publishes or hides, and answers; and the invitations: the review links handed to travellers.
+// Tab, departure and the review opened are kept in the address
 // (?tab=&departure_id=&review_id=), so a to-do line or an answer can lead straight to one review.
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Card, DateInput, DateText, EmptyState, Field, PageHeader, Pagination, QueryState, SearchInput, Segmented, Select, Table, Tabs, TabPanel, type Column } from '@voyage/ui';
+import { Button, Card, DateInput, DateText, EmptyState, Field, PageHeader, Pagination, QueryState, SearchInput, Segmented, Select, Table, Tabs, TabPanel, useToast, type Column } from '@voyage/ui';
 import { useAuth } from '../../../core/auth';
 import { useI18n } from '../../../core/i18n';
 import { usePageTitle } from '../../../core/title';
@@ -13,12 +14,13 @@ import { RecommendPill, ReviewStatusPill } from '../parts/pills';
 import { DepartureFilter } from '../parts/pickers';
 import { Rating } from '../parts/rating';
 import { FeedbackDrawer } from './feedback/FeedbackDrawer';
+import { InvitationsPanel } from './feedback/InvitationsPanel';
 import { DepartureSummary } from './feedback/DepartureSummary';
 import { ReviewDrawer } from './feedback/ReviewDrawer';
 import '../quality.css';
 
-type Tab = 'answers' | 'reviews';
-const TABS: readonly Tab[] = ['answers', 'reviews'];
+type Tab = 'answers' | 'reviews' | 'invitations';
+const TABS: readonly Tab[] = ['answers', 'reviews', 'invitations'];
 const PAGE_SIZE = 25;
 type ReviewState = ReviewStatus | 'all';
 const REVIEW_STATES: readonly ReviewState[] = [...REVIEW_STATUSES, 'all'];
@@ -67,6 +69,9 @@ export function FeedbackPage() {
       </TabPanel>
       <TabPanel idBase="quality-feedback" id="reviews" value={tab}>
         <ReviewsPanel openId={reviewId} onOpen={(id) => go({ review_id: id })} />
+      </TabPanel>
+      <TabPanel idBase="quality-feedback" id="invitations" value={tab}>
+        {tab === 'invitations' ? <InvitationsPanel /> : null}
       </TabPanel>
     </>
   );
@@ -207,6 +212,7 @@ function ReviewsPanel({ openId, onOpen }: { openId: string | null; onOpen: (id: 
 
   return (
     <div className="bv-stack">
+      <PublicPageCard />
       <Card>
         <div className="quality-filters">
           <div className="quality-filters__wide">
@@ -256,5 +262,42 @@ function ReviewsPanel({ openId, onOpen }: { openId: string | null; onOpen: (id: 
       </QueryState>
       <ReviewDrawer id={openId} known={known} onClose={() => onOpen(null)} />
     </div>
+  );
+}
+
+/** Where the published reviews show to anyone: the address to hand to customers. */
+function PublicPageCard() {
+  const { t } = useI18n();
+  const { agency } = useAuth();
+  const toast = useToast();
+  const path = `/agences/${agency.slug}/avis`;
+  const address = `${typeof window !== 'undefined' ? window.location.origin : ''}${path}`;
+  const copy = () => {
+    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+    if (!clipboard) {
+      toast.warning(t('quality.invitations.copy_failed'));
+      return;
+    }
+    clipboard.writeText(address).then(
+      () => toast.success(t('common.copied')),
+      () => toast.warning(t('quality.invitations.copy_failed')),
+    );
+  };
+  return (
+    <Card soft title={t('quality.feedback.public_page')} subtitle={t('quality.feedback.public_page_text')}>
+      <div className="bv-row bv-row--between">
+        <span className="quality-invite__link" dir="ltr">
+          {address}
+        </span>
+        <div className="bv-row">
+          <Button size="sm" icon="copy" onClick={copy}>
+            {t('quality.feedback.public_page_copy')}
+          </Button>
+          <a className="quality-public-link" href={path} target="_blank" rel="noreferrer noopener">
+            {t('quality.feedback.public_page_open')}
+          </a>
+        </div>
+      </div>
+    </Card>
   );
 }

@@ -18,7 +18,7 @@ import { dictionaries } from '../src/modules/bookings/i18n';
 import type { BookingAccount, BookingFile, BookingListItem, DepartureDetail, FileDocument, FileLine, FileTraveller, Person, PricePreview, TicketListItem } from '../src/modules/bookings/types';
 
 // The shell's registry loads every module of the application: these tests only need this one.
-vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [] }));
+vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
 
 // jsdom draws nothing, so it has no scrolling: the search lists call this on the highlighted line.
 Element.prototype.scrollIntoView = () => undefined;

@@ -7,6 +7,7 @@ import type { Db } from '../../core/db';
 import { AppError, badRequest, notFound, ruleViolation } from '../../core/errors';
 import { type Ctx, route, zId, zIdParams, zListQuery, zQueryBool } from '../../core/http';
 import { hashPassword, temporaryPassword } from '../../core/security';
+import { assertPlanSeat } from '../../domain/plan-limits';
 import { likeEscape, optText, zEmail } from './common';
 
 const zRoleAssignments = z.array(z.strictObject({ role_id: zId, branch_id: zId.nullable().default(null) })).max(100);
@@ -194,6 +195,7 @@ export function registerUserRoutes(app: FastifyInstance): void {
     handler: async (ctx, { body }, { req }) => {
       refuseIdempotencyKey(req);
       if (body.branch_id) await assertUsableBranch(ctx.db, body.branch_id);
+      await assertPlanSeat(ctx.db, 'user');
       const password = temporaryPassword();
       let userId: string;
       try {
@@ -233,6 +235,7 @@ export function registerUserRoutes(app: FastifyInstance): void {
       if (deactivating && params.id === ctx.userId) throw ruleViolation('cannot_deactivate_self', 'You cannot deactivate your own account');
       if (deactivating || activating || readdressing) await assertNotOutranked(ctx, params.id);
       if (deactivating) await lockOwnerRole(ctx.db);
+      if (activating) await assertPlanSeat(ctx.db, 'user');
       if (body.branch_id && body.branch_id !== current.branch_id) await assertUsableBranch(ctx.db, body.branch_id);
 
       try {
