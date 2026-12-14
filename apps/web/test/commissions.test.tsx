@@ -65,7 +65,7 @@ function session(permissions: Permission[]): AuthState {
     status: 'signed_in',
     me: {
       user: { id: 'u1', email: 'nadia.chraibi@example.test', full_name: 'Nadia Chraibi', locale: 'fr', branch_id: 'b1', must_change_password: false },
-      agency: { id: 'a1', slug: 'atlas-essai', trade_name: 'Atlas Voyages Essai', legal_name: 'Atlas Voyages Essai SARL', status: 'active', default_currency: 'MAD', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
+      agency: { id: 'a1', slug: 'atlas-essai', trade_name: 'Atlas Voyages Essai', legal_name: 'Atlas Voyages Essai SARL', status: 'active', default_currency: 'MAD', timezone: 'Africa/Casablanca', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
       permissions,
       branch_ids: null,
       branches: [{ id: 'b1', code: 'CAS', name: 'Casablanca Maârif', city: 'Casablanca', is_head_office: true, is_active: true }],
@@ -108,8 +108,6 @@ const S1 = 'a3333333-3333-4333-8333-333333333333';
 const E1 = 'e1111111-1111-4111-8111-111111111111';
 const E2 = 'e2222222-2222-4222-8222-222222222222';
 const E3 = 'e3333333-3333-4333-8333-333333333333';
-const E4 = 'e4444444-4444-4444-8444-444444444444';
-const E5 = 'e5555555-5555-4555-8555-555555555555';
 const ST1 = 'f1111111-1111-4111-8111-111111111111';
 const ST2 = 'f2222222-2222-4222-8222-222222222222';
 const R1 = 'b1111111-1111-4111-8111-111111111111';
@@ -128,13 +126,28 @@ function entry(id: string, booking: string, earner: { partner_id?: string; user_
 const NOUR = { partner_id: P1, name: 'Agence Nour Tanger' };
 const HAMZA = { user_id: U1, name: 'Hamza Berrada' };
 const RAWDAT = { supplier_id: S1, name: 'Rawdat Essai Umrah Co' };
-const settleable = [
-  entry(E1, '0101', NOUR, 150000),
-  entry(E2, '0102', NOUR, 50000),
-  entry(E3, '0103', NOUR, 20000, { is_deduction: true, rule_name: null }),
-  entry(E4, '0101', HAMZA, 30000),
-  entry(E5, '0104', RAWDAT, 80000),
-];
+// What GET /commission-entries/due answers: one line per beneficiary, direction and currency, added up by the server.
+const dueLine = (earner: { partner_id?: string; user_id?: string; supplier_id?: string; name: string }, files: number, entries: number, earned: number, deductions = 0, currency = 'MAD') => ({
+  earner_kind: earner.partner_id ? 'partner' : earner.user_id ? 'user' : 'supplier',
+  earner_id: earner.partner_id ?? earner.user_id ?? earner.supplier_id,
+  earner_name: earner.name,
+  direction: earner.supplier_id ? 'receivable' : 'payable',
+  currency,
+  files,
+  entries,
+  earned_minor: earned,
+  deductions_minor: deductions,
+  due_minor: earned - deductions,
+});
+const DUE = {
+  items: [dueLine(NOUR, 3, 2, 200000, 20000), dueLine(HAMZA, 1, 1, 30000), dueLine(RAWDAT, 1, 1, 80000)],
+  total: 3,
+  totals: [
+    { direction: 'payable', currency: 'MAD', beneficiaries: 2, due_minor: 210000 },
+    { direction: 'receivable', currency: 'MAD', beneficiaries: 1, due_minor: 80000 },
+  ],
+};
+const NOTHING_DUE = { items: [], total: 0, totals: [] };
 
 function settlement(id: string, number: string, earner: { partner_id?: string; user_id?: string; supplier_id?: string; name: string }, status: 'draft' | 'paid' | 'void', over: Record<string, unknown> = {}) {
   return {
@@ -155,10 +168,10 @@ function rule(over: Record<string, unknown> = {}) {
 }
 
 describe('commissions due by beneficiary', () => {
-  it('groups what is due by beneficiary, draws up the statement with its commissions and pays it with one key', async () => {
+  it('lists what the server added up by beneficiary, draws up the statement of one line and pays it with one key', async () => {
     let refuseCash = true;
     const calls = serve((call) => {
-      if (call.method === 'GET' && call.path === '/commission-entries' && call.query.get('settleable') === 'true') return { body: { items: settleable, total: settleable.length, totals: [] } };
+      if (call.method === 'GET' && call.path === '/commission-entries/due') return { body: DUE };
       if (call.method === 'POST' && call.path === '/commission-settlements') return { body: settlement(ST1, 'COM-2026-0001', NOUR, 'draft') };
       if (call.method === 'POST' && call.path === `/commission-settlements/${ST1}/pay`) {
         if (refuseCash) {
@@ -176,14 +189,24 @@ describe('commissions due by beneficiary', () => {
     expect(rows.some((row) => /Agence Nour Tanger/.test(row.textContent ?? '') && /1\s800,00/.test(row.textContent ?? ''))).toBe(true);
     expect(within(table).getByText('Hamza Berrada')).toBeTruthy();
     expect(within(table).getByRole('button', { name: 'Établir le relevé et encaisser' })).toBeTruthy();
+    // The totals are the server's, over every line with something due: nothing is added up in the browser.
     expect(screen.getByText('Total à verser')).toBeTruthy();
     expect(screen.getByText('Total à recevoir')).toBeTruthy();
+    expect(screen.getByText('2 bénéficiaires')).toBeTruthy();
+    expect(screen.getByText('1 bénéficiaire')).toBeTruthy();
+    expect(document.body.textContent ?? '').toMatch(/2\s100,00/);
+    // One request for the tab, by pages; the lines themselves are not fetched.
+    const asked = calls.filter((call) => call.method === 'GET' && call.path === '/commission-entries/due');
+    expect(asked).toHaveLength(1);
+    expect([asked[0]?.query.get('limit'), asked[0]?.query.get('offset'), asked[0]?.query.get('q')]).toEqual(['50', '0', null]);
+    expect(calls.some((call) => call.path === '/commission-entries')).toBe(false);
 
     const nour = rows.find((row) => /Agence Nour Tanger/.test(row.textContent ?? '')) as HTMLElement;
     await user.click(within(nour).getByRole('button', { name: 'Établir le relevé et payer' }));
     await waitFor(() => expect(posts(calls, '/commission-settlements')).toHaveLength(1));
     const drawn = posts(calls, '/commission-settlements')[0];
-    expect(drawn?.body).toEqual({ direction: 'payable', partner_id: P1, entry_ids: [E1, E2] });
+    // The statement is asked for by beneficiary and currency: the server takes every commission of that line.
+    expect(drawn?.body).toEqual({ direction: 'payable', partner_id: P1, currency: 'MAD' });
     expect(drawn?.idempotencyKey).toBeTruthy();
     expect(await screen.findByText('Relevé COM-2026-0001 établi')).toBeTruthy();
 
@@ -210,9 +233,51 @@ describe('commissions due by beneficiary', () => {
   });
 
   it('says so when nothing is due', async () => {
-    serve((call) => (call.path === '/commission-entries' ? { body: { items: [], total: 0, totals: [] } } : undefined));
+    serve((call) => (call.path === '/commission-entries/due' ? { body: NOTHING_DUE } : undefined));
     open('/commissions');
     expect(await screen.findByText('Rien à régler')).toBeTruthy();
+  });
+
+  it('searches a beneficiary on the server, reads the next page there, and leaves a line owed back or without commissions alone', async () => {
+    const owedBack = dueLine(HAMZA, 2, 1, 10000, 40000);
+    const onlyDeductions = dueLine(RAWDAT, 1, 0, 0, 5000);
+    const euros = dueLine(NOUR, 1, 1, 90000, 0, 'EUR');
+    const calls = serve((call) => {
+      if (call.method === 'POST' && call.path === '/commission-settlements') return { body: settlement(ST2, 'COM-2026-0002', NOUR, 'draft', { currency: 'EUR', total_minor: 90000 }) };
+      if (call.method !== 'GET' || call.path !== '/commission-entries/due') return undefined;
+      if (call.query.get('q') === 'nour') return { body: { items: [dueLine(NOUR, 3, 2, 200000, 20000), euros], total: 2, totals: [] } };
+      if (call.query.get('offset') === '50') return { body: { items: [onlyDeductions], total: 51, totals: DUE.totals } };
+      return { body: { items: [owedBack], total: 51, totals: DUE.totals } };
+    });
+    const { user } = open('/commissions');
+    const table = await screen.findByRole('table', { name: 'Net à régler par bénéficiaire' });
+    // More to take back than earned: the line waits, with no button.
+    expect(within(table).getByText('Plus à reprendre que d’acquis : attendre de nouvelles commissions')).toBeTruthy();
+    expect(within(table).queryByRole('button', { name: /Établir le relevé/ })).toBeNull();
+    expect(screen.getByText('1–50 sur 51')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Page suivante' }));
+    expect(await within(table).findByText('Seulement des reprises : rien à régler')).toBeTruthy();
+    expect(calls.at(-1)?.query.get('offset')).toBe('50');
+
+    // A search starts again from the first page; the same beneficiary has one line per currency, each with its statement.
+    await user.type(screen.getByRole('searchbox'), 'nour');
+    await waitFor(() => expect(within(table).getAllByText('Agence Nour Tanger')).toHaveLength(2));
+    const searched = calls.filter((call) => call.query.get('q') === 'nour');
+    expect(searched.at(-1)?.query.get('offset')).toBe('0');
+    const euroRow = within(table).getAllByRole('row').find((row) => /900,00/.test(row.textContent ?? '')) as HTMLElement;
+    await user.click(within(euroRow).getByRole('button', { name: 'Établir le relevé et payer' }));
+    await waitFor(() => expect(posts(calls, '/commission-settlements')).toHaveLength(1));
+    expect(posts(calls, '/commission-settlements')[0]?.body).toEqual({ direction: 'payable', partner_id: P1, currency: 'EUR' });
+    cleanup();
+
+    // A search that finds nobody keeps the list in place and says so, instead of "nothing due".
+    serve((call) => (call.path === '/commission-entries/due' ? { body: call.query.get('q') === 'zz' ? NOTHING_DUE : DUE } : undefined));
+    const again = open('/commissions');
+    await screen.findByText('Hamza Berrada');
+    await again.user.type(screen.getByRole('searchbox'), 'zz');
+    expect(await screen.findByText('Aucun résultat ne correspond')).toBeTruthy();
+    expect(screen.queryByText('Rien à régler')).toBeNull();
   });
 });
 
@@ -377,7 +442,7 @@ describe('commission partners', () => {
 describe('commissions for a reader', () => {
   it('shows everything but no button that changes anything, and refuses the page without the right', async () => {
     serve((call) => {
-      if (call.path === '/commission-entries') return { body: { items: settleable, total: settleable.length, totals: [] } };
+      if (call.path === '/commission-entries/due') return { body: DUE };
       if (call.path === '/commission-rules') return { body: { items: [rule()], total: 1 } };
       return undefined;
     });
@@ -397,7 +462,7 @@ describe('commissions for a reader', () => {
   });
 
   it('speaks Arabic', async () => {
-    serve((call) => (call.path === '/commission-entries' ? { body: { items: settleable, total: settleable.length, totals: [] } } : undefined));
+    serve((call) => (call.path === '/commission-entries/due' ? { body: DUE } : undefined));
     open('/commissions', MANAGER, 'ar');
     expect(await screen.findByRole('table', { name: 'الصافي للتسوية حسب المستفيد' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'إعداد الكشف والدفع' }).length).toBe(2);

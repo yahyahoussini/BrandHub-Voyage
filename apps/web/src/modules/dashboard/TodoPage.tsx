@@ -1,6 +1,7 @@
 // /todo — the to-do items: mine or everything I may see, by status, priority, kind and "put aside", with a search;
-// each item can be closed, put aside, taken, handed back, dismissed or reopened. A task can be written by hand.
-// Server: GET/POST /work-items, POST /work-items/:id/{done,dismiss,reopen,assign,snooze}.
+// each item can be closed, put aside, taken, handed to a colleague, handed back, dismissed or reopened. A task can be
+// written by hand, for oneself, a colleague or nobody.
+// Server: GET/POST /work-items, POST /work-items/:id/{done,dismiss,reopen,assign,snooze}; GET /users/directory.
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -8,7 +9,6 @@ import {
   AppLink,
   Button,
   Card,
-  Checkbox,
   DateInput,
   DateText,
   EmptyState,
@@ -32,7 +32,7 @@ import {
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
 import { useAuth } from '../../core/auth';
-import { PRIORITIES, useCreateTask, useWorkItems, type Priority, type WorkItem, type WorkItemFilters, type WorkItemStatus } from './data';
+import { PRIORITIES, useColleagues, useCreateTask, useWorkItems, type Priority, type WorkItem, type WorkItemFilters, type WorkItemStatus } from './data';
 import { KINDS, PRIORITY_TONE, entityPath, instantOn } from './lib';
 import { WorkItemActions } from './WorkItemActions';
 import './dashboard.css';
@@ -202,12 +202,18 @@ function NewTaskForm({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
   const toast = useToast();
   const create = useCreateTask();
+  const colleagues = useColleagues();
   const [title, setTitle] = useState('');
   const [detail, setDetail] = useState('');
   const [due, setDue] = useState('');
   const [priority, setPriority] = useState<Priority>('normal');
-  const [mine, setMine] = useState(true);
+  // Mine unless said otherwise; '' = nobody.
+  const [assignee, setAssignee] = useState(user?.id ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // The author first, then the colleagues by name. The author is offered even while the names load, or if they fail.
+  const others = (colleagues.data ?? []).filter((colleague) => colleague.id !== user?.id).map((colleague) => ({ value: colleague.id, label: colleague.full_name }));
+  const people = [...(user ? [{ value: user.id, label: t('dashboard.hand.me', { name: user.full_name }) }] : []), ...others];
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
@@ -219,7 +225,7 @@ function NewTaskForm({ onClose }: { onClose: () => void }) {
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     create.mutate(
-      { title: title.trim(), detail: detail.trim() || null, due_at: due ? instantOn(due, 18) : null, priority, assigned_to: mine && user ? user.id : null },
+      { title: title.trim(), detail: detail.trim() || null, due_at: due ? instantOn(due, 18) : null, priority, assigned_to: assignee || null },
       {
         onSuccess: () => {
           toast.success(t('dashboard.task.created'));
@@ -265,8 +271,8 @@ function NewTaskForm({ onClose }: { onClose: () => void }) {
           <Field label={t('dashboard.col.priority')} error={errors.priority}>
             <Select<Priority> value={priority} onChange={(value) => value !== '' && setPriority(value)} options={PRIORITIES.map((value) => ({ value, label: t(`dashboard.priority.${value}`) }))} />
           </Field>
-          <Field label={t('dashboard.col.assignee')} group span="full">
-            <Checkbox checked={mine} onChange={setMine} label={t('dashboard.task.mine')} description={t('dashboard.task.mine_hint')} />
+          <Field label={t('dashboard.col.assignee')} hint={colleagues.isError ? t('dashboard.hand.failed') : t('dashboard.task.assignee_hint')} error={errors.assigned_to} span="full">
+            <Select value={assignee} onChange={setAssignee} placeholder={t('dashboard.task.nobody')} options={people} />
           </Field>
         </FormGrid>
       </form>

@@ -1,6 +1,7 @@
 // /quality/feedback — what travellers said after their trip: every answer with its ratings and comment, a departure's
 // summary (averages, spread, recommendation and response rates), and the reviews travellers agreed to publish, which
-// the agency reads, publishes or hides, and answers. Tab and departure are kept in the address (?tab=&departure_id=).
+// the agency reads, publishes or hides, and answers. Tab, departure and the review opened are kept in the address
+// (?tab=&departure_id=&review_id=), so a to-do line or an answer can lead straight to one review.
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Card, DateInput, DateText, EmptyState, Field, PageHeader, Pagination, QueryState, SearchInput, Segmented, Select, Table, Tabs, TabPanel, type Column } from '@voyage/ui';
@@ -26,13 +27,23 @@ export function FeedbackPage() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab') as Tab | null;
-  const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : 'answers';
+  const reviewId = params.get('review_id');
+  // A link to one review needs no tab: the review is on the reviews tab.
+  const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : reviewId ? 'reviews' : 'answers';
   const departureId = params.get('departure_id') ?? '';
   usePageTitle(t('quality.feedback.title'));
 
-  const go = (next: { tab?: Tab; departure_id?: string }) => {
+  const go = (next: { tab?: Tab; departure_id?: string; review_id?: string | null }) => {
     const merged = new URLSearchParams(params);
-    if (next.tab !== undefined) merged.set('tab', next.tab);
+    if (next.tab !== undefined) {
+      merged.set('tab', next.tab);
+      // The review opened belongs to the reviews tab: leaving it closes it.
+      if (next.tab !== 'reviews') merged.delete('review_id');
+    }
+    if (next.review_id !== undefined) {
+      if (next.review_id === null) merged.delete('review_id');
+      else merged.set('review_id', next.review_id);
+    }
     if (next.departure_id !== undefined) {
       if (next.departure_id === '') merged.delete('departure_id');
       else merged.set('departure_id', next.departure_id);
@@ -52,10 +63,10 @@ export function FeedbackPage() {
         />
       </PageHeader>
       <TabPanel idBase="quality-feedback" id="answers" value={tab}>
-        <AnswersPanel departureId={departureId} onDeparture={(id) => go({ departure_id: id })} />
+        <AnswersPanel departureId={departureId} onDeparture={(id) => go({ departure_id: id })} onReview={(id) => go({ tab: 'reviews', review_id: id })} />
       </TabPanel>
       <TabPanel idBase="quality-feedback" id="reviews" value={tab}>
-        <ReviewsPanel />
+        <ReviewsPanel openId={reviewId} onOpen={(id) => go({ review_id: id })} />
       </TabPanel>
     </>
   );
@@ -65,7 +76,7 @@ function travellerName(feedback: Feedback): string {
   return [feedback.first_name, feedback.last_name].filter(Boolean).join(' ');
 }
 
-function AnswersPanel({ departureId, onDeparture }: { departureId: string; onDeparture: (id: string) => void }) {
+function AnswersPanel({ departureId, onDeparture, onReview }: { departureId: string; onDeparture: (id: string) => void; onReview: (id: string) => void }) {
   const { t } = useI18n();
   const { can } = useAuth();
   const [filters, setFilters] = useState<Omit<FeedbackFilters, 'departure_id'>>({ q: '', rating_max: '', would_recommend: '', from: '', to: '', limit: PAGE_SIZE, offset: 0 });
@@ -163,16 +174,17 @@ function AnswersPanel({ departureId, onDeparture }: { departureId: string; onDep
           )}
         </QueryState>
       )}
-      <FeedbackDrawer feedback={open} onClose={() => setOpen(null)} />
+      <FeedbackDrawer feedback={open} onClose={() => setOpen(null)} onReview={onReview} />
     </div>
   );
 }
 
-function ReviewsPanel() {
+function ReviewsPanel({ openId, onOpen }: { openId: string | null; onOpen: (id: string | null) => void }) {
   const { t } = useI18n();
   const [filters, setFilters] = useState<ReviewFilters>({ q: '', status: 'pending', limit: PAGE_SIZE, offset: 0 });
   const reviews = useReviews(filters);
-  const [open, setOpen] = useState<Review | null>(null);
+  // The line that was pressed, shown in the drawer while the review is read again by its id.
+  const [known, setKnown] = useState<Review | null>(null);
   const change = (patch: Partial<ReviewFilters>) => setFilters((before) => ({ ...before, ...patch, offset: 0 }));
 
   const columns: Column<Review>[] = [
@@ -234,12 +246,15 @@ function ReviewsPanel() {
               rowKey={(review) => review.id}
               loading={reviews.isFetching}
               empty={filters.status === 'pending' && filters.q === '' ? t('quality.feedback.none_pending') : t('quality.no_match')}
-              onRowClick={setOpen}
+              onRowClick={(review) => {
+                setKnown(review);
+                onOpen(review.id);
+              }}
             />
           </Card>
         )}
       </QueryState>
-      <ReviewDrawer review={open} onClose={() => setOpen(null)} onChanged={setOpen} />
+      <ReviewDrawer id={openId} known={known} onClose={() => onOpen(null)} />
     </div>
   );
 }

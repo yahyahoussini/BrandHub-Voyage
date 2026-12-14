@@ -19,13 +19,45 @@ export interface RankedSupplier {
 /** Averages come from a numeric column: read as numbers whatever the driver gives. */
 const toNumber = (value: number | string | null): number | null => (value === null ? null : Number(value));
 
-export function useSupplierRanking(kind: SupplierKind | '') {
+/** The figures above the ranking: they speak of every supplier the filters keep, not of the page shown. */
+export interface RankingSummary {
+  suppliers: number;
+  reviews: number;
+  /** Of all the notes, null when there is none. */
+  average: number | null;
+  /** Suppliers whose average is under `watch_below`. */
+  to_watch: number;
+  watch_below: number;
+}
+
+export interface SupplierRanking extends ListResult<RankedSupplier> {
+  summary: RankingSummary;
+  /** Where this page starts in the whole ranking: the rank of its first line is `offset + 1`. */
+  offset: number;
+}
+
+export interface RankingFilters {
+  kind: SupplierKind | '';
+  q: string;
+  limit: number;
+  offset: number;
+}
+
+export function useSupplierRanking(filters: RankingFilters) {
   return useQuery({
-    queryKey: [QUALITY, 'supplier-ranking', kind],
-    queryFn: ({ signal }): Promise<ListResult<RankedSupplier>> =>
+    queryKey: [QUALITY, 'supplier-ranking', filters],
+    queryFn: ({ signal }): Promise<SupplierRanking> =>
       api
-        .get<ListResult<RankedSupplier>>('/supplier-reviews/ranking', { query: { kind: kind === '' ? undefined : kind }, signal })
-        .then((list) => ({ ...list, items: list.items.map((item) => ({ ...item, average: toNumber(item.average) ?? 0 })) })),
+        .get<Omit<SupplierRanking, 'offset'>>('/supplier-reviews/ranking', {
+          query: { kind: filters.kind === '' ? undefined : filters.kind, q: filters.q === '' ? undefined : filters.q, limit: filters.limit, offset: filters.offset },
+          signal,
+        })
+        .then((list) => ({
+          ...list,
+          offset: filters.offset,
+          items: list.items.map((item) => ({ ...item, average: toNumber(item.average) ?? 0 })),
+          summary: { ...list.summary, average: toNumber(list.summary.average), watch_below: toNumber(list.summary.watch_below) ?? 3 },
+        })),
     placeholderData: keepPreviousData,
   });
 }

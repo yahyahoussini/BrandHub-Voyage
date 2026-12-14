@@ -60,7 +60,7 @@ const sent = (calls: Call[], method: string, path: string): Call[] => calls.filt
 function me(permissions: Permission[]): Me {
   return {
     user: { id: 'u-karim', email: 'karim.alaoui@example.test', full_name: 'Karim Alaoui', locale: 'fr', branch_id: 'b-rab', must_change_password: false },
-    agency: { id: 'a1', slug: 'safar-essai', trade_name: 'Safar Essai Voyages', legal_name: 'Safar Essai SARL', status: 'active', default_currency: 'MAD', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
+    agency: { id: 'a1', slug: 'safar-essai', trade_name: 'Safar Essai Voyages', legal_name: 'Safar Essai SARL', status: 'active', default_currency: 'MAD', timezone: 'Africa/Casablanca', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
     permissions,
     branch_ids: null,
     branches: [{ id: 'b-rab', code: 'RAB', name: 'Rabat Agdal', city: 'Rabat', is_head_office: true, is_active: true }],
@@ -217,6 +217,67 @@ describe('/settings/users', () => {
     expect(await dialog.findByText("Ce rôle contient des droits que vous n'avez pas vous-même.")).toBeTruthy();
   });
 
+  it('changes the address a user signs in with: checks it, sends only what changed, and words what the server refuses', async () => {
+    let answer: (call: Call) => unknown = () => refuse(409, 'duplicate', 'This e-mail address already signs in to an account', { field: 'email' });
+    const calls = serve({ ...BASE, 'GET /users': list([KARIM, NADIA]), 'PATCH /users/u-nadia': (call: Call) => answer(call) });
+    const { user } = open('/settings/users', OWNER);
+    const patches = () => sent(calls, 'PATCH', '/users/u-nadia');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions pour Nadia Tazi' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Modifier le profil' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const email = dialog.getByLabelText(/^E-mail/) as HTMLInputElement;
+    expect(email.value).toBe('nadia.tazi@example.test');
+    expect(dialog.getByText(/La personne se connecte avec cette adresse/)).toBeTruthy();
+
+    // Checked before anything is sent.
+    await user.clear(email);
+    await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+    expect(dialog.getByText('Ce champ est obligatoire')).toBeTruthy();
+    await user.type(email, 'pas-une-adresse');
+    await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+    expect(dialog.getByText('Adresse e-mail non valide')).toBeTruthy();
+    expect(patches()).toHaveLength(0);
+
+    // An address another account signs in with: said under the field, the form stays open.
+    await user.clear(email);
+    await user.type(email, 'Karim.Alaoui@example.test');
+    await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(patches()[0]?.body).toEqual({ email: 'karim.alaoui@example.test' });
+    expect(await dialog.findByText('Cette adresse e-mail est déjà utilisée par un compte.')).toBeTruthy();
+
+    // Someone who holds more rights than the caller is not re-addressed.
+    answer = () => refuse(422, 'user_outranks_you', 'This user holds rights you do not have. Ask an owner.', { missing: ['finance.write'] });
+    await user.clear(email);
+    await user.type(email, 'n.tazi@example.test');
+    await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+    expect(await dialog.findByText("Cet utilisateur détient des droits que vous n'avez pas. Adressez-vous à un propriétaire.")).toBeTruthy();
+
+    // Accepted: the address goes with the other field that changed, and nothing else.
+    answer = (call) => ({ ...NADIA, ...(call.body as object) });
+    await user.type(dialog.getByLabelText(/^Téléphone/), '0661000042');
+    await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(patches().at(-1)?.body).toEqual({ email: 'n.tazi@example.test', phone: '0661000042' });
+    expect(await screen.findByText('Modifications enregistrées')).toBeTruthy();
+  });
+
+  it('sends nothing when the profile is saved as it was', async () => {
+    const calls = serve({ ...BASE, 'GET /users': list([KARIM, NADIA]) });
+    const { user } = open('/settings/users', OWNER);
+
+    await user.click(await screen.findByRole('button', { name: 'Actions pour Nadia Tazi' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Modifier le profil' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    // The same address in other letters is the same address.
+    await user.clear(dialog.getByLabelText(/^E-mail/));
+    await user.type(dialog.getByLabelText(/^E-mail/), 'Nadia.Tazi@Example.test');
+    await user.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent(calls, 'PATCH', '/users/u-nadia')).toHaveLength(0);
+  });
+
   it('resets a password after asking, and offers no reset nor deactivation of one’s own account', async () => {
     const calls = serve({ ...BASE, 'GET /users': list([KARIM, NADIA]), 'POST /users/u-nadia/reset-password': { ok: true, id: 'u-nadia', email: NADIA.email, temporary_password: 'Tmp-9Xy2-Lm4n', sessions_revoked: 2 } });
     const { user } = open('/settings/users', OWNER);
@@ -342,36 +403,83 @@ const LINE = {
   user_id: 'u-nadia',
   user_name: 'Nadia Tazi',
   action: 'booking.confirmed',
+  action_label: { fr: 'Dossier confirmé', ar: 'تأكيد ملف حجز', en: 'Booking confirmed' },
   entity_type: 'booking',
   entity_id: 'bk-0001',
   summary: 'Dossier OM-0042 confirmé',
   detail: { deposit_minor: 500000 },
   ip: '192.0.2.10',
 };
-const SYSTEM_LINE = { ...LINE, id: 'l-2', user_id: null, user_name: null, action: 'supplier_contract.updated', entity_type: 'supplier_contract', summary: 'Contrat NSK-1448 mis à jour', detail: {} };
+// A line an older version wrote: the server has no wording for its action any more, the screen falls back on its area.
+const SYSTEM_LINE = { ...LINE, id: 'l-2', user_id: null, user_name: null, action: 'supplier_contract.imported', action_label: null, entity_type: 'supplier_contract', summary: 'Contrat NSK-1448 mis à jour', detail: {} };
+const ACTIONS = list([
+  { action: 'booking.cancelled', label: { fr: 'Dossier annulé', ar: 'إلغاء ملف حجز', en: 'Booking cancelled' } },
+  { action: 'booking.confirmed', label: { fr: 'Dossier confirmé', ar: 'تأكيد ملف حجز', en: 'Booking confirmed' } },
+  { action: 'user.created', label: { fr: 'Utilisateur créé', ar: 'إنشاء مستخدم', en: 'User created' } },
+]);
 const DIRECTORY = { items: [{ id: 'u-karim', full_name: 'Karim Alaoui', branch_id: 'b-rab', is_active: true }, { id: 'u-old', full_name: 'Omar Chraibi', branch_id: null, is_active: false }], total: 2 };
 
 describe('/settings/journal', () => {
-  it('lists who did what, filters by area and period, and opens a line in full', async () => {
-    const calls = serve({ 'GET /audit-log': list([LINE, SYSTEM_LINE], 2), 'GET /users/directory': DIRECTORY });
+  it('lists who did what in plain words, filters by area, action and period, and opens a line in full', async () => {
+    const calls = serve({ 'GET /audit-log': list([LINE, SYSTEM_LINE], 2), 'GET /audit-log/actions': ACTIONS, 'GET /users/directory': DIRECTORY });
     const { user, router } = open('/settings/journal', OWNER);
 
     expect(await screen.findByText('Dossier OM-0042 confirmé')).toBeTruthy();
     expect(screen.getByText('2 lignes')).toBeTruthy();
     expect(screen.getByText('Le système')).toBeTruthy();
-    expect(within(screen.getByRole('table')).getByText('Contrats fournisseurs')).toBeTruthy();
+    // The action as the server words it, its code beneath; a line with no wording keeps the name of its area.
+    const table = within(screen.getByRole('table'));
+    expect(table.getByText('Dossier confirmé')).toBeTruthy();
+    expect(table.getByText('booking.confirmed')).toBeTruthy();
+    expect(table.getByText('Contrats fournisseurs')).toBeTruthy();
+    expect(table.getByText('supplier_contract.imported')).toBeTruthy();
     expect(await screen.findByRole('option', { name: 'Omar Chraibi (désactivé)' })).toBeTruthy();
+    // No area chosen: no list of actions to choose from.
+    expect(screen.queryByLabelText('Action')).toBeNull();
 
     await user.selectOptions(screen.getByLabelText('Domaine'), 'booking');
     await waitFor(() => expect(sent(calls, 'GET', '/audit-log').at(-1)?.query.get('action')).toBe('booking.'));
+    // The actions of that area only.
+    const action = await screen.findByLabelText('Action');
+    expect(within(action).getAllByRole('option').map((option) => option.textContent)).toEqual(['Toutes les actions', 'Dossier annulé', 'Dossier confirmé']);
+    await user.selectOptions(action, 'booking.confirmed');
+    await waitFor(() => expect(sent(calls, 'GET', '/audit-log').at(-1)?.query.get('action')).toBe('booking.confirmed'));
+    expect((screen.getByLabelText('Domaine') as HTMLSelectElement).value).toBe('booking');
+    expect(router.state.location.search).toBe('?action=booking.confirmed');
+    // Back to the whole area: that answer is still fresh, so the address says it, not a new request.
+    await user.selectOptions(screen.getByLabelText('Action'), 'Toutes les actions');
+    await waitFor(() => expect(router.state.location.search).toBe('?action=booking.'));
+
     await user.type(screen.getByLabelText('Du'), '2027-01-01');
     await waitFor(() => expect(sent(calls, 'GET', '/audit-log').at(-1)?.query.get('from')).toBe('2027-01-01'));
     expect(router.state.location.search).toBe('?action=booking.&from=2027-01-01');
 
     await user.click(screen.getByText('Dossier OM-0042 confirmé'));
     const detail = within(await screen.findByRole('dialog', { name: 'Ligne du journal' }));
+    expect(detail.getByText('Dossier confirmé')).toBeTruthy();
+    expect(detail.getByText('booking.confirmed')).toBeTruthy();
     expect(detail.getByText('192.0.2.10')).toBeTruthy();
     expect(detail.getByText(/"deposit_minor": 500000/)).toBeTruthy();
+  });
+
+  it('words the actions in the reader’s language, and still lists the lines when the list of actions cannot be read', async () => {
+    serve({ 'GET /audit-log': list([LINE]), 'GET /audit-log/actions': ACTIONS, 'GET /users/directory': DIRECTORY });
+    open('/settings/journal?action=booking.confirmed', OWNER, 'ar');
+    expect(await within(await screen.findByRole('table')).findByText('تأكيد ملف حجز')).toBeTruthy();
+    const action = (await screen.findByLabelText('العملية')) as HTMLSelectElement;
+    expect(action.value).toBe('booking.confirmed');
+    expect(within(action).getByRole('option', { name: 'إلغاء ملف حجز' })).toBeTruthy();
+    cleanup();
+
+    // An older server: it neither words the lines nor answers the list of actions.
+    const { action_label: _wording, ...bare } = LINE;
+    serve({ 'GET /audit-log': list([bare]), 'GET /users/directory': DIRECTORY });
+    open('/settings/journal?action=booking.confirmed', OWNER, 'en');
+    const table = within(await screen.findByRole('table'));
+    expect(await table.findByText('Bookings')).toBeTruthy();
+    expect(table.getByText('booking.confirmed')).toBeTruthy();
+    expect((screen.getByLabelText('Area') as HTMLSelectElement).value).toBe('booking');
+    expect(screen.queryByLabelText('Action')).toBeNull();
   });
 
   it('shows the lines of one record from the address and lets go of it', async () => {

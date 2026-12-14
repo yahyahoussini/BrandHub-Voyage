@@ -35,7 +35,8 @@ export function describeGaps(gaps: ChainGap[]): string {
   return gaps.map((g) => GAP_TEXT[g]).join('; ');
 }
 
-function evaluate(company: Row | null, contract: Row | null, travelStart: string, travelEnd: string): Chain {
+/** The chain as it stands for these two records and these travel dates. Reads nothing: the caller brings the rows. */
+export function evaluateChain(company: Row | null, contract: Row | null, travelStart: string, travelEnd: string): Chain {
   const missing: ChainGap[] = [];
   if (!company) missing.push('saudi_company_missing');
   else {
@@ -64,7 +65,7 @@ function evaluate(company: Row | null, contract: Row | null, travelStart: string
 export async function departureChain(db: Db, departure: Row): Promise<Chain> {
   const company = await db.find('supplier', departure.saudi_company_id);
   const contract = await db.find('supplier_contract', departure.nusuk_contract_id);
-  return evaluate(company, contract, departure.departs_on, departure.returns_on);
+  return evaluateChain(company, contract, departure.departs_on, departure.returns_on);
 }
 
 /**
@@ -84,5 +85,5 @@ export async function supplierChain(db: Db, supplierId: string | null, travelSta
         [company.id, travelStart, travelEnd],
       )
     : null;
-  return evaluate(company, contract, travelStart, travelEnd);
+  return evaluateChain(company, contract, travelStart, travelEnd);
 }

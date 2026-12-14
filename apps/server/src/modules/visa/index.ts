@@ -9,6 +9,7 @@ import { registerCaseRoutes } from './cases';
 import { registerCheckRoutes } from './checks';
 import { registerManifestRoutes } from './manifest';
 import { registerPassportRoutes } from './passports';
+import { registerProgressRoutes } from './progress';
 import { registerRequirementRoutes } from './requirements';
 import { onBookingChanged, registerSyncRoutes } from './sync';
 import { registerTravelRoutes } from './travel';
@@ -20,6 +21,7 @@ export default async function visaModule(app: FastifyInstance): Promise<void> {
   registerSyncRoutes(app);
   registerCheckRoutes(app);
   registerCaseRoutes(app);
+  registerProgressRoutes(app);
   registerTravelRoutes(app);
   registerPassportRoutes(app);
   registerManifestRoutes(app);

@@ -65,13 +65,15 @@ failed_logins, locked_until, last_login_at, created_at, updated_at` + `roles` (`
 | GET | `/users/directory` | any signed-in user | query `include_inactive` | `{ items: [{ id, full_name, branch_id, is_active }], total }` — names for pickers, nothing else |
 | GET | `/users/:id` | `users.manage` | – | the user |
 | POST | `/users` | `users.manage` | `email`, `full_name` (2–120), `phone?`, `locale?` (default: the agency's), `branch_id?` (an active branch), `roles?` (`[{ role_id, branch_id \| null }]`) | the user + `temporary_password` (shown this once; stored hashed; `must_change_password: true`) |
-| PATCH | `/users/:id` | `users.manage` | `full_name?`, `phone?`, `locale?`, `branch_id?` (active branch or null), `is_active?` | the user. Deactivating ends every session of the user |
+| PATCH | `/users/:id` | `users.manage` | `email?`, `full_name?`, `phone?`, `locale?`, `branch_id?` (active branch or null), `is_active?` | the user. Deactivating ends every session of the user |
 | POST | `/users/:id/reset-password` | `users.manage` | – | `{ ok, id, email, temporary_password, sessions_revoked }`; every session of the user ends, `must_change_password` is set |
 | PUT | `/users/:id/roles` | `users.manage` | `{ roles: [{ role_id, branch_id \| null }] }` — full replacement, `[]` removes every role | the user |
 | POST | `/users/:id/revoke-sessions` | `users.manage` | – | `{ ok: true, revoked }` |
 
 `POST /users` and `POST /users/:id/reset-password` refuse an `Idempotency-Key` header (400 `validation`): the stored answer would keep the password in clear.
 An e-mail already used by any account of the platform answers 409 `duplicate` (`details.field = "email"`), without saying where.
+Changing `email` changes the address the person signs in with: it is stored trimmed and in lower case, the password and the open sessions stay,
+and the journal keeps both addresses (`user.email_changed`, `detail = { from, to }`). The same address sent again changes nothing and writes nothing.
 
 ## Roles and rights
 
@@ -90,10 +92,14 @@ Standard roles (`is_system: true`) are read-only; their `name_ar` / `name_en` co
 
 | method | address | permission | query | answers |
 |---|---|---|---|---|
-| GET | `/audit-log` | `audit.read` | `entity_type`, `entity_id`, `user_id`, `action` (prefix, e.g. `booking.`), `from`, `to`, `q` (in the summary), `limit`, `offset` | `{ items: [{ id, at, user_id, user_name, action, entity_type, entity_id, summary, detail, ip }], total }`, newest first |
+| GET | `/audit-log` | `audit.read` | `entity_type`, `entity_id`, `user_id`, `action` (prefix, e.g. `booking.`), `from`, `to`, `q` (in the summary), `limit`, `offset` | `{ items: [{ id, at, user_id, user_name, action, action_label, entity_type, entity_id, summary, detail, ip }], total }`, newest first |
+| GET | `/audit-log/actions` | `audit.read` | – | `{ items: [{ action, label: { fr, ar, en } }], total }`: every action the agency's journal can hold, by code |
 
 `from` / `to` are either a day `YYYY-MM-DD` (read in the agency's time zone; the `to` day is included whole) or an instant with offset.
 `user_name` is null for what the system did by itself.
+`action_label` is `{ fr, ar, en }`: what the action is called in each language (`audit-labels.ts`, one entry per action written anywhere in the server,
+kept complete by `test/settings-journal.test.ts`, which reads the source). It is null only for a line whose action the product no longer writes.
+The summary stays as it was written, in French.
 
 ## Rule codes (422)
 
@@ -109,7 +115,7 @@ Standard roles (`is_system: true`) are read-only; their `name_ar` / `name_en` co
 | `last_owner` | the agency must keep at least one active user holding the owner role |
 | `owner_all_branches` | the owner role cannot be limited to a branch |
 | `own_password` | reset-password is for other accounts; change your own from your profile (`/auth/change-password`) |
-| `user_outranks_you` | the target account holds rights you do not have (`details.missing`): you cannot reset, deactivate, reactivate, re-role it or end its sessions |
+| `user_outranks_you` | the target account holds rights you do not have (`details.missing`): you cannot reset, deactivate, reactivate, re-role it, change its e-mail or end its sessions |
 | `role_beyond_own_rights` | a role you give, create or widen holds rights you do not have (`details.missing`) |
 | `system_role` | standard roles cannot be changed or deleted |
 | `role_in_use` | the role is still held by users (`details.user_count`) |
@@ -119,11 +125,10 @@ Other answers: 400 `validation` (bad field, unknown field, same role listed twic
 ## Journal actions written
 
 `agency.updated`, `agency.settings_updated` (`detail.changed = { key: { from, to } }`), `branch.created`, `branch.updated`, `branch.deactivated`, `branch.activated`,
-`user.created`, `user.updated`, `user.deactivated`, `user.activated`, `user.password_reset`, `user.roles_replaced`, `user.sessions_revoked`,
+`user.created`, `user.updated`, `user.email_changed` (`detail = { from, to }`), `user.deactivated`, `user.activated`, `user.password_reset`, `user.roles_replaced`, `user.sessions_revoked`,
 `role.created`, `role.updated` (`detail = { added, removed, renamed }`), `role.deleted`.
 
 ## Not built
 
 - Plan limits are shown (`subscription.max_users`, `max_branches`, `usage`) but not enforced: going over the plan does not block creating a user or a branch.
-- A user's e-mail cannot be changed.
 - Changing `timezone` and `default_currency` of the agency.

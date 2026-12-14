@@ -68,7 +68,7 @@ function Figures({ data }: { data: Dashboard }) {
     const files = data.balances.totals.reduce((n, line) => n + line.files, 0);
     const late = data.balances.totals.reduce((n, line) => n + line.overdue_files, 0);
     tiles.push(
-      <KpiTile key="due" label={t('dashboard.fig.outstanding')} value={<PerCurrency lines={data.balances.totals} amount={(line) => line.outstanding_minor} />} hint={t('dashboard.fig.files_owing', { count: files })} icon="balance" tone="warn" to="/bookings?with_balance=1" />,
+      <KpiTile key="due" label={t('dashboard.fig.outstanding')} value={<PerCurrency lines={data.balances.totals} amount={(line) => line.outstanding_minor} />} hint={t('dashboard.fig.files_owing', { count: files })} icon="balance" tone="warn" to="/balances" />,
       <KpiTile
         key="late"
         label={t('dashboard.fig.overdue')}
@@ -76,7 +76,7 @@ function Figures({ data }: { data: Dashboard }) {
         hint={t('dashboard.fig.files_late', { count: late })}
         icon="alert"
         tone={late > 0 ? 'danger' : 'neutral'}
-        to="/bookings?with_balance=1"
+        to="/balances?late_only=1"
       />,
     );
   }

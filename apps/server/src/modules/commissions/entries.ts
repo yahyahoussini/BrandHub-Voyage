@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Row } from '../../core/db';
 import { badRequest } from '../../core/errors';
-import { branchClause, type Ctx, route, zDate, zId, zIdParams, zListQuery, zQueryBool } from '../../core/http';
+import { branchClause, type Ctx, route, zCurrency, zDate, zId, zIdParams, zListQuery, zQueryBool } from '../../core/http';
 import { likePattern } from './shared';
 import { syncBookingCommissions } from './sync';
 
@@ -21,6 +21,9 @@ export const ENTRY_SELECT = `SELECT e.*, b.ref AS booking_ref, b.kind AS booking
   LEFT JOIN supplier s ON s.id = e.supplier_id
   LEFT JOIN commission_rule r ON r.id = e.rule_id
   LEFT JOIN commission_settlement st ON st.id = e.settlement_id`;
+
+/** What the next statement of an earner would take: earned commissions and deductions not yet on any statement. */
+const SETTLEABLE = `(e.settlement_id IS NULL AND ((e.status = 'earned' AND e.amount_minor > 0) OR e.is_deduction))`;
 
 /** The booking, if it exists in this agency and in a branch the caller works in. */
 async function loadBooking(ctx: Ctx, id: string): Promise<Row> {
@@ -143,11 +146,7 @@ export function registerEntryRoutes(app: FastifyInstance): void {
         params.push(query.status);
         where += ` AND e.status = $${params.length} AND NOT e.is_deduction`;
       }
-      // What the next statement of an earner would take: earned commissions and deductions not yet in any statement.
-      if (query.settleable !== undefined) {
-        const settleable = `(e.settlement_id IS NULL AND ((e.status = 'earned' AND e.amount_minor > 0) OR e.is_deduction))`;
-        where += query.settleable ? ` AND ${settleable}` : ` AND NOT ${settleable}`;
-      }
+      if (query.settleable !== undefined) where += query.settleable ? ` AND ${SETTLEABLE}` : ` AND NOT ${SETTLEABLE}`;
       if (query.from) {
         params.push(query.from);
         where += ` AND (e.earned_at AT TIME ZONE ag.timezone)::date >= $${params.length}::date`;
@@ -169,6 +168,60 @@ export function registerEntryRoutes(app: FastifyInstance): void {
       );
       params.push(query.limit, query.offset);
       const items = await ctx.db.query(`${from} ORDER BY e.created_at DESC, e.id LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
+      return { items, total, totals };
+    },
+  });
+
+  // What is to settle, one line per earner, direction and currency. The sums are made here, over every commission that
+  // waits: no beneficiary is cut short however many lines there are. A line is what POST /commission-settlements takes
+  // for { direction, <earner>_id, currency }.
+  route(app, {
+    method: 'GET', url: '/commission-entries/due', permission: ['commissions.read', 'commissions.manage'],
+    query: zListQuery.extend({ direction: z.enum(['payable', 'receivable']).optional(), currency: zCurrency.optional() }),
+    handler: async (ctx, { query }) => {
+      const params: unknown[] = [];
+      let where = `WHERE ${SETTLEABLE}${branchClause(ctx, 'b.branch_id', params)}`;
+      if (query.direction) {
+        params.push(query.direction);
+        where += ` AND e.direction = $${params.length}`;
+      }
+      if (query.currency) {
+        params.push(query.currency);
+        where += ` AND b.currency = $${params.length}`;
+      }
+      if (query.q) {
+        params.push(likePattern(query.q));
+        where += ` AND lower(coalesce(p.name, u.full_name, s.name, '')) LIKE $${params.length}`;
+      }
+      const grouped = `
+        SELECT CASE WHEN e.partner_id IS NOT NULL THEN 'partner' WHEN e.user_id IS NOT NULL THEN 'user' ELSE 'supplier' END AS earner_kind,
+               coalesce(e.partner_id, e.user_id, e.supplier_id) AS earner_id, coalesce(p.name, u.full_name, s.name) AS earner_name,
+               e.direction, b.currency, count(DISTINCT e.booking_id)::int AS files, (count(*) FILTER (WHERE NOT e.is_deduction))::int AS entries,
+               coalesce(sum(e.amount_minor) FILTER (WHERE NOT e.is_deduction), 0)::bigint AS earned_minor,
+               coalesce(sum(e.amount_minor) FILTER (WHERE e.is_deduction), 0)::bigint AS deductions_minor
+        FROM commission_entry e
+        JOIN booking b ON b.id = e.booking_id
+        LEFT JOIN partner p ON p.id = e.partner_id
+        LEFT JOIN app_user u ON u.id = e.user_id
+        LEFT JOIN supplier s ON s.id = e.supplier_id
+        ${where}
+        GROUP BY 1, 2, 3, e.direction, b.currency`;
+      const total = await ctx.db.scalar<number>(`SELECT count(*)::int FROM (${grouped}) g`, params);
+      // What changes hands: a line whose deductions outweigh what was earned waits, it does not lower the others.
+      const totals = await ctx.db.query(
+        `SELECT g.direction, g.currency, count(*)::int AS beneficiaries, sum(g.earned_minor - g.deductions_minor)::bigint AS due_minor
+         FROM (${grouped}) g WHERE g.earned_minor - g.deductions_minor > 0
+         GROUP BY g.direction, g.currency ORDER BY g.direction, g.currency`,
+        params,
+      );
+      params.push(query.limit, query.offset);
+      const items = await ctx.db.query(
+        `SELECT g.*, (g.earned_minor - g.deductions_minor)::bigint AS due_minor
+         FROM (${grouped}) g
+         ORDER BY g.direction, g.earned_minor - g.deductions_minor DESC, g.earner_name, g.earner_id, g.currency
+         LIMIT $${params.length - 1} OFFSET $${params.length}`,
+        params,
+      );
       return { items, total, totals };
     },
   });

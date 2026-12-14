@@ -40,7 +40,6 @@ const TEXTS: Record<string, Tri> = {
   'visa.no_departure': ['Sans départ (vente à la carte)', 'بدون رحلة (بيع حسب الطلب)', 'No departure (sold on its own)'],
   'visa.due_today': ["C'est aujourd'hui", 'اليوم', 'Today'],
   'visa.deadline': ['Date limite visas : {date}', 'آخر أجل للتأشيرات: {date}', 'Visa deadline: {date}'],
-  'visa.progress_failed': ["L'avancement n'a pas pu être lu.", 'تعذّرت قراءة مدى التقدّم.', 'The progress could not be read.'],
   'visa.progress.none': ['Aucun dossier visa', 'لا يوجد ملف تأشيرة', 'No visa case'],
   'visa.departures.empty': ['Aucun départ en préparation', 'لا توجد رحلة قيد التحضير', 'No departure being prepared'],
   'visa.departures.empty_hint': [

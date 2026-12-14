@@ -72,7 +72,7 @@ const sent = (calls: Call[], method: string, path: string): Call[] => calls.filt
 function me(permissions: Permission[]): Me {
   return {
     user: { id: 'u-salma', email: 'salma.bennani@example.test', full_name: 'Salma Bennani', locale: 'fr', branch_id: 'b-cas', must_change_password: false },
-    agency: { id: 'a1', slug: 'atlas-essai', trade_name: 'Atlas Voyages Essai', legal_name: 'Atlas Voyages Essai SARL', status: 'active', default_currency: 'MAD', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
+    agency: { id: 'a1', slug: 'atlas-essai', trade_name: 'Atlas Voyages Essai', legal_name: 'Atlas Voyages Essai SARL', status: 'active', default_currency: 'MAD', timezone: 'Africa/Casablanca', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
     permissions,
     branch_ids: null,
     branches: [{ id: 'b-cas', code: 'CAS', name: 'Casablanca Maârif', city: 'Casablanca', is_head_office: true, is_active: true }],

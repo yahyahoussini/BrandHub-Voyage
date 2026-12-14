@@ -170,6 +170,20 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
     },
   });
 
+  // One review, for a screen opened from a link (a to-do line, the journal) rather than from the list.
+  route(app, {
+    method: 'GET',
+    url: '/reviews/:id',
+    permission: 'quality.read',
+    params: zIdParams,
+    handler: async (ctx, { params }) => {
+      const scope: unknown[] = [params.id];
+      const review = await ctx.db.maybeOne(`${REVIEW_SELECT} WHERE pr.id = $1${branchClause(ctx, 'b.branch_id', scope)}`, scope);
+      if (!review) throw notFound('Review');
+      return review;
+    },
+  });
+
   route(app, {
     method: 'POST',
     url: '/reviews/:id/publish',

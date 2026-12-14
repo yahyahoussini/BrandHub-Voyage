@@ -24,6 +24,8 @@ export interface SessionAgency {
   status: AgencyStatus;
   default_currency: string;
   default_locale: Locale;
+  /** IANA name, e.g. Africa/Casablanca: the agency's day and its clock, whatever the device is set to. */
+  timezone: string;
   /** As stored: only what the agency changed. useAuth().settings has the defaults filled in. */
   settings: Partial<AgencySettings> | null;
 }

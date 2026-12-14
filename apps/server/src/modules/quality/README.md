@@ -52,6 +52,7 @@ At most 60 requests a minute per address (429 `too_many_requests`). A closed or 
 | GET | `/feedback` | `quality.read` | `departure_id`, `booking_id`, `rating_max` (overall ≤), `from`, `to` (day answered), `would_recommend` (`true` / `false`), `q` (comment, file ref, person name) | `feedback` rows plus `booking_ref`, `departure_code`, `departure_title`, `first_name`, `last_name`, `review_id`, `review_status` (null when no review was made of it); most recent first |
 | GET | `/departures/:id/feedback-summary` | `quality.read` | — | `{ departure_id, departure_code, departure_title, count, averages: { overall, hotel, transport, guide, organisation }, rating_distribution: { "1"…"5": count of overall ratings }, recommend_answers, recommend_yes, recommend_rate_bp, invitations, responses, response_rate_bp }`. `invitations` counts people invited (a link sent again is the same person), `responses` those of them who answered |
 | GET | `/reviews` | `quality.read` | `status` (`pending`, `published`, `hidden`), `q` (display name, text) | `public_review` rows plus `rating_overall`, `comment`, `would_recommend`, `consent_publish`, `submitted_at`, `booking_id`, `departure_id`, `booking_ref`, `departure_code`, `moderated_by_name`; most recent first |
+| GET | `/reviews/:id` | `quality.read` | — | one review as listed, inside the caller's branches (404 otherwise): what a link to one review opens, whatever page of the list it is on |
 | POST | `/reviews/:id/publish` | `quality.write` | — | the review as listed, `status: published`, `published_at`, `moderated_by`. From `pending` or `hidden` |
 | POST | `/reviews/:id/hide` | `quality.write` | — | the review, `status: hidden`. From `pending` or `published` |
 | POST | `/reviews/:id/reply` | `quality.write` | `agency_reply` (≤ 2000; empty or null removes the reply) | the review. In any status; the reply is shown under a published review |
@@ -67,7 +68,12 @@ An answer with `rating_overall` ≤ 2 raises the work item `low_rating` (priorit
 incident may go back to `in_progress` or `open`; `closed` is final. `ref` comes from the gapless sequence `incident` (`INC-2026-00001`).
 
 Body fields: `category`*, `title`* (≤ 200), `severity`, `description`, `departure_id`, `booking_id`, `booking_traveller_id`,
-`supplier_id`, `occurred_at` (ISO instant with offset; default now), `assigned_to` (an active user), `cost_minor`. (* required on create)
+`supplier_id`, when it happened (below; default now), `assigned_to` (an active user), `cost_minor`. (* required on create)
+When it happened is one instant, `occurred_at`, written one of two ways, never both in one body (400 `validation`):
+`occurred_on` (`YYYY-MM-DD`) and `occurred_time` (`HH:MM`) are the day and the time on the agency's clock, placed in the agency's time
+zone by the server, so a phone set to another zone cannot shift the record; `occurred_at` is an ISO instant with offset.
+A new incident with a day and no time is filed at 00:00, with a time and no day today; on an existing incident the half that is not
+sent is kept. Every incident is answered with `occurred_at` and with `occurred_on` / `occurred_time` read on the agency's clock.
 Links are completed and checked: a traveller gives the booking, a booking gives its departure; a traveller that is not on the
 booking named, or a booking that is not on the departure named, is refused.
 
@@ -90,7 +96,7 @@ Files on an incident (photos, reports) go through the files module: `/attachment
 |---|---|---|---|---|
 | POST | `/supplier-reviews` | `quality.write` | `supplier_id`, `rating` (1–5), `departure_id?`, `comment?` (≤ 2000) | the `supplier_review` row (`user_id` the caller, `at` now) |
 | GET | `/suppliers/:id/reviews` | `quality.read` | `limit`, `offset` | `{ supplier: { id, name, kind }, average, count, items, total }`; items are `supplier_review` rows plus `user_name`, `departure_code`, `departure_title`; most recent first |
-| GET | `/supplier-reviews/ranking` | `quality.read` | `kind` (a supplier kind: `hotel`, `airline`, `transport`…) | `{ items, total }`: one line per supplier rated at least once: `supplier_id`, `name`, `kind`, `city`, `country`, `is_active`, `average`, `count`, `last_review_at`; best average first, then most reviews |
+| GET | `/supplier-reviews/ranking` | `quality.read` | `kind` (a supplier kind: `hotel`, `airline`, `transport`…), `q` (name, city; case and accents do not count), `limit`, `offset` | `{ items, total, summary }`: one line per supplier rated at least once: `supplier_id`, `name`, `kind`, `city`, `country`, `is_active`, `average`, `count`, `last_review_at`; best average first, then most reviews. `summary` = `{ suppliers, reviews, average (of all the notes, 2 decimals, null without any), to_watch (suppliers whose average is below `watch_below`), watch_below (3) }` over every supplier the filters keep, not the page |
 
 ## Rule codes (HTTP 422)
 

@@ -116,10 +116,20 @@ with a decimal comma (`17700,50`), a `Total` line per currency, cells that a spr
 |---|---|---|---|
 | GET | `/reports/sales` | period (default: the current month to date), `group` (`day` default, `month`, `kind`, `sales_user`, `partner`, `branch`, `departure`), filters `kind?`, `sales_user_id?`, `partner_id?`, `departure_id?` | `{ from, to, group, items: [{ key, label, currency, files, travellers, amount_minor, discount_minor }], totals: [{ currency, files, travellers, amount_minor, discount_minor }] }`. Files confirmed or completed whose confirmation day (creation day when it has none) is in the period. `key` = the day, month, kind or the id; `label` = its name; both `null` for files without seller / partner / branch / departure. `amount_minor` is after discount |
 | GET | `/reports/receipts` | period (default: the current month to date) | `{ from, to, items: [{ day, method, currency, count, amount_minor, stamp_duty_minor, collected_minor }], totals: [{ currency, count, amount_minor, stamp_duty_minor, collected_minor }] }` |
-| GET | `/reports/customer-balances` | `departure_id?`, `late_only?` (`true`) — no period: the situation today | `{ as_of, items, totals }`. One line per file that owes something: `{ booking_id, ref, kind, status, branch_id, currency, travel_start, departure_id, departure_code, customer_person_id, customer_name, customer_phone, sales_user_name, total_minor, paid_minor, refunded_minor, balance_minor, not_due_minor, late_1_7_minor, late_8_30_minor, late_31_60_minor, late_over_60_minor, late_minor, oldest_due_on, days_late }`, latest first. `totals`: per currency, the same amount columns plus `files`. The balance is spread over the open instalments, oldest first, so the five columns always add up to `balance_minor`; what is owed beyond the instalments (no payment plan) is `not_due` |
+| GET | `/reports/customer-balances` | `departure_id?`, `late_only?` (`true`) — no period: the situation today | `{ as_of, items, totals }`. One line per file that owes something: `{ booking_id, ref, kind, status, branch_id, currency, travel_start, departure_id, departure_code, customer_person_id, customer_name, customer_phone, sales_user_id, sales_user_name, total_minor, paid_minor, refunded_minor, balance_minor, not_due_minor, late_1_7_minor, late_8_30_minor, late_31_60_minor, late_over_60_minor, late_minor, oldest_due_on, days_late }`, latest first. `totals`: per currency, the same amount columns plus `files`. The balance is spread over the open instalments, oldest first, so the five columns always add up to `balance_minor`; what is owed beyond the instalments (no payment plan) is `not_due` |
 | GET | `/reports/departures-fill` | period on the departure day (default: today to today + 90 days), `kind?` (`umrah`, `organised_tour`) | `{ from, to, items: [{ departure_id, code, title, kind, status, branch_id, branch_name, departs_on, returns_on, capacity, pax_confirmed, pax_option, pax_quote, beds_confirmed, beds_option_held, seats_taken, seats_left, fill_rate_bp }], totals: { departures, capacity, seats_taken, seats_left, fill_rate_bp, pax_confirmed, beds_confirmed, beds_option_held } }`. Cancelled departures are left out. In `totals`, capacity, seats and fill rate add up the departures that have a capacity |
 | GET | `/reports/cash-over-threshold` | period (default: the current month to date) on the day the threshold was reached | `{ from, to, threshold_minor, items: [{ booking_id, booking_ref, booking_kind, booking_status, branch_id, currency, payer_person_id, payer_name, payer_cin, cash_minor, receipts, reached_at, last_received_at }] }`. One line per payer and file whose valid cash receipts on that file add up to `settings.cash_alert_minor` or more (all dates counted); a payer is the person named on the receipts or, when none is named, the same name typed on them. Empty when the threshold is 0 |
 | GET | `/reports/stamp-duty` | period (default: 1 January of the current year to date) | `{ from, to, items: [{ month: "YYYY-MM", currency, receipts, cash_minor, stamp_duty_minor }], totals: [{ currency, receipts, cash_minor, stamp_duty_minor }] }` — cash receipts that count, per month |
+
+## What customers owe
+
+The page behind the `balances` figures of the home screen. It needs `payments.read` or `reports.read`: whoever sees the
+figures can open the list they add up. It is the same reading as `/reports/customer-balances` (`balances.ts`): the same
+lines in the same order, the same sums, inside the caller's branches.
+
+| method | address | query | answers |
+|---|---|---|---|
+| GET | `/customer-balances` | `q?` (file reference, customer or organisation name, phone, departure code), `branch_id?`, `departure_id?`, `sales_user_id?`, `late_only?` (`true`), `limit` (1–500, default 50), `offset` | `{ as_of, items, total, totals }`. `items`: one page of the report's lines, latest first. `total` and `totals` speak of every file the filters keep, not of the page |
 
 ## Codes
 
@@ -128,7 +138,7 @@ with a decimal comma (`17700,50`), a `Total` line per currency, cells that a spr
 | code | meaning | `details` |
 |---|---|---|
 | `validation` (400) | a field or query value is wrong: unknown `group`, `from` without `to`, a period that ends before it starts, `entity_type` without `entity_id`, `q` shorter than 2 characters… | `issues` |
-| `forbidden` (403) | no `reports.read`; linking a task to a kind of record the author may not read | — |
+| `forbidden` (403) | no `reports.read`; neither `payments.read` nor `reports.read` for `/customer-balances`; linking a task to a kind of record the author may not read | — |
 | `not_found` (404) | the item, the user to assign, the branch or the linked record does not exist or is out of the caller's reach | — |
 | `bad_status` | done / dismiss / assign / snooze on an item that is closed; reopen on an item that is open | `status` |
 | `already_open` | reopening an item while the same one (same `kind`, same record) was raised again and is open | `work_item_id` |
@@ -146,4 +156,4 @@ Reading the dashboard, searching and running a report write nothing.
 - Changing the title, detail, due date or priority of an existing item (close it and write a new one).
 - Rooming, commissions and supplier-debt figures on the dashboard; a profit report (finance has `/reports/profit`).
 - Spreadsheet files in `.xlsx`; saved or scheduled reports.
-- Pagination of the reports: each one answers all its lines.
+- Pagination of the reports: each one answers all its lines (the balances page, `/customer-balances`, is the paged reading of the balances report).

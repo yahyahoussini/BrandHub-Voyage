@@ -59,10 +59,11 @@ export function entityPath(entityType: string | null, entityId: string | null, k
     case 'visa_case':
       return '/visa';
     case 'incident':
-      return '/quality/incidents';
+      return `/quality/incidents?id=${entityId}`;
+    case 'public_review':
+      return `/quality/feedback?tab=reviews&review_id=${entityId}`;
     case 'feedback':
     case 'feedback_invitation':
-    case 'public_review':
       return '/quality/feedback';
     case 'commission':
       return '/commissions';

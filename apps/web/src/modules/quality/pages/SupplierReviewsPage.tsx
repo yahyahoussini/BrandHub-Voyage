@@ -1,10 +1,11 @@
 // /quality/supplier-reviews — how hotels, carriers, guides and the other suppliers performed, in the agency's own
 // ratings: a ranking (best average first) by kind of supplier, each supplier's ratings, and a new rating.
-// The supplier opened is kept in the address (?supplier_id=…).
-import { useMemo, useState } from 'react';
+// The server searches, counts and cuts the pages: the figures above the list speak of every supplier the filters
+// keep. The supplier opened is kept in the address (?supplier_id=…).
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SUPPLIER_KINDS, type SupplierKind } from '@voyage/shared';
-import { Button, Card, DateText, Drawer, EmptyState, Field, KpiTile, PageHeader, Pagination, QueryState, SearchInput, Select, StatusPill, Table, enumKey, formatNumber, type Column } from '@voyage/ui';
+import { Button, Card, DateText, Drawer, EmptyState, Field, KpiTile, PageHeader, Pagination, QueryState, SearchInput, Select, StatusPill, Table, enumKey, formatNumber, useDebounced, type Column } from '@voyage/ui';
 import { useAuth } from '../../../core/auth';
 import { useI18n } from '../../../core/i18n';
 import { usePageTitle } from '../../../core/title';
@@ -17,9 +18,6 @@ import '../quality.css';
 const PAGE_SIZE = 25;
 const REVIEWS_PAGE = 10;
 
-/** Lower case without accents, so "eiman" finds "Éiman". */
-const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-
 export function SupplierReviewsPage() {
   const { t, lang } = useI18n();
   const { can } = useAuth();
@@ -29,7 +27,11 @@ export function SupplierReviewsPage() {
   const [q, setQ] = useState('');
   const [offset, setOffset] = useState(0);
   const [rating, setRating] = useState<SupplierChoice | 'pick' | null>(null);
-  const ranking = useSupplierRanking(kind);
+  const search = useDebounced(q, 300).trim();
+  const ranking = useSupplierRanking({ kind, q: search, limit: PAGE_SIZE, offset });
+  // An average under this mark is flagged; the server says where the mark is.
+  const watchBelow = ranking.data?.summary.watch_below ?? 3;
+  const filtered = kind !== '' || search !== '';
   const mayRate = can('quality.write');
   usePageTitle(t('quality.suppliers.title'));
 
@@ -40,19 +42,8 @@ export function SupplierReviewsPage() {
     setParams(next, { replace: true });
   };
 
-  const shown = useMemo(() => {
-    const items = ranking.data?.items ?? [];
-    const wanted = fold(q.trim());
-    return wanted === '' ? items : items.filter((item) => fold([item.name, item.city ?? '', item.country ?? ''].join(' ')).includes(wanted));
-  }, [ranking.data, q]);
-  const totals = useMemo(() => {
-    const count = shown.reduce((sum, item) => sum + item.count, 0);
-    const weighted = shown.reduce((sum, item) => sum + item.average * item.count, 0);
-    return { suppliers: shown.length, count, average: count === 0 ? null : Math.round((weighted / count) * 100) / 100, low: shown.filter((item) => item.average < 3).length };
-  }, [shown]);
-
   const columns: Column<RankedSupplier>[] = [
-    { key: 'rank', header: t('quality.suppliers.rank'), numeric: true, render: (item) => formatNumber(shown.indexOf(item) + 1, lang) },
+    { key: 'rank', header: t('quality.suppliers.rank'), numeric: true, render: (_item, index) => formatNumber((ranking.data?.offset ?? 0) + index + 1, lang) },
     {
       key: 'name',
       header: t('quality.supplier'),
@@ -72,7 +63,7 @@ export function SupplierReviewsPage() {
       render: (item) => (
         <span className="bv-row">
           <Rating value={item.average} />
-          {item.average < 3 ? (
+          {item.average < watchBelow ? (
             <StatusPill tone="danger" icon="thumbs-down">
               {t('quality.suppliers.to_watch')}
             </StatusPill>
@@ -126,21 +117,33 @@ export function SupplierReviewsPage() {
         </Card>
         <QueryState
           query={ranking}
-          isEmpty={(list) => list.total === 0 && kind === ''}
+          isEmpty={(list) => list.total === 0 && !filtered}
           empty={<EmptyState icon="star" title={t('quality.suppliers.empty_title')} description={t('quality.suppliers.empty_text')} />}
         >
-          {() => (
+          {(list) => (
             <>
               <div className="quality-tiles">
-                <KpiTile label={t('quality.suppliers.rated_count')} value={formatNumber(totals.suppliers, lang)} hint={t('quality.reviews_count', { count: totals.count })} icon="supplier" tone="supplier" />
-                <KpiTile label={t('quality.average')} value={<Rating value={totals.average} />} icon="star" />
-                <KpiTile label={t('quality.suppliers.below_three')} value={formatNumber(totals.low, lang)} hint={t('quality.suppliers.below_three_hint')} icon="thumbs-down" tone={totals.low > 0 ? 'danger' : 'ok'} />
+                <KpiTile
+                  label={t('quality.suppliers.rated_count')}
+                  value={formatNumber(list.summary.suppliers, lang)}
+                  hint={t('quality.reviews_count', { count: list.summary.reviews })}
+                  icon="supplier"
+                  tone="supplier"
+                />
+                <KpiTile label={t('quality.average')} value={<Rating value={list.summary.average} />} icon="star" />
+                <KpiTile
+                  label={t('quality.suppliers.below_mark', { mark: formatNumber(list.summary.watch_below, lang) })}
+                  value={formatNumber(list.summary.to_watch, lang)}
+                  hint={t('quality.suppliers.below_mark_hint', { mark: formatNumber(list.summary.watch_below, lang) })}
+                  icon="thumbs-down"
+                  tone={list.summary.to_watch > 0 ? 'danger' : 'ok'}
+                />
               </div>
-              <Card padding="none" footer={<Pagination total={shown.length} limit={PAGE_SIZE} offset={offset} onChange={setOffset} />}>
+              <Card padding="none" footer={<Pagination total={list.total} limit={PAGE_SIZE} offset={offset} onChange={setOffset} />}>
                 <Table
                   caption={t('quality.suppliers.ranking')}
                   columns={columns}
-                  rows={shown.slice(offset, offset + PAGE_SIZE)}
+                  rows={list.items}
                   rowKey={(item) => item.supplier_id}
                   loading={ranking.isFetching}
                   empty={t('quality.no_match')}

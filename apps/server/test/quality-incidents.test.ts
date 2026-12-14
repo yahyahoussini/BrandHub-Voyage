@@ -1,5 +1,6 @@
 // Quality: the incident state machine with its work items, and supplier reviews.
 import { describe, expect, it } from 'vitest';
+import { withOwner } from '../src/core/db';
 import { type TestAgency, makeAgency, makeBooking, makeDeparture, uniq } from './helpers';
 
 const year = new Date().getFullYear();
@@ -191,6 +192,57 @@ describe('incidents', () => {
     expect((await b.api.get('/incidents')).body.total).toBe(0);
   });
 
+  it('reads and writes the day and the time on the agency clock, whatever clock the device has', async () => {
+    const a = await makeAgency();
+    // An agency on Riyadh time (UTC+3 all year): each day and time is one known instant.
+    await withOwner((db) => db.exec(`UPDATE agency SET timezone = 'Asia/Riyadh' WHERE id = $1`, [a.agencyId]));
+    const instant = (body: any) => new Date(body.occurred_at).toISOString();
+
+    const created = await a.api.post('/incidents', { category: 'transport', title: 'Bus en retard à Médine', occurred_on: '2026-03-10', occurred_time: '01:30' });
+    expect(created.status).toBe(200);
+    expect(created.body).toMatchObject({ occurred_on: '2026-03-10', occurred_time: '01:30' });
+    expect(instant(created.body)).toBe('2026-03-09T22:30:00.000Z');
+    const id = created.body.id as string;
+
+    // Correcting the time keeps the day; correcting the day keeps the time.
+    const later = await a.api.patch(`/incidents/${id}`, { occurred_time: '23:45' });
+    expect(later.status).toBe(200);
+    expect(later.body).toMatchObject({ occurred_on: '2026-03-10', occurred_time: '23:45' });
+    expect(instant(later.body)).toBe('2026-03-10T20:45:00.000Z');
+    const moved = await a.api.patch(`/incidents/${id}`, { occurred_on: '2026-03-12' });
+    expect(moved.body).toMatchObject({ occurred_on: '2026-03-12', occurred_time: '23:45' });
+    expect(instant(moved.body)).toBe('2026-03-12T20:45:00.000Z');
+    // A change that says nothing about the moment leaves it alone.
+    const retitled = await a.api.patch(`/incidents/${id}`, { title: 'Bus en retard' });
+    expect(instant(retitled.body)).toBe('2026-03-12T20:45:00.000Z');
+
+    // A program may still send the exact instant: it reads back on the agency clock, here the next day.
+    const exact = await a.api.patch(`/incidents/${id}`, { occurred_at: '2026-03-15T21:10:00Z' });
+    expect(exact.body).toMatchObject({ occurred_on: '2026-03-16', occurred_time: '00:10' });
+    expect((await a.api.get(`/incidents/${id}`)).body).toMatchObject({ occurred_on: '2026-03-16', occurred_time: '00:10' });
+    expect((await a.api.get('/incidents')).body.items[0]).toMatchObject({ id, occurred_on: '2026-03-16', occurred_time: '00:10' });
+
+    // A new incident with a day and no time is filed at midnight; with a time and no day, today; with neither, now.
+    const dayOnly = await a.api.post('/incidents', { category: 'other', title: 'Jour seul', occurred_on: '2026-02-01' });
+    expect(dayOnly.body).toMatchObject({ occurred_on: '2026-02-01', occurred_time: '00:00' });
+    expect(instant(dayOnly.body)).toBe('2026-01-31T21:00:00.000Z');
+    const riyadhDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date());
+    const dayBefore = riyadhDay();
+    const timeOnly = await a.api.post('/incidents', { category: 'other', title: 'Heure seule', occurred_time: '00:01' });
+    expect(timeOnly.body.occurred_time).toBe('00:01');
+    expect([dayBefore, riyadhDay()]).toContain(timeOnly.body.occurred_on);
+    const now = await a.api.post('/incidents', { category: 'other', title: 'Maintenant' });
+    expect(Math.abs(Date.parse(now.body.occurred_at) - Date.now())).toBeLessThan(60_000);
+
+    // Both forms at once would leave two answers: refused. So is a day or a time that is not one.
+    expect((await a.api.post('/incidents', { category: 'other', title: 'Deux réponses', occurred_at: '2026-03-15T21:10:00Z', occurred_on: '2026-03-15' })).status).toBe(400);
+    expect((await a.api.patch(`/incidents/${id}`, { occurred_at: '2026-03-15T21:10:00Z', occurred_time: '10:00' })).status).toBe(400);
+    for (const bad of [{ occurred_time: '24:00' }, { occurred_time: '9:5' }, { occurred_on: '2026-02-30' }, { occurred_on: '10/03/2026' }]) {
+      expect((await a.api.patch(`/incidents/${id}`, bad)).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await a.api.get(`/incidents/${id}`)).body).toMatchObject({ occurred_on: '2026-03-16', occurred_time: '00:10' });
+  });
+
   it('lets only people with the quality permissions in', async () => {
     const a = await makeAgency();
     const created = await a.api.post('/incidents', { category: 'other', title: 'Réclamation' });
@@ -244,6 +296,26 @@ describe('supplier reviews', () => {
     const transport = await a.api.get('/supplier-reviews/ranking?kind=transport');
     expect(transport.body.items.map((r: any) => r.supplier_id)).toEqual([bus.id]);
     expect((await a.api.get('/supplier-reviews/ranking?kind=spaceline')).status).toBe(400);
+
+    // The figures above the list speak of every rated supplier: 3 reviews, (5 + 4 + 2) / 3, one supplier under 3.
+    expect(ranking.body.summary).toEqual({ suppliers: 2, reviews: 3, average: 3.67, to_watch: 1, watch_below: 3 });
+    expect(transport.body.summary).toEqual({ suppliers: 1, reviews: 1, average: 2, to_watch: 1, watch_below: 3 });
+    // By pages: the total and the figures stay those of the whole list.
+    const second = await a.api.get('/supplier-reviews/ranking?limit=1&offset=1');
+    expect(second.body.items.map((r: any) => r.name)).toEqual(['Autocars Atlas']);
+    expect(second.body.total).toBe(2);
+    expect(second.body.summary).toEqual(ranking.body.summary);
+    // Search in the name and the city, whatever the case and the accents.
+    const byName = await a.api.get('/supplier-reviews/ranking?q=dar%20al');
+    expect(byName.body.items.map((r: any) => r.supplier_id)).toEqual([hotel.id]);
+    expect((await a.api.get('/supplier-reviews/ranking?q=hotel%20dar')).body.items.map((r: any) => r.supplier_id)).toEqual([hotel.id]);
+    expect((await a.api.get(`/supplier-reviews/ranking?q=${encodeURIComponent('HÔTEL')}`)).body.total).toBe(1);
+    expect((await a.api.get('/supplier-reviews/ranking?q=100%25')).body.total).toBe(0);
+    expect(byName.body.summary).toMatchObject({ suppliers: 1, reviews: 2, average: 4.5, to_watch: 0 });
+    expect((await a.api.get('/supplier-reviews/ranking?q=MAKKAH')).body.total).toBe(2);
+    const nobody = await a.api.get('/supplier-reviews/ranking?q=introuvable');
+    expect(nobody.body).toEqual({ items: [], total: 0, summary: { suppliers: 0, reviews: 0, average: null, to_watch: 0, watch_below: 3 } });
+    expect((await a.api.get('/supplier-reviews/ranking?limit=0')).status).toBe(400);
 
     // Permissions and isolation.
     const cashier = await a.userWithRole('cashier');

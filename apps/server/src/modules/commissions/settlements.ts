@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { formatMoney } from '@voyage/shared';
 import type { Row } from '../../core/db';
 import { badRequest, ruleViolation } from '../../core/errors';
-import { type Ctx, route, zDate, zId, zIdParams, zListQuery, zOptText } from '../../core/http';
+import { branchClause, type Ctx, route, zCurrency, zDate, zId, zIdParams, zListQuery, zOptText } from '../../core/http';
 import { agencyToday } from '../../domain/clock';
 import { nextRef } from '../../domain/sequence';
 import { ENTRY_SELECT } from './entries';
@@ -22,6 +22,8 @@ const createBody = z.strictObject({
   period_from: zDate.nullish(),
   period_to: zDate.nullish(),
   entry_ids: z.array(zId).min(1).max(500).optional(),
+  /** Only the commissions of files in this currency: one line of GET /commission-entries/due. */
+  currency: zCurrency.nullish(),
   notes: zOptText,
 });
 
@@ -155,6 +157,9 @@ export function registerSettlementRoutes(app: FastifyInstance): void {
       if (body.period_from && body.period_to && body.period_from > body.period_to) {
         throw badRequest('Invalid body', { issues: [{ path: 'period_from', message: 'The period ends before it starts' }] });
       }
+      if (body.entry_ids && body.currency) {
+        throw badRequest('Invalid body', { issues: [{ path: 'currency', message: 'Name the commissions (entry_ids) or the currency, not both' }] });
+      }
       await mustExist(ctx.db, 'partner', body.partner_id, 'Partner');
       await mustExist(ctx.db, 'app_user', body.user_id, 'User');
       await mustExist(ctx.db, 'supplier', body.supplier_id, 'Supplier');
@@ -165,7 +170,9 @@ export function registerSettlementRoutes(app: FastifyInstance): void {
       let earned: Row[];
       if (body.entry_ids) {
         const ids = [...new Set(body.entry_ids)];
-        earned = await ctx.db.query(`${base} WHERE e.id = ANY($1::uuid[]) ORDER BY e.earned_at, e.id FOR UPDATE OF e`, [ids]);
+        // A commission on a file of a branch the caller does not work in is not theirs to settle: it reads as missing.
+        const picked: unknown[] = [ids];
+        earned = await ctx.db.query(`${base} WHERE e.id = ANY($1::uuid[])${branchClause(ctx, 'b.branch_id', picked)} ORDER BY e.earned_at, e.id FOR UPDATE OF e`, picked);
         if (earned.length !== ids.length) throw ruleViolation('entry_not_settleable', 'One of these commissions does not exist', { missing: ids.filter((id) => !earned.some((e) => e.id === id)) });
         for (const entry of earned) {
           const reason =
@@ -177,23 +184,29 @@ export function registerSettlementRoutes(app: FastifyInstance): void {
           if (reason) throw ruleViolation('entry_not_settleable', `The commission on ${entry.booking_ref} cannot go on this statement`, { entry_id: entry.id, reason, status: entry.status });
         }
       } else {
+        // The same commissions GET /commission-entries/due adds up for this earner: the statement holds what the line showed.
+        const waiting: unknown[] = [body.direction, earnerId, body.period_from ?? null, body.period_to ?? null, body.currency ?? null];
         earned = await ctx.db.query(
           `${base} WHERE e.direction = $1 AND e.${column} = $2 AND e.settlement_id IS NULL AND NOT e.is_deduction AND e.status = 'earned' AND e.amount_minor > 0
              AND ($3::date IS NULL OR (e.earned_at AT TIME ZONE ag.timezone)::date >= $3::date)
              AND ($4::date IS NULL OR (e.earned_at AT TIME ZONE ag.timezone)::date <= $4::date)
+             AND ($5::text IS NULL OR b.currency = $5)${branchClause(ctx, 'b.branch_id', waiting)}
            ORDER BY e.earned_at, e.id FOR UPDATE OF e`,
-          [body.direction, earnerId, body.period_from ?? null, body.period_to ?? null],
+          waiting,
         );
       }
-      // Whatever was paid in excess before is taken back now, whichever commissions are being settled.
+      // Whatever was paid in excess before is taken back now, whichever commissions are being settled. Like the commissions,
+      // a deduction on a file of a branch the caller does not work in waits for someone who does.
+      const back: unknown[] = [body.direction, earnerId];
       const owed = await ctx.db.query(
-        `${base} WHERE e.direction = $1 AND e.${column} = $2 AND e.settlement_id IS NULL AND e.is_deduction ORDER BY e.created_at, e.id FOR UPDATE OF e`,
-        [body.direction, earnerId],
+        `${base} WHERE e.direction = $1 AND e.${column} = $2 AND e.settlement_id IS NULL AND e.is_deduction${branchClause(ctx, 'b.branch_id', back)}
+         ORDER BY e.created_at, e.id FOR UPDATE OF e`,
+        back,
       );
 
-      const currencies = [...new Set((earned.length > 0 ? earned : owed).map((entry) => entry.currency as string))];
+      const currencies = body.currency ? [body.currency] : [...new Set((earned.length > 0 ? earned : owed).map((entry) => entry.currency as string))];
       if (currencies.length > 1) {
-        throw ruleViolation('mixed_currencies', 'These commissions are in several currencies: settle one currency at a time with entry_ids', { currencies });
+        throw ruleViolation('mixed_currencies', 'These commissions are in several currencies: settle one currency at a time (currency, or entry_ids)', { currencies });
       }
       const deductions = owed.filter((entry) => entry.currency === currencies[0]);
       const entries = [...earned, ...deductions];

@@ -236,3 +236,78 @@ export function useCreateTask() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
   });
 }
+
+// ── Colleagues (settings: GET /users/directory — names for pickers, open to every signed-in user) ──
+export interface Colleague {
+  id: string;
+  full_name: string;
+  branch_id: string | null;
+  is_active: boolean;
+}
+
+/** The agency's active users, by name: whom a to-do item can be handed to. */
+export function useColleagues() {
+  return useQuery({
+    // Outside the 'dashboard' keys: a change to a to-do item does not make the names stale.
+    queryKey: ['colleagues', 'directory'],
+    queryFn: ({ signal }) => api.get<ListResult<Colleague>>('/users/directory', { signal }).then((list) => list.items),
+    staleTime: 5 * 60_000,
+  });
+}
+
+// ── What customers still owe (GET /customer-balances, balances.ts) ──
+/** The five columns a balance is spread over, oldest instalment first: they always add up to the balance. */
+export const AGE_COLUMNS = ['not_due_minor', 'late_1_7_minor', 'late_8_30_minor', 'late_31_60_minor', 'late_over_60_minor'] as const;
+export type AgeColumn = (typeof AGE_COLUMNS)[number];
+
+/** One file that owes something. */
+export type BalanceLine = {
+  booking_id: string;
+  ref: string;
+  kind: BookingKind;
+  status: string;
+  branch_id: string | null;
+  currency: string;
+  travel_start: string | null;
+  departure_id: string | null;
+  departure_code: string | null;
+  customer_person_id: string | null;
+  customer_name: string | null;
+  customer_phone: string | null;
+  sales_user_id: string | null;
+  sales_user_name: string | null;
+  total_minor: number;
+  paid_minor: number;
+  refunded_minor: number;
+  balance_minor: number;
+  /** Everything past its instalment's day. */
+  late_minor: number;
+  /** The day of the oldest unpaid instalment that is past, and how many days ago that was on the agency's day. */
+  oldest_due_on: string | null;
+  days_late: number;
+} & Record<AgeColumn, number>;
+
+export type BalanceTotals = { currency: string; files: number; balance_minor: number; late_minor: number } & Record<AgeColumn, number>;
+
+export interface CustomerBalances extends ListResult<BalanceLine> {
+  /** The agency's day the ages are counted from. */
+  as_of: string;
+  /** Per currency, over every file the filters keep (not only the page shown). */
+  totals: BalanceTotals[];
+}
+
+export interface BalanceFilters {
+  q: string;
+  late_only: boolean;
+  limit: number;
+  offset: number;
+}
+
+export function useCustomerBalances(filters: BalanceFilters) {
+  return useQuery({
+    queryKey: ['dashboard', 'balances', filters],
+    queryFn: ({ signal }) =>
+      api.get<CustomerBalances>('/customer-balances', { query: { q: filters.q, late_only: filters.late_only ? 'true' : undefined, limit: filters.limit, offset: filters.offset }, signal }),
+    placeholderData: keepPreviousData,
+  });
+}

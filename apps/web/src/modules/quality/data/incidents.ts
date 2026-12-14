@@ -24,6 +24,9 @@ export interface Incident {
   description: string | null;
   status: IncidentStatus;
   occurred_at: string;
+  /** occurred_at read on the agency's clock: the day and the hh:mm the screens show and correct. */
+  occurred_on: string;
+  occurred_time: string;
   departure_id: string | null;
   departure_code: string | null;
   departure_title: string | null;
@@ -78,7 +81,9 @@ export interface IncidentInput {
   severity: IncidentSeverity;
   title: string;
   description: string | null;
-  occurred_at: string;
+  /** The day and the hh:mm on the agency's clock: the server places them in the agency's time zone. */
+  occurred_on: string;
+  occurred_time: string;
   departure_id: string | null;
   booking_id: string | null;
   booking_traveller_id: string | null;

@@ -60,7 +60,7 @@ const sent = (calls: Call[], method: string, path: string): Call[] => calls.filt
 function me(permissions: Permission[]): Me {
   return {
     user: { id: 'u-karim', email: 'karim.alaoui@example.test', full_name: 'Karim Alaoui', locale: 'fr', branch_id: 'b-rab', must_change_password: false },
-    agency: { id: 'a1', slug: 'safar-essai', trade_name: 'Safar Essai Voyages', legal_name: 'Safar Essai SARL', status: 'active', default_currency: 'MAD', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
+    agency: { id: 'a1', slug: 'safar-essai', trade_name: 'Safar Essai Voyages', legal_name: 'Safar Essai SARL', status: 'active', default_currency: 'MAD', timezone: 'Africa/Casablanca', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
     permissions,
     branch_ids: null,
     branches: [{ id: 'b-rab', code: 'RAB', name: 'Rabat Agdal', city: 'Rabat', is_head_office: true, is_active: true }],

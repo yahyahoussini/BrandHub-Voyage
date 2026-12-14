@@ -1,36 +1,47 @@
 // A review a traveller agreed to publish: read it, publish it on the agency's public page or hide it, and answer it.
+// The drawer reads the review by its id, so it opens the same way from the list and from a link.
 import { useState, type FormEvent } from 'react';
-import { Alert, Button, ConfirmDialog, DateText, DescriptionList, Drawer, Field, Textarea, useToast } from '@voyage/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import { Alert, Button, ConfirmDialog, DateText, DescriptionList, Drawer, Field, QueryState, Textarea, useToast } from '@voyage/ui';
 import { useAuth } from '../../../../core/auth';
 import { useI18n } from '../../../../core/i18n';
-import { useModerateReview, useReplyToReview, type Review } from '../../data/feedback';
+import { QUALITY } from '../../data/common';
+import { useModerateReview, useReplyToReview, useReview, type Review } from '../../data/feedback';
 import { textOrNull, useSay } from '../../lib';
 import { ReviewStatusPill } from '../../parts/pills';
 import { Rating } from '../../parts/rating';
 
-export function ReviewDrawer({ review, onClose, onChanged }: { review: Review | null; onClose: () => void; onChanged: (review: Review) => void }) {
+export function ReviewDrawer({ id, known, onClose }: { id: string | null; known?: Review | null; onClose: () => void }) {
   const { t } = useI18n();
   const { can } = useAuth();
+  const queryClient = useQueryClient();
+  const found = useReview(id, known);
+  // What a move answered is shown at once; the list and the review are read again behind it.
+  const onChanged = (changed: Review) => queryClient.setQueryData([QUALITY, 'review', changed.id], changed);
   return (
-    <Drawer open={review !== null} onClose={onClose} title={review ? t('quality.feedback.review_of', { name: review.display_name }) : t('quality.feedback.review')} size="md">
-      {review ? (
-        <div className="bv-stack bv-stack--lg">
-          <DescriptionList
-            columns={2}
-            items={[
-              { label: t('common.status'), value: <ReviewStatusPill status={review.status} /> },
-              { label: t('quality.rating'), value: <Rating value={review.rating} /> },
-              { label: t('quality.feedback.shown_as'), value: review.display_name },
-              { label: t('quality.feedback.trip'), value: review.trip_label },
-              { label: t('quality.feedback.text'), value: review.body ? <p className="quality-text">{review.body}</p> : t('quality.feedback.no_text'), wide: true },
-              { label: t('quality.feedback.answered_on'), value: <DateText value={review.submitted_at} /> },
-              { label: t('quality.feedback.published_on'), value: review.published_at ? <DateText value={review.published_at} /> : null, hidden: review.published_at === null },
-              { label: t('quality.feedback.moderated_by'), value: review.moderated_by_name, hidden: !review.moderated_by_name },
-              { label: t('quality.feedback.reply'), value: review.agency_reply ? <p className="quality-text">{review.agency_reply}</p> : null, wide: true, hidden: !review.agency_reply || can('quality.write') },
-            ]}
-          />
-          {can('quality.write') ? <ReviewActions key={review.id} review={review} onChanged={onChanged} /> : null}
-        </div>
+    <Drawer open={id !== null} onClose={onClose} title={found.data ? t('quality.feedback.review_of', { name: found.data.display_name }) : t('quality.feedback.review')} size="md">
+      {id !== null ? (
+        <QueryState query={found}>
+          {(review) => (
+            <div className="bv-stack bv-stack--lg">
+              <DescriptionList
+                columns={2}
+                items={[
+                  { label: t('common.status'), value: <ReviewStatusPill status={review.status} /> },
+                  { label: t('quality.rating'), value: <Rating value={review.rating} /> },
+                  { label: t('quality.feedback.shown_as'), value: review.display_name },
+                  { label: t('quality.feedback.trip'), value: review.trip_label },
+                  { label: t('quality.feedback.text'), value: review.body ? <p className="quality-text">{review.body}</p> : t('quality.feedback.no_text'), wide: true },
+                  { label: t('quality.feedback.answered_on'), value: <DateText value={review.submitted_at} /> },
+                  { label: t('quality.feedback.published_on'), value: review.published_at ? <DateText value={review.published_at} /> : null, hidden: review.published_at === null },
+                  { label: t('quality.feedback.moderated_by'), value: review.moderated_by_name, hidden: !review.moderated_by_name },
+                  { label: t('quality.feedback.reply'), value: review.agency_reply ? <p className="quality-text">{review.agency_reply}</p> : null, wide: true, hidden: !review.agency_reply || can('quality.write') },
+                ]}
+              />
+              {can('quality.write') ? <ReviewActions key={review.id} review={review} onChanged={onChanged} /> : null}
+            </div>
+          )}
+        </QueryState>
       ) : null}
     </Drawer>
   );

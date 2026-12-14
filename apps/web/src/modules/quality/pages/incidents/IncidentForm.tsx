@@ -1,31 +1,29 @@
 // Recording an incident, or correcting one that is not closed. The links (departure, file, traveller, supplier)
 // are offered to those who may read those records; the server completes the chain traveller → file → departure.
+// The day and the time are the agency's: the form opens on the agency's clock and sends what was typed as typed,
+// so a phone set to another zone (a guide in Makkah) cannot shift the record.
 import { useState, type FormEvent } from 'react';
 import { INCIDENT_CATEGORIES, INCIDENT_SEVERITIES, type IncidentCategory, type IncidentSeverity } from '@voyage/shared';
-import { Alert, Button, DateInput, Field, FormGrid, Input, Modal, MoneyInput, Select, Textarea, enumKey, newIdempotencyKey, todayIso, useToast } from '@voyage/ui';
+import { Alert, Button, DateInput, Field, FormGrid, Input, Modal, MoneyInput, Select, Textarea, enumKey, newIdempotencyKey, useToast } from '@voyage/ui';
 import { useAuth } from '../../../../core/auth';
 import { useI18n } from '../../../../core/i18n';
 import { useBookingTravellers, useUserDirectory, type BookingChoice, type DepartureChoice, type SupplierChoice } from '../../data/common';
 import { useSaveIncident, type Incident, type IncidentInput } from '../../data/incidents';
-import { fieldProblems, joinInstant, splitInstant, textOrNull, useSay } from '../../lib';
+import { clockIn, clockOrMidnight, deviceClockDiffers, fieldProblems, textOrNull, useSay } from '../../lib';
 import { BookingPicker, DeparturePicker, SupplierPicker } from '../../parts/pickers';
 
-const FIELDS = ['category', 'severity', 'title', 'description', 'occurred_at', 'departure_id', 'booking_id', 'booking_traveller_id', 'supplier_id', 'assigned_to', 'cost_minor', 'resolution'] as const;
-
-function nowClock(): string {
-  const at = new Date();
-  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-}
+const FIELDS = ['category', 'severity', 'title', 'description', 'occurred_on', 'occurred_time', 'departure_id', 'booking_id', 'booking_traveller_id', 'supplier_id', 'assigned_to', 'cost_minor', 'resolution'] as const;
 
 export function IncidentForm({ incident, onClose, onSaved }: { incident: Incident | null; onClose: () => void; onSaved?: (incident: Incident) => void }) {
   const { t } = useI18n();
-  const { can } = useAuth();
+  const { can, agency } = useAuth();
   const toast = useToast();
   const say = useSay();
   const save = useSaveIncident();
   const users = useUserDirectory();
   const [idempotencyKey] = useState(newIdempotencyKey);
-  const started = incident ? splitInstant(incident.occurred_at) : { day: todayIso(), time: nowClock() };
+  // What the form opened on: the incident's own day and time, or now, both on the agency's clock.
+  const [started] = useState(() => (incident ? { day: incident.occurred_on, time: incident.occurred_time } : clockIn(agency.timezone)));
 
   const [category, setCategory] = useState<IncidentCategory | ''>(incident?.category ?? '');
   const [severity, setSeverity] = useState<IncidentSeverity>(incident?.severity ?? 'medium');
@@ -59,24 +57,27 @@ export function IncidentForm({ incident, onClose, onSaved }: { incident: Inciden
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const found: Record<string, string> = {};
-    const occurredAt = joinInstant(day, time);
+    const clock = clockOrMidnight(time);
     const momentTouched = incident === null || day !== started.day || time !== started.time;
+    const now = clockIn(agency.timezone);
     if (category === '') found.category = t('common.field.required');
     if (title.trim() === '') found.title = t('common.field.required');
-    if (occurredAt === null) found.occurred_at = t('common.field.invalid_date');
-    else if (momentTouched && Date.parse(occurredAt) > Date.now() + 60_000) found.occurred_at = t('quality.incidents.not_in_future');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) found.occurred_on = t('common.field.invalid_date');
+    // Days and times written this way sort like the moments they name: no zone arithmetic on the device.
+    else if (momentTouched && `${day} ${clock}` > `${now.day} ${now.time}`) found.occurred_on = t('quality.incidents.not_in_future');
     if (costInvalid) found.cost_minor = t('common.field.invalid_amount');
     if (resolved && resolution.trim() === '') found.resolution = t('quality.incidents.resolution_required');
     setErrors(found);
     setFailure('');
-    if (Object.keys(found).length > 0 || category === '' || occurredAt === null) return;
+    if (Object.keys(found).length > 0 || category === '') return;
 
     const full: IncidentInput = {
       category,
       severity,
       title: title.trim(),
       description: textOrNull(description),
-      occurred_at: occurredAt,
+      occurred_on: day,
+      occurred_time: clock,
       departure_id: departure?.id ?? null,
       booking_id: booking?.id ?? null,
       booking_traveller_id: booking && travellerId !== '' ? travellerId : null,
@@ -100,13 +101,15 @@ export function IncidentForm({ incident, onClose, onSaved }: { incident: Inciden
       save.mutate({ input: full, idempotencyKey }, done);
       return;
     }
-    // Only what changed is sent: the moment it happened stays exact when it was not touched.
+    // Only what changed is sent: the moment it happened stays exact when it was not touched, and the server keeps
+    // the half (day or time) that is not sent.
     const patch: Partial<IncidentInput> = {};
     if (full.category !== incident.category) patch.category = full.category;
     if (full.severity !== incident.severity) patch.severity = full.severity;
     if (full.title !== incident.title) patch.title = full.title;
     if (full.description !== incident.description) patch.description = full.description;
-    if (momentTouched) patch.occurred_at = full.occurred_at;
+    if (day !== started.day) patch.occurred_on = full.occurred_on;
+    if (time !== started.time) patch.occurred_time = full.occurred_time;
     if (full.departure_id !== incident.departure_id) patch.departure_id = full.departure_id;
     if (full.booking_id !== incident.booking_id) patch.booking_id = full.booking_id;
     if (full.booking_traveller_id !== incident.booking_traveller_id) patch.booking_traveller_id = full.booking_traveller_id;
@@ -170,11 +173,11 @@ export function IncidentForm({ incident, onClose, onSaved }: { incident: Inciden
               options={INCIDENT_SEVERITIES.map((value) => ({ value, label: t(enumKey('incident_severity', value)) }))}
             />
           </Field>
-          <Field label={t('quality.incidents.occurred_day')} error={errors.occurred_at} required>
-            <DateInput value={day} max={incident === null ? todayIso() : undefined} onChange={(value) => { setDay(value); clear('occurred_at'); }} />
+          <Field label={t('quality.incidents.occurred_day')} error={errors.occurred_on} required>
+            <DateInput value={day} max={incident === null ? clockIn(agency.timezone).day : undefined} onChange={(value) => { setDay(value); clear('occurred_on'); }} />
           </Field>
-          <Field label={t('quality.incidents.occurred_time')}>
-            <Input type="time" value={time} dir="ltr" onValueChange={(value) => { setTime(value); clear('occurred_at'); }} />
+          <Field label={t('quality.incidents.occurred_time')} error={errors.occurred_time} hint={deviceClockDiffers(agency.timezone) ? t('quality.incidents.agency_clock', { zone: agency.timezone }) : undefined}>
+            <Input type="time" value={time} dir="ltr" onValueChange={(value) => { setTime(value); clear('occurred_on'); clear('occurred_time'); }} />
           </Field>
           <Field label={t('common.description')} error={errors.description} span="full">
             <Textarea value={description} rows={3} maxLength={4000} onValueChange={(value) => { setDescription(value); clear('description'); }} />

@@ -1,5 +1,5 @@
-// What the quality screens share: failures said in words, field problems of a 400, optional text, and the moment
-// an incident happened typed as a day and a time.
+// What the quality screens share: failures said in words, field problems of a 400, optional text, and the agency's
+// clock: an incident happened at a day and a time as the agency reads them, whatever zone the device is set to.
 import { useCallback } from 'react';
 import { ApiError, formatDate, type Lang, type Translate, type TranslateVars } from '@voyage/ui';
 import { useI18n } from '../../core/i18n';
@@ -51,17 +51,32 @@ export function textOrNull(text: string): string | null {
 }
 
 const pad = (value: number) => String(value).padStart(2, '0');
+const CLOCK = /^\d{2}:\d{2}$/;
 
-/** An instant shown in the fields of a form: its day and its hh:mm, on this device's clock. */
-export function splitInstant(iso: string): { day: string; time: string } {
-  const at = new Date(iso);
+/** A time typed in a form as the hh:mm the server takes; nothing typed reads as the start of the day. */
+export function clockOrMidnight(time: string): string {
+  return CLOCK.test(time) ? time : '00:00';
+}
+
+/**
+ * The day and the hh:mm an instant has on the clock of a time zone (the agency's). A zone this device does not know
+ * falls back on the device's own clock: the form still opens, and the server checks what it is sent.
+ */
+export function clockIn(zone: string, at: Date = new Date()): { day: string; time: string } {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at);
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((one) => one.type === type)?.value ?? '';
+    const day = `${part('year')}-${part('month')}-${part('day')}`;
+    const time = `${part('hour')}:${part('minute')}`;
+    if (ISO_DAY.test(day) && CLOCK.test(time)) return { day, time };
+  } catch {
+    // An unknown zone name: the device's clock below.
+  }
   return { day: `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`, time: `${pad(at.getHours())}:${pad(at.getMinutes())}` };
 }
 
-/** A day and an hh:mm typed on this device, as the instant the server takes (null when the day is missing or wrong). */
-export function joinInstant(day: string, time: string): string | null {
-  if (!ISO_DAY.test(day)) return null;
-  const clock = /^\d{2}:\d{2}$/.test(time) ? time : '00:00';
-  const at = new Date(`${day}T${clock}:00`);
-  return Number.isNaN(at.getTime()) ? null : at.toISOString();
+/** Whether this device's clock shows another time than the zone's: the form then says whose clock its fields are on. */
+export function deviceClockDiffers(zone: string, at: Date = new Date()): boolean {
+  const there = clockIn(zone, at);
+  return there.day !== `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}` || there.time !== `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }

@@ -402,7 +402,6 @@ describe('settings: /users', () => {
     expect(patched.status).toBe(200);
     expect(patched.body).toMatchObject({ full_name: 'Salma Bennani Alaoui', phone: '0662000000', locale: 'ar', branch_id: a.branchId });
     expect((await journal(a, 'user.updated', user.id))[0].detail.changed.sort()).toEqual(['branch_id', 'full_name', 'locale', 'phone']);
-    expect((await a.api.patch(`/users/${user.id}`, { email: 'autre@example.test' })).status).toBe(400);
     expect((await a.api.patch(`/users/${user.id}`, { branch_id: '6f0e2d0e-6a3a-4b53-9d0e-3c7f2f4a1b11' })).status).toBe(404);
 
     expect((await user.api.get('/auth/me')).status).toBe(200);
@@ -418,6 +417,42 @@ describe('settings: /users', () => {
     expect(on.body.is_active).toBe(true);
     expect(await journal(a, 'user.activated', user.id)).toHaveLength(1);
     expect((await (await signIn(a.app, user.email, user.password)).get('/auth/me')).status).toBe(200);
+  });
+
+  it('changes the address a user signs in with, and keeps both addresses in the journal', async () => {
+    const user = await createUser(a, a.api, [{ role_id: roles.viewer }]);
+    const next = `${uniq('next')}@example.test`;
+    const changed = await a.api.patch(`/users/${user.id}`, { email: `  ${next.toUpperCase()} ` });
+    expect(changed.status).toBe(200);
+    expect(changed.body.email).toBe(next);
+    const lines = await journal(a, 'user.email_changed', user.id);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].detail).toEqual({ from: user.email, to: next });
+    expect(lines[0].summary).toContain(user.email);
+    expect(lines[0].summary).toContain(next);
+    // The address is not one of the profile fields: no second line says the profile changed.
+    expect(await journal(a, 'user.updated', user.id)).toHaveLength(0);
+
+    // The password stays. The session that was open goes on; the next sign-in uses the new address only.
+    expect((await user.api.get('/auth/me')).status).toBe(200);
+    await expect(signIn(a.app, user.email, user.password)).rejects.toThrow(/sign-in failed/);
+    expect((await (await signIn(a.app, next, user.password)).get('/auth/me')).status).toBe(200);
+
+    // The same address again changes nothing and writes nothing.
+    expect((await a.api.patch(`/users/${user.id}`, { email: next })).status).toBe(200);
+    expect(await journal(a, 'user.email_changed', user.id)).toHaveLength(1);
+
+    // An address already used, in this agency or another, is refused as at creation, without saying where.
+    const other = await makeAgency();
+    for (const taken of [a.ownerEmail, other.ownerEmail]) {
+      const res = await a.api.patch(`/users/${user.id}`, { email: taken });
+      expect(res.status, taken).toBe(409);
+      expect(res.body.error.code).toBe('duplicate');
+      expect(res.body.error.details.field).toBe('email');
+      expect(JSON.stringify(res.body)).not.toContain(other.agencyId);
+    }
+    expect((await a.api.patch(`/users/${user.id}`, { email: 'pas-une-adresse' })).status).toBe(400);
+    expect((await a.api.get(`/users/${user.id}`)).body.email).toBe(next);
   });
 
   it('resets a password: new temporary password, every session ended', async () => {
@@ -541,6 +576,7 @@ describe('settings: /users', () => {
     for (const res of [
       await director.api.post(`/users/${a.ownerId}/reset-password`),
       await director.api.patch(`/users/${a.ownerId}`, { is_active: false }),
+      await director.api.patch(`/users/${a.ownerId}`, { email: `${uniq('taken')}@example.test` }),
       await director.api.put(`/users/${a.ownerId}/roles`, { roles: [] }),
       await director.api.post(`/users/${a.ownerId}/revoke-sessions`),
     ]) {
@@ -752,6 +788,37 @@ describe('settings: /audit-log', () => {
 
     expect((await a.api.get('/audit-log?entity_id=pas-un-id')).status).toBe(400);
     expect((await a.api.get('/audit-log?from=hier')).status).toBe(400);
+  });
+
+  it('answers each line with its label in three languages, and the list of actions', async () => {
+    const a = await makeAgency();
+    await a.api.post('/branches', { code: 'FES', name: 'Fès' });
+    const lines = await a.api.get('/audit-log?action=branch.created');
+    expect(lines.body.items).toHaveLength(1);
+    expect(lines.body.items[0].action).toBe('branch.created');
+    expect(lines.body.items[0].action_label).toEqual({ fr: 'Succursale créée', ar: 'إنشاء فرع', en: 'Branch created' });
+
+    // A line whose action this version does not write still reads: its label is null and the code is shown as is.
+    await a.tenant((db) => db.exec(`INSERT INTO audit_log (agency_id, action, entity_type, summary) VALUES ($1, 'legacy.thing_done', 'legacy', 'Ancienne ligne')`, [a.agencyId]));
+    const old = await a.api.get('/audit-log?action=legacy.');
+    expect(old.body.items).toHaveLength(1);
+    expect(old.body.items[0].action_label).toBeNull();
+
+    const actions = await a.api.get('/audit-log/actions');
+    expect(actions.status).toBe(200);
+    expect(actions.body.total).toBe(actions.body.items.length);
+    const codes: string[] = actions.body.items.map((item: any) => item.action);
+    expect(codes).toEqual([...codes].sort());
+    expect(new Set(codes).size).toBe(codes.length);
+    for (const known of ['auth.login', 'booking.confirmed', 'departure.reopened', 'payment.instrument_bounced', 'platform.account_suspended', 'user.email_changed']) expect(codes).toContain(known);
+    for (const item of actions.body.items) expect(item.label.fr && item.label.ar && item.label.en, item.action).toBeTruthy();
+    expect(actions.body.items.find((item: any) => item.action === 'booking.confirmed').label).toEqual({ fr: 'Dossier confirmé', ar: 'تأكيد ملف حجز', en: 'Booking confirmed' });
+
+    // The list is read with the journal: same right.
+    const agent = await a.userWithRole('sales_agent');
+    expect((await agent.api.get('/audit-log/actions')).status).toBe(403);
+    expect((await (await a.userWithRole('viewer')).api.get('/audit-log/actions')).status).toBe(200);
+    expect((await makeClient(a.app).get('/audit-log/actions')).status).toBe(401);
   });
 
   it('needs audit.read and never shows another agency', async () => {

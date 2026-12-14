@@ -1,14 +1,14 @@
 // /visa — the visa follow-up across departures: for each departure being prepared or on the way, how many requests are
-// still to prepare, sent, granted or refused against its deadline; and every visa case of the agency in one searchable
-// list (also the visas sold without a departure). The tab lives in the address (?tab=cases).
+// still to prepare, sent, granted or refused against its deadline (one answer of the visa module, counted on the
+// agency's day); and every visa case of the agency in one searchable list (also the visas sold without a departure).
+// The tab lives in the address (?tab=cases).
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { DEPARTURE_KINDS, VISA_STATUSES, type DepartureKind, type VisaStatus } from '@voyage/shared';
-import { Card, DateText, EmptyState, Field, PageHeader, Pagination, QueryState, SearchInput, Select, Skeleton, StatusPill, TabPanel, Table, Tabs, enumKey, formatDate, todayIso, useI18n, type Column } from '@voyage/ui';
-import { useAuth } from '../../core/auth';
+import { Card, DateText, EmptyState, Field, PageHeader, Pagination, QueryState, SearchInput, Select, StatusPill, TabPanel, Table, Tabs, enumKey, formatDate, useDebounced, useI18n, type Column, type Lang } from '@voyage/ui';
 import { usePageTitle } from '../../core/title';
 import { CaseDrawer } from './CaseDrawer';
-import { VISA_KINDS, useDepartureVisas, useVisaCases, useVisaDepartures, type DepartureRow, type VisaCase, type VisaKind } from './data';
+import { VISA_KINDS, useVisaCases, useVisaProgress, type ProgressRow, type VisaCase, type VisaKind } from './data';
 import { deadlineTone, travellerName } from './lib';
 import { CaseStatus } from './parts';
 import './visa.css';
@@ -18,28 +18,24 @@ const PAGE_SIZE = 25;
 
 export function VisaOverviewPage() {
   const { t } = useI18n();
-  const { can } = useAuth();
   const [params, setParams] = useSearchParams();
-  // The departures come from the departures module: without the right to read them, the list of cases is the page.
-  const seesDepartures = can('departures.read');
-  const tab: Tab = seesDepartures && params.get('tab') !== 'cases' ? 'departures' : 'cases';
+  // Both tabs are the visa module's own: the right to read visas is enough for either.
+  const tab: Tab = params.get('tab') === 'cases' ? 'cases' : 'departures';
   usePageTitle(t('visa.title'));
 
   return (
     <>
       <PageHeader title={t('visa.title')} subtitle={t('visa.subtitle')}>
-        {seesDepartures ? (
-          <Tabs<Tab>
-            aria-label={t('visa.title')}
-            idBase="visa"
-            value={tab}
-            onChange={(next) => setParams(next === 'cases' ? new URLSearchParams({ tab: 'cases' }) : new URLSearchParams(), { replace: true })}
-            tabs={[
-              { id: 'departures', label: t('visa.tab.departures'), icon: 'departure' },
-              { id: 'cases', label: t('visa.tab.cases'), icon: 'visa' },
-            ]}
-          />
-        ) : null}
+        <Tabs<Tab>
+          aria-label={t('visa.title')}
+          idBase="visa"
+          value={tab}
+          onChange={(next) => setParams(next === 'cases' ? new URLSearchParams({ tab: 'cases' }) : new URLSearchParams(), { replace: true })}
+          tabs={[
+            { id: 'departures', label: t('visa.tab.departures'), icon: 'departure' },
+            { id: 'cases', label: t('visa.tab.cases'), icon: 'visa' },
+          ]}
+        />
       </PageHeader>
       <TabPanel idBase="visa" id="departures" value={tab}>
         <DeparturesTab />
@@ -58,34 +54,35 @@ function DeparturesTab() {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<DepartureKind | ''>('');
   const [offset, setOffset] = useState(0);
-  const departures = useVisaDepartures({ q, kind, from: '', limit: PAGE_SIZE, offset });
+  const search = useDebounced(q, 300).trim();
+  const progress = useVisaProgress({ q: search, kind, limit: PAGE_SIZE, offset });
 
-  const columns: Column<DepartureRow>[] = [
+  const columns: Column<ProgressRow>[] = [
     {
       key: 'title',
       header: t('visa.col.departure'),
       primary: true,
-      render: (row) => (
+      render: ({ departure }) => (
         <span className="visa-person">
-          <span className="visa-person__name">{row.title}</span>
+          <span className="visa-person__name">{lang === 'ar' && departure.title_ar ? departure.title_ar : departure.title}</span>
           <span className="bv-muted">
-            <span dir="ltr">{row.code}</span> · {t(enumKey('departure_kind', row.kind))} · {t(enumKey('departure_status', row.status))}
+            <span dir="ltr">{departure.code}</span> · {t(enumKey('departure_kind', departure.kind))} · {t(enumKey('departure_status', departure.status))}
           </span>
         </span>
       ),
     },
-    { key: 'departs_on', header: t('visa.col.leaves'), render: (row) => <DateText value={row.departs_on} /> },
+    { key: 'departs_on', header: t('visa.col.leaves'), render: ({ departure }) => <DateText value={departure.departs_on} /> },
     {
       key: 'visa_deadline',
       header: t('visa.col.deadline'),
-      render: (row) =>
-        row.visa_deadline ? (
-          <DeadlinePill deadline={row.visa_deadline} lang={lang} />
+      render: ({ departure }) =>
+        departure.visa_deadline !== null && departure.days_to_visa_deadline !== null ? (
+          <DeadlinePill deadline={departure.visa_deadline} days={departure.days_to_visa_deadline} lang={lang} />
         ) : (
           <span className="bv-muted">{t('visa.no_deadline')}</span>
         ),
     },
-    { key: 'progress', header: t('visa.col.progress'), render: (row) => <DepartureProgress id={row.id} /> },
+    { key: 'progress', header: t('visa.col.progress'), render: (row) => <DepartureProgress row={row} /> },
   ];
 
   return (
@@ -115,8 +112,8 @@ function DeparturesTab() {
         </Field>
       </div>
       <QueryState
-        query={departures}
-        isEmpty={(list) => list.total === 0 && q === '' && kind === ''}
+        query={progress}
+        isEmpty={(list) => list.total === 0 && search === '' && kind === ''}
         empty={<EmptyState icon="departure" title={t('visa.departures.empty')} description={t('visa.departures.empty_hint')} />}
       >
         {(list) => (
@@ -125,9 +122,9 @@ function DeparturesTab() {
               caption={t('visa.tab.departures')}
               columns={columns}
               rows={list.items}
-              rowKey={(row) => row.id}
-              loading={departures.isFetching}
-              onRowClick={(row) => navigate(`/visa/${row.id}`)}
+              rowKey={(row) => row.departure.id}
+              loading={progress.isFetching}
+              onRowClick={(row) => navigate(`/visa/${row.departure.id}`)}
               empty={<EmptyState compact icon="search" title={t('visa.no_match')} />}
             />
           </Card>
@@ -137,9 +134,9 @@ function DeparturesTab() {
   );
 }
 
-function DeadlinePill({ deadline, lang }: { deadline: string; lang: 'fr' | 'ar' | 'en' }) {
+/** The deadline and how far it is, as the server counted it on the agency's day (the device's clock has no say). */
+function DeadlinePill({ deadline, days, lang }: { deadline: string; days: number; lang: Lang }) {
   const { t } = useI18n();
-  const days = Math.round((Date.parse(`${deadline}T00:00:00Z`) - Date.parse(`${todayIso()}T00:00:00Z`)) / 86_400_000);
   return (
     <span className="visa-cell">
       <DateText value={deadline} />
@@ -151,14 +148,12 @@ function DeadlinePill({ deadline, lang }: { deadline: string; lang: 'fr' | 'ar' 
   );
 }
 
-/** One departure's requests by stage, read from its visa board (shared with /visa/:id through the query cache). */
-function DepartureProgress({ id }: { id: string }) {
+/** One departure's requests by stage, as the list answered them. */
+function DepartureProgress({ row }: { row: ProgressRow }) {
   const { t } = useI18n();
-  const board = useDepartureVisas(id);
-  if (board.isPending) return <Skeleton width="12rem" />;
-  if (board.isError || !board.data) return <span className="bv-muted">{t('visa.progress_failed')}</span>;
-  const { counts, total, travellers_without_case: withoutCase } = board.data;
-  if (total === 0 && withoutCase === 0) return <span className="bv-muted">{t('visa.progress.none')}</span>;
+  const { counts, total, travellers_without_case: withoutCase, chain } = row;
+  const chainBroken = chain !== null && !chain.ok;
+  if (total === 0 && withoutCase === 0 && !chainBroken) return <span className="bv-muted">{t('visa.progress.none')}</span>;
   const preparing = counts.not_started + counts.documents_pending + counts.ready_to_submit;
   return (
     <span className="visa-progress">
@@ -167,7 +162,7 @@ function DepartureProgress({ id }: { id: string }) {
       {counts.approved > 0 ? <StatusPill tone="ok" icon="verified">{t('visa.progress.approved', { count: counts.approved })}</StatusPill> : null}
       {counts.rejected > 0 ? <StatusPill tone="danger" icon="block">{t('visa.progress.rejected', { count: counts.rejected })}</StatusPill> : null}
       {withoutCase > 0 ? <StatusPill tone="warn" icon="warning">{t('visa.progress.without_case', { count: withoutCase })}</StatusPill> : null}
-      {board.data.chain && !board.data.chain.ok ? <StatusPill tone="danger" icon="shield-alert">{t('visa.chain.short')}</StatusPill> : null}
+      {chainBroken ? <StatusPill tone="danger" icon="shield-alert">{t('visa.chain.short')}</StatusPill> : null}
     </span>
   );
 }

@@ -1,11 +1,12 @@
 // /settings/journal: the agency's journal of who did what, newest first. Read-only (the database refuses changes to it).
 // Every filter lives in the address, so another screen can link to the lines of one record (?entity_type=&entity_id=).
+// An action reads in the reader's language (the server words it); its code stays beneath, for whoever reports a problem.
 import { useState } from 'react';
 import { Alert, Button, Card, DateInput, DateText, DescriptionList, EmptyState, Field, Modal, PageHeader, Pagination, QueryState, SearchInput, Select, Table, type Column } from '@voyage/ui';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
-import { useEveryUser, useJournal, type JournalEntry } from './data';
-import { DESK, Ltr, SettingsNav } from './parts';
+import { useEveryUser, useJournal, useJournalActions, type JournalEntry } from './data';
+import { DESK, Ltr, SettingsNav, labelOf } from './parts';
 import { PAGE_SIZES, useListUrl } from './url';
 import './settings.css';
 
@@ -47,22 +48,29 @@ const areaOf = (action: string): Area | undefined => AREAS.find((area) => action
 const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 export function JournalPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const url = useListUrl(FILTERS);
   const { values } = url;
   const people = useEveryUser();
+  const catalogue = useJournalActions();
   const [opened, setOpened] = useState<JournalEntry | null>(null);
   usePageTitle(t('settings.journal.title'));
 
-  const area = AREAS.find((one) => prefixOf(one) === values.action) ?? '';
+  // The address holds either an area ("booking.") or one action of it ("booking.confirmed"): the server keeps the actions
+  // that start with it, and no action's code starts another's.
+  const area = areaOf(values.action) ?? '';
+  const actions = area === '' ? [] : (catalogue.data ?? []).filter((one) => one.action.startsWith(prefixOf(area)));
+  const action = actions.some((one) => one.action === values.action) ? values.action : '';
   const from = isDay(values.from) ? values.from : '';
   const to = isDay(values.to) ? values.to : '';
   const journal = useJournal({ q: values.q, user_id: values.user_id, action: values.action, entity_type: values.entity_type, entity_id: values.entity_id, from, to, limit: url.limit, offset: url.offset });
   const filtered = url.count(FILTERS) > 0;
-  const areaName = (action: string) => {
-    const found = areaOf(action);
+  const areaName = (code: string) => {
+    const found = areaOf(code);
     return found ? t(`settings.journal.area.${found}`) : null;
   };
+  /** What the action is called: the server's wording, or its area for a line an older version wrote. */
+  const actionName = (entry: JournalEntry) => (entry.action_label ? labelOf(entry.action_label, lang) : areaName(entry.action));
 
   const columns: Column<JournalEntry>[] = [
     { key: 'at', header: t('settings.journal.at'), primary: true, render: (entry) => <DateText value={entry.at} format="datetime" /> },
@@ -72,7 +80,7 @@ export function JournalPage() {
       header: t('settings.journal.action'),
       render: (entry) => (
         <span className="settings-name">
-          {areaName(entry.action) ? <span>{areaName(entry.action)}</span> : null}
+          {actionName(entry) ? <span>{actionName(entry)}</span> : null}
           <span className="settings-name__sub">
             <Ltr>{entry.action}</Ltr>
           </span>
@@ -106,6 +114,16 @@ export function JournalPage() {
               options={AREAS.map((one) => ({ value: one, label: t(`settings.journal.area.${one}`) }))}
             />
           </Field>
+          {area !== '' && actions.length > 0 ? (
+            <Field label={t('settings.journal.action')}>
+              <Select
+                value={action}
+                onChange={(chosen) => url.set({ action: chosen === '' ? prefixOf(area) : chosen })}
+                placeholder={t('settings.journal.all_actions')}
+                options={actions.map((one) => ({ value: one.action, label: labelOf(one.label, lang) }))}
+              />
+            </Field>
+          ) : null}
           <Field label={t('settings.journal.from')}>
             <DateInput value={from} max={to || undefined} onChange={(day) => url.set({ from: day })} />
           </Field>
@@ -145,13 +163,13 @@ export function JournalPage() {
         )}
       </QueryState>
 
-      {opened ? <EntryDetail entry={opened} areaName={areaName(opened.action)} onClose={() => setOpened(null)} /> : null}
+      {opened ? <EntryDetail entry={opened} actionName={actionName(opened)} onClose={() => setOpened(null)} /> : null}
     </>
   );
 }
 
 /** One line in full: what the table leaves out (the record, the address it came from, what was recorded with it). */
-function EntryDetail({ entry, areaName, onClose }: { entry: JournalEntry; areaName: string | null; onClose: () => void }) {
+function EntryDetail({ entry, actionName, onClose }: { entry: JournalEntry; actionName: string | null; onClose: () => void }) {
   const { t } = useI18n();
   const hasDetail = entry.detail !== null && entry.detail !== undefined && !(typeof entry.detail === 'object' && Object.keys(entry.detail as object).length === 0);
   return (
@@ -165,8 +183,10 @@ function EntryDetail({ entry, areaName, onClose }: { entry: JournalEntry; areaNa
               label: t('settings.journal.action'),
               value: (
                 <span className="settings-name">
-                  {areaName ? <span>{areaName}</span> : null}
-                  <Ltr>{entry.action}</Ltr>
+                  {actionName ? <span>{actionName}</span> : null}
+                  <span className="settings-name__sub">
+                    <Ltr>{entry.action}</Ltr>
+                  </span>
                 </span>
               ),
             },

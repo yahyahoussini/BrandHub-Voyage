@@ -129,6 +129,19 @@ export function useReviews(filters: ReviewFilters) {
   });
 }
 
+/**
+ * One review, for the drawer. Opened from the list, its line is shown at once while the server's answer comes;
+ * opened from a link (a to-do line, an answer's drawer), only the id is known.
+ */
+export function useReview(id: string | null, known?: Review | null) {
+  return useQuery({
+    queryKey: [QUALITY, 'review', id],
+    queryFn: ({ signal }) => api.get<Review>(`/reviews/${id}`, { signal }),
+    enabled: id !== null,
+    placeholderData: known && known.id === id ? known : undefined,
+  });
+}
+
 export function useModerateReview() {
   const queryClient = useQueryClient();
   return useMutation({

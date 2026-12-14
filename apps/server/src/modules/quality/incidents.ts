@@ -3,8 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { INCIDENT_CATEGORIES, INCIDENT_SEVERITIES } from '@voyage/shared';
 import type { Row } from '../../core/db';
-import { notFound, ruleViolation } from '../../core/errors';
-import { type Ctx, route, zDateTime, zId, zIdParams, zListQuery, zMoney, zOptText, zQueryBool } from '../../core/http';
+import { badRequest, notFound, ruleViolation } from '../../core/errors';
+import { type Ctx, route, zDate, zDateTime, zId, zIdParams, zListQuery, zMoney, zOptText, zQueryBool } from '../../core/http';
 import { nextRef } from '../../domain/sequence';
 import { raiseWorkItem, resolveWorkItems } from '../../domain/work-items';
 import { INCIDENT_STATUSES, type IncidentStatus, likePattern } from './shared';
@@ -19,11 +19,14 @@ const TRANSITIONS: Record<IncidentStatus, IncidentStatus[]> = {
   closed: [],
 };
 
+// occurred_on and occurred_time are occurred_at read on the agency's clock: what the person who was there would say.
 const INCIDENT_SELECT = `
-  SELECT i.*, d.code AS departure_code, d.title AS departure_title, b.ref AS booking_ref, s.name AS supplier_name,
+  SELECT i.*, to_char(i.occurred_at AT TIME ZONE a.timezone, 'YYYY-MM-DD') AS occurred_on,
+         to_char(i.occurred_at AT TIME ZONE a.timezone, 'HH24:MI') AS occurred_time, d.code AS departure_code, d.title AS departure_title, b.ref AS booking_ref, s.name AS supplier_name,
          nullif(btrim(coalesce(tp.first_name, '') || ' ' || coalesce(tp.last_name, '')), '') AS traveller_name,
          ua.full_name AS assigned_to_name, ur.full_name AS reported_by_name
   FROM incident i
+  JOIN agency a ON a.id = i.agency_id
   LEFT JOIN departure d ON d.id = i.departure_id
   LEFT JOIN booking b ON b.id = i.booking_id
   LEFT JOIN supplier s ON s.id = i.supplier_id
@@ -31,6 +34,8 @@ const INCIDENT_SELECT = `
   LEFT JOIN person tp ON tp.id = bt.person_id
   LEFT JOIN app_user ua ON ua.id = i.assigned_to
   LEFT JOIN app_user ur ON ur.id = i.reported_by`;
+
+const zClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Expected a time as HH:MM');
 
 const incidentFields = {
   category: z.enum(INCIDENT_CATEGORIES),
@@ -42,12 +47,47 @@ const incidentFields = {
   booking_traveller_id: zId.nullish(),
   supplier_id: zId.nullish(),
   occurred_at: zDateTime,
+  /** The day and the time on the agency's clock, in place of occurred_at. */
+  occurred_on: zDate,
+  occurred_time: zClockTime,
   assigned_to: zId.nullish(),
   cost_minor: zMoney.nullish(),
 };
 
-const createBody = z.strictObject({ ...incidentFields, severity: incidentFields.severity.default('medium'), occurred_at: zDateTime.optional() });
+const createBody = z.strictObject({
+  ...incidentFields,
+  severity: incidentFields.severity.default('medium'),
+  occurred_at: zDateTime.optional(),
+  occurred_on: zDate.optional(),
+  occurred_time: zClockTime.optional(),
+});
 const patchBody = z.strictObject({ ...incidentFields, resolution: zOptText }).partial();
+
+interface Moment {
+  occurred_at?: string;
+  occurred_on?: string;
+  occurred_time?: string;
+}
+
+/**
+ * When it happened, as one instant. A screen sends the day and the time the way the agency reads them (occurred_on,
+ * occurred_time): the server places them in the agency's time zone, so a phone set to another zone cannot shift the
+ * record. A program may send the exact instant instead (occurred_at). Sending both would leave two answers.
+ * `known` is the instant already on record: the half that is not sent is kept from it. A new incident with a day and
+ * no time is filed at 00:00; with a time and no day, today.
+ */
+async function occurredAt(ctx: Ctx, body: Moment, known: Date | null): Promise<Date | string | undefined> {
+  if (body.occurred_on === undefined && body.occurred_time === undefined) return body.occurred_at;
+  if (body.occurred_at !== undefined) throw badRequest('Send occurred_at, or occurred_on with occurred_time, not both', { field: 'occurred_at' });
+  const time = body.occurred_time ?? (known ? null : '00:00');
+  const row = await ctx.db.one<{ at: Date }>(
+    `SELECT ((coalesce($2::date, ($4::timestamptz AT TIME ZONE timezone)::date) + coalesce($3::time, ($4::timestamptz AT TIME ZONE timezone)::time)) AT TIME ZONE timezone) AS at
+     FROM agency WHERE id = $1`,
+    [ctx.agencyId, body.occurred_on ?? null, time, known ?? ctx.now],
+    'Agency',
+  );
+  return row.at;
+}
 
 interface Links {
   departure_id: string | null;
@@ -177,7 +217,7 @@ export function registerIncidentRoutes(app: FastifyInstance): void {
         severity: body.severity,
         title: body.title,
         description: body.description ?? null,
-        occurred_at: body.occurred_at,
+        occurred_at: await occurredAt(ctx, body, null),
         cost_minor: body.cost_minor ?? null,
         reported_by: ctx.userId,
       });
@@ -218,7 +258,7 @@ export function registerIncidentRoutes(app: FastifyInstance): void {
           severity: body.severity,
           title: body.title,
           description: body.description,
-          occurred_at: body.occurred_at,
+          occurred_at: await occurredAt(ctx, body, current.occurred_at),
           cost_minor: body.cost_minor,
           resolution: body.resolution,
         },

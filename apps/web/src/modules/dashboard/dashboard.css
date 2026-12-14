@@ -55,3 +55,13 @@
   gap: var(--bv-space-3);
   inline-size: 100%;
 }
+
+/* The balances page: a file with its customer under it, and a late amount with how late it is. */
+.dashboard-balance__file,
+.dashboard-balance__late {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-inline-size: 0;
+}

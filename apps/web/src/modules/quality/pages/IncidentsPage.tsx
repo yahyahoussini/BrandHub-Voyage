@@ -3,12 +3,13 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { INCIDENT_CATEGORIES, INCIDENT_SEVERITIES, type IncidentCategory, type IncidentSeverity } from '@voyage/shared';
-import { Button, Card, DateText, EmptyState, Field, PageHeader, Pagination, QueryState, SearchInput, Segmented, Select, Table, enumKey, type Column } from '@voyage/ui';
+import { Button, Card, EmptyState, Field, PageHeader, Pagination, QueryState, SearchInput, Segmented, Select, Table, enumKey, type Column } from '@voyage/ui';
 import { useAuth } from '../../../core/auth';
 import { useI18n } from '../../../core/i18n';
 import { usePageTitle } from '../../../core/title';
 import { useUserDirectory } from '../data/common';
 import { INCIDENT_STATUSES, useIncidents, type Incident, type IncidentFilters, type IncidentStatus } from '../data/incidents';
+import { IncidentMoment } from '../parts/moment';
 import { IncidentStatusPill, SeverityPill } from '../parts/pills';
 import { DepartureFilter } from '../parts/pickers';
 import { IncidentDrawer } from './incidents/IncidentDrawer';
@@ -54,7 +55,7 @@ export function IncidentsPage() {
   const filtered = filters.q !== '' || filters.status !== '' || filters.severity !== '' || filters.category !== '' || filters.assigned_to !== '' || departureId !== '';
 
   const columns: Column<Incident>[] = [
-    { key: 'occurred_at', header: t('quality.incidents.occurred_at'), render: (incident) => <DateText value={incident.occurred_at} format="datetime" /> },
+    { key: 'occurred_at', header: t('quality.incidents.occurred_at'), render: (incident) => <IncidentMoment day={incident.occurred_on} time={incident.occurred_time} /> },
     {
       key: 'title',
       header: t('quality.incidents.incident'),

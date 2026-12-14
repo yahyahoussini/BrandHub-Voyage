@@ -232,6 +232,77 @@ describe('reports', () => {
     expect(csv[5]).toBe('Total;;;;;;;MAD;;;75000,00;32200,00;5400,00;15200,00;5000,00;17200,00;;');
   });
 
+  it('opens the same balances to whoever collects payments, searched and cut into pages', async () => {
+    const report = (await a.api.get('/reports/customer-balances')).body;
+    const page = await a.api.get('/customer-balances');
+    expect(page.status).toBe(200);
+    // One reading behind the report and the page: the same lines in the same order, the same sums, the same day.
+    expect(page.body).toEqual({ as_of: report.as_of, items: report.items, total: 4, totals: report.totals });
+    const refs = async (query: string, api = a.api): Promise<string[]> => {
+      const res = await api.get(`/customer-balances${query}`);
+      expect(res.status, query).toBe(200);
+      return res.body.items.map((r: any) => r.ref);
+    };
+
+    // A sales agent and a cashier hold payments.read, not reports.read: the page is theirs, the report is not.
+    const cashier = await a.userWithRole('cashier');
+    expect(await refs('', agent.api)).toEqual([b3.booking.ref, b1.booking.ref, b6.booking.ref, b2.booking.ref]);
+    expect(await refs('', cashier.api)).toHaveLength(4);
+    expect((await agent.api.get('/reports/customer-balances')).status).toBe(403);
+    expect((await cashier.api.get('/reports/customer-balances')).status).toBe(403);
+    // Someone who reads neither payments nor reports does not see what customers owe.
+    const operations = await a.userWithRole('operations');
+    expect((await operations.api.get('/customer-balances')).status).toBe(403);
+    expect((await makeClient(a.app).get('/customer-balances')).status).toBe(401);
+
+    // By seller, by departure, by branch.
+    const mine = await a.api.get(`/customer-balances?sales_user_id=${agent.userId}`);
+    expect(mine.body.items.map((r: any) => [r.ref, r.sales_user_name, r.customer_name])).toEqual([[b2.booking.ref, 'Test sales_agent', 'Driss Kettani']]);
+    expect(mine.body.total).toBe(1);
+    expect(mine.body.totals).toEqual([
+      { currency: 'MAD', files: 1, balance_minor: 1_220_000, not_due_minor: 1_220_000, late_1_7_minor: 0, late_8_30_minor: 0, late_31_60_minor: 0, late_over_60_minor: 0, late_minor: 0 },
+    ]);
+    expect(await refs(`?sales_user_id=${a.ownerId}`)).toEqual([b3.booking.ref, b1.booking.ref, b6.booking.ref]);
+    expect(await refs(`?departure_id=${dep.departure.id}`)).toEqual([b3.booking.ref, b1.booking.ref, b2.booking.ref]);
+    expect(await refs(`?branch_id=${fes.id}`)).toEqual([b6.booking.ref]);
+
+    // By file reference, customer name, phone or departure code, whatever the case.
+    expect(await refs('?q=amrani')).toEqual([b1.booking.ref]);
+    expect(await refs('?q=KHADIJA%20am')).toEqual([b1.booking.ref]);
+    expect(await refs('?q=0661000001')).toEqual([b1.booking.ref]);
+    expect(await refs(`?q=${encodeURIComponent(b6.booking.ref.toLowerCase())}`)).toEqual([b6.booking.ref]);
+    expect(await refs(`?q=${encodeURIComponent(dep.departure.code.toLowerCase())}`)).toEqual([b3.booking.ref, b1.booking.ref, b2.booking.ref]);
+    expect(await refs('?q=100%25')).toEqual([]);
+
+    // Only what is late: the sums follow the filter.
+    const late = await a.api.get('/customer-balances?late_only=true');
+    expect(late.body.items.map((r: any) => r.ref)).toEqual([b3.booking.ref, b1.booking.ref, b6.booking.ref]);
+    expect(late.body.total).toBe(3);
+    expect(late.body.totals).toEqual([
+      { currency: 'MAD', files: 3, balance_minor: 6_280_000, not_due_minor: 2_000_000, late_1_7_minor: 540_000, late_8_30_minor: 1_520_000, late_31_60_minor: 500_000, late_over_60_minor: 1_720_000, late_minor: 4_280_000 },
+    ]);
+
+    // A page shows a part of the list; the count and the sums speak of the whole list.
+    const second = await a.api.get('/customer-balances?limit=2&offset=1');
+    expect(second.body.items.map((r: any) => r.ref)).toEqual([b1.booking.ref, b6.booking.ref]);
+    expect(second.body.total).toBe(4);
+    expect(second.body.totals).toEqual(report.totals);
+    expect((await a.api.get('/customer-balances?offset=10')).body).toMatchObject({ items: [], total: 4 });
+
+    for (const bad of ['?sales_user_id=moi', '?branch_id=fes', '?late_only=maybe', '?limit=0', '?limit=501', '?offset=-1']) {
+      expect((await a.api.get(`/customer-balances${bad}`)).status, bad).toBe(400);
+    }
+
+    // Inside the caller's branches and agency.
+    const fesCashier = await a.userWithRole('cashier', { branchId: fes.id });
+    const theirs = await fesCashier.api.get('/customer-balances');
+    expect(theirs.body.items.map((r: any) => r.ref)).toEqual([b6.booking.ref]);
+    expect(theirs.body.totals).toMatchObject([{ currency: 'MAD', files: 1, balance_minor: 1_520_000, late_minor: 1_520_000 }]);
+    expect((await fesCashier.api.get(`/customer-balances?branch_id=${a.branchId}`)).body).toMatchObject({ items: [], total: 0, totals: [] });
+    const elsewhere = await makeAgency();
+    expect((await elsewhere.api.get('/customer-balances')).body).toEqual({ as_of: agencyDay(0), items: [], total: 0, totals: [] });
+  });
+
   it('reports how full the coming departures are', async () => {
     const res = await a.api.get('/reports/departures-fill');
     expect(res.status).toBe(200);

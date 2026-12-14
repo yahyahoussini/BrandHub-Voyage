@@ -4,6 +4,10 @@ import { z } from 'zod';
 import { SUPPLIER_KINDS } from '@voyage/shared';
 import { notFound } from '../../core/errors';
 import { route, zId, zIdParams, zListQuery, zOptText } from '../../core/http';
+import { foldedPattern, sqlFold } from './shared';
+
+/** A supplier whose average is under this mark is one "to watch". */
+const WATCH_BELOW = 3;
 
 export function registerSupplierReviewRoutes(app: FastifyInstance): void {
   route(app, {
@@ -37,7 +41,7 @@ export function registerSupplierReviewRoutes(app: FastifyInstance): void {
     method: 'GET',
     url: '/supplier-reviews/ranking',
     permission: 'quality.read',
-    query: z.object({ kind: z.enum(SUPPLIER_KINDS).optional() }),
+    query: zListQuery.extend({ kind: z.enum(SUPPLIER_KINDS).optional() }),
     handler: async (ctx, { query }) => {
       const params: unknown[] = [];
       let where = 'WHERE true';
@@ -45,17 +49,35 @@ export function registerSupplierReviewRoutes(app: FastifyInstance): void {
         params.push(query.kind);
         where += ` AND s.kind = $${params.length}`;
       }
+      if (query.q) {
+        // Accents do not count: "eiman" finds "Éiman".
+        params.push(foldedPattern(query.q));
+        where += ` AND (${sqlFold('s.name')} LIKE $${params.length} OR ${sqlFold("coalesce(s.city, '')")} LIKE $${params.length})`;
+      }
       // The inner join keeps only suppliers that were rated at least once.
-      const items = await ctx.db.query(
-        `SELECT s.id AS supplier_id, s.name, s.kind, s.city, s.country, s.is_active,
-                round(avg(sr.rating), 2) AS average, count(*)::int AS count, max(sr.at) AS last_review_at
-         FROM supplier s JOIN supplier_review sr ON sr.supplier_id = s.id
-         ${where}
-         GROUP BY s.id
-         ORDER BY avg(sr.rating) DESC, count(*) DESC, s.name`,
+      const ranked = `
+        SELECT s.id AS supplier_id, s.name, s.kind, s.city, s.country, s.is_active,
+               avg(sr.rating) AS exact_average, count(*)::int AS count, max(sr.at) AS last_review_at
+        FROM supplier s JOIN supplier_review sr ON sr.supplier_id = s.id
+        ${where}
+        GROUP BY s.id`;
+      // The figures above the list speak of every supplier the filter keeps, not of the page shown.
+      const summary = await ctx.db.one<{ suppliers: number; reviews: number; average: number | null; to_watch: number }>(
+        `SELECT count(*)::int AS suppliers, coalesce(sum(r.count), 0)::int AS reviews,
+                round(sum(r.exact_average * r.count) / nullif(sum(r.count), 0), 2) AS average,
+                count(*) FILTER (WHERE r.exact_average < ${WATCH_BELOW})::int AS to_watch
+         FROM (${ranked}) r`,
         params,
       );
-      return { items, total: items.length };
+      params.push(query.limit, query.offset);
+      const items = await ctx.db.query(
+        `SELECT r.supplier_id, r.name, r.kind, r.city, r.country, r.is_active, round(r.exact_average, 2) AS average, r.count, r.last_review_at
+         FROM (${ranked}) r
+         ORDER BY r.exact_average DESC, r.count DESC, r.name, r.supplier_id
+         LIMIT $${params.length - 1} OFFSET $${params.length}`,
+        params,
+      );
+      return { items, total: summary.suppliers, summary: { ...summary, watch_below: WATCH_BELOW } };
     },
   });
 

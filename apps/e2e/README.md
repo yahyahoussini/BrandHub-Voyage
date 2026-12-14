@@ -24,6 +24,7 @@ npx tsc -p tsconfig.json             # types (also checks the web and server fil
 | `test/harness.e2e.test.tsx` | the harness checked against itself: files both ways, cookies, refusals, cancelled requests |
 | `test/shell.e2e.test.tsx` | sign-in and out, navigation by role, language, profile, forced password change, suspended agency |
 | `test/journey.e2e.test.tsx` | the daily work through the module screens |
+| `test/followup.e2e.test.tsx` | the screens that follow the work up: customer balances, tasks handed to a colleague, visas by departure, commissions to settle, supplier ratings, the journal's words |
 
 ## How it holds together
 

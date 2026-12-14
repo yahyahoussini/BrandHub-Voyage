@@ -229,35 +229,48 @@ export interface CaseFilters {
   offset: number;
 }
 
-/** GET /departures (what the overview reads from the departures module). */
-export interface DepartureRow {
-  id: string;
-  code: string;
-  title: string;
-  kind: DepartureKind;
-  status: DepartureStatus;
-  departs_on: string;
-  returns_on: string;
-  visa_deadline: string | null;
-  documents_deadline: string | null;
-  pax_confirmed: number;
+/** One departure of GET /visa-progress (progress.ts): where its requests stand against its deadline. */
+export interface ProgressRow {
+  departure: {
+    id: string;
+    code: string;
+    title: string;
+    title_ar: string | null;
+    kind: DepartureKind;
+    status: DepartureStatus;
+    departs_on: string;
+    returns_on: string;
+    visa_deadline: string | null;
+    /** Counted by the server on the agency's day: negative once the deadline has passed. */
+    days_to_visa_deadline: number | null;
+  };
+  counts: Record<VisaStatus, number>;
+  total: number;
+  not_submitted: number;
+  travellers_without_case: number;
+  /** Only for an Umrah group: whether its company and Nusuk contract hold. */
+  chain: { ok: boolean; missing: ChainGap[] } | null;
 }
 
-export interface DepartureFilters {
+export interface VisaProgress extends ListResult<ProgressRow> {
+  /** The agency's day the server counted from. */
+  today: string;
+}
+
+export interface ProgressFilters {
   q: string;
   kind: DepartureKind | '';
-  from: string;
   limit: number;
   offset: number;
 }
 
 const KEY = 'visa';
 
-export function useVisaDepartures(filters: DepartureFilters) {
+/** Departures still being prepared or on the way, nearest first, each with its requests by stage: one request for the page. */
+export function useVisaProgress(filters: ProgressFilters) {
   return useQuery({
-    queryKey: [KEY, 'departures', filters],
-    // Departures still being prepared or on the way, nearest first: the ones whose papers still matter.
-    queryFn: ({ signal }) => api.get<ListResult<DepartureRow>>('/departures', { query: { ...filters, status: 'open,closed,departed', order: 'asc' }, signal }),
+    queryKey: [KEY, 'progress', filters],
+    queryFn: ({ signal }) => api.get<VisaProgress>('/visa-progress', { query: { ...filters }, signal }),
     placeholderData: keepPreviousData,
   });
 }

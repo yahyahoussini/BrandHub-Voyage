@@ -54,7 +54,7 @@ function session(permissions: Permission[]): AuthState {
     status: 'signed_in',
     me: {
       user: { id: 'u1', email: 'nadia.chraibi@example.test', full_name: 'Nadia Chraibi', locale: 'fr', branch_id: 'b1', must_change_password: false },
-      agency: { id: 'a1', slug: 'atlas-essai', trade_name: 'Atlas Voyages Essai', legal_name: 'Atlas Voyages Essai SARL', status: 'active', default_currency: 'MAD', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
+      agency: { id: 'a1', slug: 'atlas-essai', trade_name: 'Atlas Voyages Essai', legal_name: 'Atlas Voyages Essai SARL', status: 'active', default_currency: 'MAD', timezone: 'Africa/Casablanca', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
       permissions,
       branch_ids: null,
       branches: [{ id: 'b1', code: 'CAS', name: 'Casablanca Maârif', city: 'Casablanca', is_head_office: true, is_active: true }],
@@ -326,29 +326,116 @@ describe('visa of a departure', () => {
 });
 
 describe('visa follow-up', () => {
-  const departureRow = { id: D1, code: 'OMRA-RAM-27', title: 'Omra Ramadan 2027', kind: 'umrah', status: 'open', departs_on: '2027-02-10', returns_on: '2027-02-24', visa_deadline: '2027-01-20', documents_deadline: '2027-01-10', pax_confirmed: 4 };
+  const emptyCounts = { not_started: 0, documents_pending: 0, ready_to_submit: 0, submitted: 0, approved: 0, rejected: 0, cancelled: 0 };
+  const D2 = '22222222-2222-4222-8222-222222222222';
+  const D3 = '33333333-3333-4333-8333-333333333333';
+  /** A line of GET /visa-progress, as progress.ts answers it. */
+  const progressRow = (id: string, code: string, title: string, over: Record<string, unknown> = {}, departure: Record<string, unknown> = {}) => ({
+    departure: { id, code, title, title_ar: null, kind: 'umrah', status: 'open', departs_on: '2027-02-10', returns_on: '2027-02-24', visa_deadline: '2027-01-20', days_to_visa_deadline: 38, ...departure },
+    counts: emptyCounts,
+    total: 0,
+    not_submitted: 0,
+    travellers_without_case: 0,
+    chain: { ok: true, missing: [] },
+    ...over,
+  });
+  const RAMADAN = progressRow(
+    D1, 'OMRA-RAM-27', 'Omra Ramadan 2027',
+    { counts: { ...emptyCounts, ready_to_submit: 2, submitted: 1, rejected: 1 }, total: 4, not_submitted: 2, travellers_without_case: 1, chain: { ok: false, missing: ['nusuk_contract_missing'] } },
+    { title_ar: 'عمرة رمضان 2027' },
+  );
+  const ISTANBUL = progressRow(
+    D2, 'IST-MARS-27', 'Istanbul mars 2027',
+    { counts: { ...emptyCounts, approved: 3 }, total: 3, chain: null },
+    { kind: 'organised_tour', status: 'closed', departs_on: '2027-03-05', returns_on: '2027-03-12', visa_deadline: '2026-12-09', days_to_visa_deadline: -4 },
+  );
+  const MARRAKECH = progressRow(D3, 'MRK-AVR-27', 'Marrakech avril 2027', { chain: null }, { kind: 'organised_tour', departs_on: '2027-04-02', returns_on: '2027-04-05', visa_deadline: null, days_to_visa_deadline: null });
+  const progress = (items: unknown[], total = items.length) => ({ body: { items, total, today: '2026-12-13' } });
 
-  it('shows each departure with its requests by stage, and opens its visas', async () => {
+  it('shows each departure with its requests by stage from one answer of the visa module, and opens its visas', async () => {
     const calls = serve(
       departureServer((call) => {
-        if (call.method === 'GET' && call.path === '/departures') return { body: { items: [departureRow], total: 1 } };
+        if (call.method === 'GET' && call.path === '/visa-progress') return progress([RAMADAN, ISTANBUL, MARRAKECH]);
         return undefined;
       }),
     );
-    const { router, user } = open('/visa');
+    // The right to read visas is enough: the departures module is not asked.
+    const { router, user } = open('/visa', ['visa.read']);
     expect(await screen.findByText('Omra Ramadan 2027')).toBeTruthy();
-    const listCall = calls.find((call) => call.path === '/departures');
-    expect(listCall?.query.get('status')).toBe('open,closed,departed');
-    expect(listCall?.query.get('order')).toBe('asc');
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Par départ', 'Tous les dossiers visa']);
     const row = rowOf('Omra Ramadan 2027');
-    expect(await within(row).findByText('2 à préparer')).toBeTruthy();
+    expect(within(row).getByText('2 à préparer')).toBeTruthy();
     expect(within(row).getByText('1 déposé')).toBeTruthy();
     expect(within(row).getByText('1 refusé')).toBeTruthy();
     expect(within(row).getByText('1 sans dossier')).toBeTruthy();
     expect(within(row).getByText('Chaîne Omra incomplète')).toBeTruthy();
+    // The days are the server's, counted on the agency's day.
+    expect(within(row).getByText('Dans 38 jours')).toBeTruthy();
+    const late = rowOf('Istanbul mars 2027');
+    expect(within(late).getByText('Dépassée de 4 jours')).toBeTruthy();
+    expect(within(late).getByText('3 accordés')).toBeTruthy();
+    const quiet = rowOf('Marrakech avril 2027');
+    expect(within(quiet).getByText('Pas de date limite')).toBeTruthy();
+    expect(within(quiet).getByText('Aucun dossier visa')).toBeTruthy();
+
+    // One request for the whole page: no list of departures, no board per departure.
+    expect(calls.filter((call) => call.path === '/visa-progress')).toHaveLength(1);
+    expect(calls.some((call) => call.path === '/departures' || call.path.endsWith('/visas'))).toBe(false);
+    const asked = calls.find((call) => call.path === '/visa-progress');
+    expect(asked?.query.get('limit')).toBe('25');
+    expect(asked?.query.get('offset')).toBe('0');
+    expect(asked?.query.has('q')).toBe(false);
+    expect(asked?.query.has('kind')).toBe(false);
 
     await user.click(within(row).getByText('Omra Ramadan 2027'));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/visa/${D1}`));
+  });
+
+  it('searches and filters the departures on the server, reads the next page there, and says when nothing matches', async () => {
+    const calls = serve((call) => {
+      if (call.method !== 'GET' || call.path !== '/visa-progress') return undefined;
+      if (call.query.get('q') === 'zzz') return progress([], 0);
+      if (call.query.get('offset') === '25') return progress([ISTANBUL], 26);
+      return progress([RAMADAN], 26);
+    });
+    const { user } = open('/visa');
+    expect(await screen.findByText('Omra Ramadan 2027')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Page suivante' }));
+    expect(await screen.findByText('Istanbul mars 2027')).toBeTruthy();
+    expect(calls.at(-1)?.query.get('offset')).toBe('25');
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'umrah');
+    await waitFor(() => expect(calls.at(-1)?.query.get('kind')).toBe('umrah'));
+    expect(calls.at(-1)?.query.get('offset')).toBe('0');
+
+    await user.type(screen.getByPlaceholderText('Code ou titre du départ…'), 'zzz');
+    expect(await screen.findByText('Aucun résultat ne correspond')).toBeTruthy();
+    expect(calls.at(-1)?.query.get('q')).toBe('zzz');
+    expect(calls.at(-1)?.query.get('kind')).toBe('umrah');
+    // The search waits for the typing to stop: no request per letter.
+    expect(calls.some((call) => call.query.get('q') === 'z' || call.query.get('q') === 'zz')).toBe(false);
+  });
+
+  it('says so when no departure is being prepared, and when the answer cannot be read', async () => {
+    serve((call) => (call.path === '/visa-progress' ? progress([]) : undefined));
+    open('/visa');
+    expect(await screen.findByText('Aucun départ en préparation')).toBeTruthy();
+    cleanup();
+
+    serve((call) => (call.path === '/visa-progress' ? refusal(500, 'internal', 'Internal error') : undefined));
+    open('/visa');
+    expect(await screen.findByText('Impossible de charger les données')).toBeTruthy();
+  });
+
+  it('shows the Arabic title of a departure to an Arabic reader', async () => {
+    serve((call) => (call.path === '/visa-progress' ? progress([RAMADAN, ISTANBUL]) : undefined));
+    open('/visa', ['visa.read'], 'ar');
+    expect(await screen.findByText('عمرة رمضان 2027')).toBeTruthy();
+    expect(screen.queryByText('Omra Ramadan 2027')).toBeNull();
+    // No Arabic title on file: the title as typed.
+    expect(screen.getByText('Istanbul mars 2027')).toBeTruthy();
+    expect(within(rowOf('عمرة رمضان 2027')).getByText('سلسلة العمرة ناقصة')).toBeTruthy();
   });
 
   it('searches every case of the agency through the endpoint', async () => {
@@ -359,8 +446,7 @@ describe('visa follow-up', () => {
     const { user } = open('/visa?tab=cases', ['visa.read']);
     expect(await screen.findByText('Tazi Omar')).toBeTruthy();
     expect(screen.getByText('Motif : Photo non conforme')).toBeTruthy();
-    // Without the right to read departures, the list of cases is the whole page.
-    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Tous les dossiers visa' }).getAttribute('aria-selected')).toBe('true');
 
     await user.type(screen.getByPlaceholderText('Nom, téléphone, dossier, passeport, n° de visa…'), 'PP031234');
     await waitFor(() => expect(calls.at(-1)?.query.get('q')).toBe('PP031234'));

@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react';
 import { MemoryRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENCY_SETTINGS, type Permission } from '@voyage/shared';
@@ -14,6 +14,7 @@ import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 import quality from '../src/modules/quality';
 import type { Feedback, FeedbackSummary, Review } from '../src/modules/quality/data/feedback';
 import type { Incident } from '../src/modules/quality/data/incidents';
+import { clockIn } from '../src/modules/quality/lib';
 import { FeedbackPage } from '../src/modules/quality/pages/FeedbackPage';
 import { IncidentsPage } from '../src/modules/quality/pages/IncidentsPage';
 import { SupplierReviewsPage } from '../src/modules/quality/pages/SupplierReviewsPage';
@@ -75,7 +76,7 @@ function draw(path: string, permissions: Permission[], routes: ReactNode, lang: 
       status: 'signed_in',
       me: {
         user: { id: 'u1', email: 'karim.alaoui@example.test', full_name: 'Karim Alaoui', locale: lang, branch_id: 'b1', must_change_password: false },
-        agency: { id: 'a1', slug: 'atlas-essai', trade_name: 'Atlas Voyages Essai', legal_name: 'Atlas Voyages Essai SARL', status: 'active', default_currency: 'MAD', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
+        agency: { id: 'a1', slug: 'atlas-essai', trade_name: 'Atlas Voyages Essai', legal_name: 'Atlas Voyages Essai SARL', status: 'active', default_currency: 'MAD', timezone: 'Africa/Casablanca', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
         permissions,
         branch_ids: null,
         branches: [{ id: 'b1', code: 'CAS', name: 'Casablanca Maârif', city: 'Casablanca', is_head_office: true, is_active: true }],
@@ -132,6 +133,9 @@ const INCIDENT: Incident = {
   description: 'La valise de M. Bennani n’est pas arrivée.',
   status: 'open',
   occurred_at: '2027-02-11T09:30:00.000Z',
+  // The same instant on the agency's clock (Africa/Casablanca, one hour ahead of UTC that day).
+  occurred_on: '2027-02-11',
+  occurred_time: '10:30',
   departure_id: 'dep1',
   departure_code: 'OMR-2702',
   departure_title: 'Omra février 2027',
@@ -173,6 +177,8 @@ describe('/quality/incidents', () => {
     const table = await screen.findByRole('table', { name: 'Incidents' });
     expect(said(table)).toContain('INC-2027-00004 · Valise perdue à Djeddah');
     expect(said(table)).toContain('Bagage perdu · OMR-2702 · BV-2027-00042');
+    // The moment as the agency reads it, not as this device would place the instant.
+    expect(said(table)).toContain('11 fév. 2027 · 10:30');
     expect(within(table).getByText('Élevée')).toBeTruthy();
     expect(within(table).getByText('Ouvert')).toBeTruthy();
     expect(api.sent('GET', '/incidents')[0]?.query.get('active')).toBe('true');
@@ -182,6 +188,7 @@ describe('/quality/incidents', () => {
     await user.click(within(table).getByText(/Valise perdue/));
     const drawer = await screen.findByRole('dialog', { name: 'INC-2027-00004 · Valise perdue à Djeddah' });
     expect(said(drawer)).toContain('Youssef Bennani');
+    expect(said(drawer)).toContain('11 fév. 2027 · 10:30');
     expect(within(drawer).queryByRole('button', { name: 'Prendre en charge' })).toBeNull();
     expect(screen.getByTestId('where').textContent).toBe('/quality/incidents?id=inc1');
   });
@@ -215,7 +222,11 @@ describe('/quality/incidents', () => {
     const sent = api.sent('POST', '/incidents');
     expect(sent).toHaveLength(1);
     expect(sent[0]?.body).toMatchObject({ title: 'Bus en retard', category: 'transport', severity: 'critical', assigned_to: 'u2', departure_id: null, booking_id: null, cost_minor: null });
-    expect(typeof (sent[0]?.body as { occurred_at: string }).occurred_at).toBe('string');
+    // The day and the time go as the agency's clock shows them; the instant is the server's to work out.
+    const moment = sent[0]?.body as { occurred_on: string; occurred_time: string; occurred_at?: string };
+    expect(moment.occurred_on).toBe(clockIn('Africa/Casablanca').day);
+    expect(moment.occurred_time).toMatch(/^\d{2}:\d{2}$/);
+    expect(moment.occurred_at).toBeUndefined();
     expect(sent[0]?.headers['Idempotency-Key']).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/quality/incidents?id=inc2'));
   });
@@ -267,6 +278,41 @@ describe('/quality/incidents', () => {
     expect(api.sent('PATCH', '/incidents/inc1')[0]?.body).toEqual({ severity: 'medium' });
   });
 
+  it('corrects the day or the time on the agency’s clock, sending only the half that changed', async () => {
+    // An incident of last season: a corrected time must stay in the past, whenever this test runs.
+    const past = { ...INCIDENT, occurred_at: '2026-02-11T09:30:00.000Z', occurred_on: '2026-02-11' };
+    const api = incidentServer({ 'GET /incidents': { body: { items: [past], total: 1 } }, 'GET /incidents/inc1': { body: past }, 'PATCH /incidents/inc1': { body: { ...past, occurred_time: '08:15' } } });
+    const user = userEvent.setup();
+    draw('/quality/incidents?id=inc1', MANAGER, INCIDENTS_PAGE);
+    const drawer = await screen.findByRole('dialog', { name: /INC-2027-00004/ });
+    await user.click(await within(drawer).findByRole('button', { name: 'Modifier' }));
+    const form = await screen.findByRole('dialog', { name: 'Modifier l’incident INC-2027-00004' });
+    // The form opens on what the agency recorded, not on the instant moved to this device's zone.
+    const time = within(form).getByLabelText(/^Heure/) as HTMLInputElement;
+    expect(time.value).toBe('10:30');
+    fireEvent.change(time, { target: { value: '08:15' } });
+    await user.click(within(form).getByRole('button', { name: 'Enregistrer' }));
+    expect(await screen.findByText('Incident modifié.')).toBeTruthy();
+    expect(api.sent('PATCH', '/incidents/inc1')[0]?.body).toEqual({ occurred_time: '08:15' });
+  });
+
+  it('refuses a time still to come on the agency’s clock before anything is sent', async () => {
+    const api = incidentServer();
+    const user = userEvent.setup();
+    draw('/quality/incidents', MANAGER, INCIDENTS_PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Signaler un incident' }));
+    const form = await screen.findByRole('dialog', { name: 'Signaler un incident' });
+    await user.type(within(form).getByLabelText(/Intitulé/), 'Bus en retard');
+    await user.selectOptions(within(form).getByLabelText(/Catégorie/), 'transport');
+    // 23:59 today is still to come, except in the very last minute of the agency's day.
+    if (clockIn('Africa/Casablanca').time !== '23:59') {
+      fireEvent.change(within(form).getByLabelText(/^Heure/), { target: { value: '23:59' } });
+      await user.click(within(form).getByRole('button', { name: 'Enregistrer' }));
+      expect(await within(form).findByText('Un incident ne peut pas être daté dans le futur.')).toBeTruthy();
+    }
+    expect(api.sent('POST', '/incidents')).toHaveLength(0);
+  });
+
   it('is written in Arabic', async () => {
     incidentServer();
     draw('/quality/incidents', MANAGER, INCIDENTS_PAGE, 'ar');
@@ -283,7 +329,12 @@ const RANKING = {
     { supplier_id: 'sup2', name: 'Autocars Atlas Essai', kind: 'transport', city: 'Casablanca', country: 'MA', is_active: true, average: '2.33', count: 3, last_review_at: '2026-12-20T10:00:00.000Z' },
   ],
   total: 2,
+  // The server's figures for the whole ranking: 7 notes, their average, one supplier under the mark.
+  summary: { suppliers: 2, reviews: 7, average: '3.57', to_watch: 1, watch_below: 3 },
 };
+const HOTELS = { items: [RANKING.items[0]], total: 1, summary: { suppliers: 1, reviews: 4, average: 4.5, to_watch: 0, watch_below: 3 } };
+const IN_CASABLANCA = { items: [RANKING.items[1]], total: 1, summary: { suppliers: 1, reviews: 3, average: '2.33', to_watch: 1, watch_below: 3 } };
+const NO_RANKING = { items: [], total: 0, summary: { suppliers: 0, reviews: 0, average: null, to_watch: 0, watch_below: 3 } };
 
 const SUPPLIER_REVIEWS = {
   supplier: { id: 'sup2', name: 'Autocars Atlas Essai', kind: 'transport' },
@@ -295,10 +346,17 @@ const SUPPLIER_REVIEWS = {
 
 const SUPPLIERS_PAGE = <Route path="/quality/supplier-reviews" element={<SupplierReviewsPage />} />;
 
+/** The rank written at the start of each line of the ranking. */
+const ranks = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole('row')
+    .map((row) => within(row).queryAllByRole('cell')[0]?.textContent ?? '')
+    .filter(Boolean);
+
 describe('/quality/supplier-reviews', () => {
-  it('ranks the suppliers, flags a low average in words, filters and opens a supplier', async () => {
+  it('ranks the suppliers with the server’s figures, flags a low average in words, searches and filters on the server, and opens a supplier', async () => {
     const api = fakeServer({
-      'GET /supplier-reviews/ranking': (call) => ({ body: call.query.get('kind') === 'hotel' ? { items: [RANKING.items[0]], total: 1 } : RANKING }),
+      'GET /supplier-reviews/ranking': (call) => ({ body: call.query.get('kind') === 'hotel' ? HOTELS : call.query.get('q') === 'casa' ? IN_CASABLANCA : RANKING }),
       'GET /suppliers/sup2/reviews': { body: SUPPLIER_REVIEWS },
     });
     const user = userEvent.setup();
@@ -307,11 +365,20 @@ describe('/quality/supplier-reviews', () => {
     expect(within(table).getByRole('img', { name: '4,5 sur 5' })).toBeTruthy();
     expect(within(table).getByRole('img', { name: '2,33 sur 5' })).toBeTruthy();
     expect(within(table).getAllByText('À surveiller')).toHaveLength(1);
+    expect(ranks(table)).toEqual(['1', '2']);
+    // The tiles say what the server counted over the whole ranking, not what the page holds.
     expect(screen.getByText('7 notes')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '3,57 sur 5' })).toBeTruthy();
+    expect(screen.getByText('Sous 3 sur 5')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Noter un fournisseur' })).toBeNull();
+    const first = api.sent('GET', '/supplier-reviews/ranking')[0];
+    expect([first?.query.get('limit'), first?.query.get('offset'), first?.query.get('q'), first?.query.get('kind')]).toEqual(['25', '0', null, null]);
 
+    // The search is the server's: what is typed is sent, and its figures follow.
     await user.type(screen.getByRole('searchbox', { name: 'Rechercher (nom, ville)' }), 'casa');
     await waitFor(() => expect(within(table).queryByText('Hôtel Dar Al Eiman Essai')).toBeNull());
+    expect(api.sent('GET', '/supplier-reviews/ranking').some((call) => call.query.get('q') === 'casa' && call.query.get('offset') === '0')).toBe(true);
+    expect(screen.getByText('3 notes')).toBeTruthy();
 
     await user.click(within(table).getByText('Autocars Atlas Essai'));
     const drawer = await screen.findByRole('dialog', { name: 'Autocars Atlas Essai' });
@@ -324,10 +391,37 @@ describe('/quality/supplier-reviews', () => {
     await waitFor(() => expect(api.calls.some((call) => call.path === '/supplier-reviews/ranking' && call.query.get('kind') === 'hotel')).toBe(true));
   });
 
-  it('says when no supplier was ever rated', async () => {
-    fakeServer({ 'GET /supplier-reviews/ranking': { body: { items: [], total: 0 } } });
+  it('reads the next page from the server and goes on counting the ranks', async () => {
+    const later = { ...RANKING.items[1], supplier_id: 'sup26', name: 'Guide Omar Essai', kind: 'guide', average: 2 };
+    const api = fakeServer({
+      'GET /supplier-reviews/ranking': (call) => ({
+        body: call.query.get('offset') === '25' ? { ...RANKING, items: [later], total: 26 } : { ...RANKING, total: 26 },
+      }),
+    });
+    const user = userEvent.setup();
+    draw('/quality/supplier-reviews', READER, SUPPLIERS_PAGE);
+    const table = await screen.findByRole('table', { name: 'Classement des fournisseurs' });
+    expect(screen.getByText('1–25 sur 26')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Page suivante' }));
+    expect(await within(table).findByText('Guide Omar Essai')).toBeTruthy();
+    expect(api.sent('GET', '/supplier-reviews/ranking').at(-1)?.query.get('offset')).toBe('25');
+    expect(ranks(table)).toEqual(['26']);
+    expect(screen.getByText('26–26 sur 26')).toBeTruthy();
+    // The figures stay those of the whole ranking.
+    expect(screen.getByText('7 notes')).toBeTruthy();
+  });
+
+  it('says when no supplier was ever rated, and when a search finds none', async () => {
+    fakeServer({ 'GET /supplier-reviews/ranking': { body: NO_RANKING } });
+    const user = userEvent.setup();
     draw('/quality/supplier-reviews', MANAGER, SUPPLIERS_PAGE);
     expect(await screen.findByText('Aucun fournisseur noté')).toBeTruthy();
+
+    // A search that finds nothing keeps the list in place and says so, instead of the "never rated" message.
+    await user.type(screen.getByRole('searchbox', { name: 'Rechercher (nom, ville)' }), 'zz');
+    expect(await screen.findByText('Aucun résultat pour ces filtres.')).toBeTruthy();
+    expect(screen.queryByText('Aucun fournisseur noté')).toBeNull();
   });
 
   it('rates a supplier picked by name, once, after a rating is chosen', async () => {
@@ -475,11 +569,21 @@ describe('/quality/feedback', () => {
   });
 
   it('answers a review and publishes it after confirming, saying a refusal in words', async () => {
-    let publishAnswer: Answer = rule('no_consent', 'No consent');
+    // The made-up server keeps the review as the moves leave it, as the real one does.
+    let kept: Review = REVIEW;
+    let consent = false;
     const api = fakeServer({
-      'GET /reviews': { body: { items: [REVIEW], total: 1 } },
-      'POST /reviews/rv1/reply': (call) => ({ body: { ...REVIEW, agency_reply: (call.body as { agency_reply: string }).agency_reply } }),
-      'POST /reviews/rv1/publish': (call) => (typeof publishAnswer === 'function' ? publishAnswer(call) : publishAnswer),
+      'GET /reviews': () => ({ body: { items: [kept], total: 1 } }),
+      'GET /reviews/rv1': () => ({ body: kept }),
+      'POST /reviews/rv1/reply': (call) => {
+        kept = { ...kept, agency_reply: (call.body as { agency_reply: string }).agency_reply };
+        return { body: kept };
+      },
+      'POST /reviews/rv1/publish': () => {
+        if (!consent) return rule('no_consent', 'No consent');
+        kept = { ...kept, status: 'published', published_at: '2027-03-01T09:00:00.000Z', moderated_by: 'u1', moderated_by_name: 'Karim Alaoui' };
+        return { body: kept };
+      },
     });
     const user = userEvent.setup();
     draw('/quality/feedback?tab=reviews', MANAGER, FEEDBACK_PAGE);
@@ -487,6 +591,9 @@ describe('/quality/feedback', () => {
     expect(api.sent('GET', '/reviews')[0]?.query.get('status')).toBe('pending');
     await user.click(within(table).getByText('Fatima Z.'));
     const drawer = await screen.findByRole('dialog', { name: 'Avis de Fatima Z.' });
+    // The review opened is kept in the address, and read again by its id.
+    expect(screen.getByTestId('where').textContent).toBe('/quality/feedback?tab=reviews&review_id=rv1');
+    await waitFor(() => expect(api.sent('GET', '/reviews/rv1')).toHaveLength(1));
 
     await user.type(within(drawer).getByLabelText(/Réponse de l’agence/), 'Merci, nous changeons d’hôtel pour la prochaine Omra.');
     await user.click(within(drawer).getByRole('button', { name: 'Enregistrer la réponse' }));
@@ -498,15 +605,60 @@ describe('/quality/feedback', () => {
     await user.click(within(ask).getByRole('button', { name: 'Publier' }));
     expect(await within(ask).findByText('Le voyageur n’a pas accepté la publication de son avis.')).toBeTruthy();
 
-    publishAnswer = { body: { ...REVIEW, status: 'published', published_at: '2027-03-01T09:00:00.000Z', moderated_by: 'u1', moderated_by_name: 'Karim Alaoui' } };
+    consent = true;
     await user.click(within(ask).getByRole('button', { name: 'Publier' }));
     expect(await screen.findByText('Avis publié.')).toBeTruthy();
     expect(await within(drawer).findByText('Publié')).toBeTruthy();
     expect(within(drawer).queryByRole('button', { name: 'Publier' })).toBeNull();
+    // The answer typed earlier is still there after the review was read again.
+    expect((within(drawer).getByLabelText(/Réponse de l’agence/) as HTMLTextAreaElement).value).toBe('Merci, nous changeons d’hôtel pour la prochaine Omra.');
+
+    // Closing the drawer takes the review out of the address.
+    await user.click(within(drawer).getByRole('button', { name: 'Fermer' }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/quality/feedback?tab=reviews'));
+  });
+
+  it('opens one review from a link, whatever the list shows, and says when it cannot be found', async () => {
+    const published: Review = { ...REVIEW, status: 'published', published_at: '2027-03-01T09:00:00.000Z', agency_reply: 'Merci pour votre retour.' };
+    const api = fakeServer({
+      // The list shows the reviews still to read: this one is already published and is not in it.
+      'GET /reviews': { body: { items: [], total: 0 } },
+      'GET /reviews/rv1': { body: published },
+    });
+    draw('/quality/feedback?review_id=rv1', READER, FEEDBACK_PAGE);
+    // No tab in the link: a review is on the reviews tab.
+    expect(screen.getByRole('tab', { name: 'Avis à publier' }).getAttribute('aria-selected')).toBe('true');
+    const drawer = await screen.findByRole('dialog', { name: 'Avis de Fatima Z.' });
+    expect(within(drawer).getByText('Publié')).toBeTruthy();
+    expect(within(drawer).getByText('Merci pour votre retour.')).toBeTruthy();
+    expect(api.sent('GET', '/reviews/rv1')).toHaveLength(1);
+    cleanup();
+
+    fakeServer({ 'GET /reviews': { body: { items: [], total: 0 } } });
+    draw('/quality/feedback?tab=reviews&review_id=gone', READER, FEEDBACK_PAGE);
+    const missing = await screen.findByRole('dialog', { name: 'Avis public' });
+    expect(await within(missing).findByText('Élément introuvable.')).toBeTruthy();
+  });
+
+  it('leads from a traveller’s answer to the review made from it', async () => {
+    fakeServer({
+      'GET /feedback': { body: { items: [ANSWER], total: 1 } },
+      'GET /reviews': { body: { items: [REVIEW], total: 1 } },
+      'GET /reviews/rv1': { body: REVIEW },
+    });
+    const user = userEvent.setup();
+    draw('/quality/feedback', READER, FEEDBACK_PAGE);
+    await user.click(await screen.findByText('Fatima Zahra Tazi'));
+    const answer = await screen.findByRole('dialog', { name: 'Réponse de Fatima Zahra Tazi' });
+    await user.click(within(answer).getByRole('button', { name: 'Ouvrir l’avis' }));
+    expect(await screen.findByRole('dialog', { name: 'Avis de Fatima Z.' })).toBeTruthy();
+    expect(screen.getByTestId('where').textContent).toBe('/quality/feedback?tab=reviews&review_id=rv1');
+    expect(screen.queryByRole('dialog', { name: 'Réponse de Fatima Zahra Tazi' })).toBeNull();
   });
 
   it('lets a reader read reviews without moderating them', async () => {
-    fakeServer({ 'GET /reviews': { body: { items: [{ ...REVIEW, status: 'published', agency_reply: 'Merci pour votre retour.' }], total: 1 } } });
+    const published: Review = { ...REVIEW, status: 'published', agency_reply: 'Merci pour votre retour.' };
+    fakeServer({ 'GET /reviews': { body: { items: [published], total: 1 } }, 'GET /reviews/rv1': { body: published } });
     const user = userEvent.setup();
     draw('/quality/feedback?tab=reviews', READER, FEEDBACK_PAGE);
     await user.click(await screen.findByText('Fatima Z.'));

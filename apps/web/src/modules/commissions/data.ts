@@ -163,7 +163,10 @@ export interface CreateSettlementInput {
   partner_id?: string;
   user_id?: string;
   supplier_id?: string;
+  /** These commissions instead of everything that waits. Not together with `currency`. */
   entry_ids?: string[];
+  /** Only the files in this currency: one line of the "À régler" tab. */
+  currency?: string;
   notes?: string;
 }
 
@@ -193,12 +196,46 @@ export function useEntries(filters: EntryFilters) {
 }
 
 /** What every earner's next settlement would take. 500 is the most one request answers. */
-export const SETTLEABLE_LIMIT = 500;
+/** What one beneficiary's next statement would take, as GET /commission-entries/due adds it up. */
+export interface DueLine {
+  earner_kind: 'partner' | 'user' | 'supplier';
+  earner_id: string;
+  earner_name: string | null;
+  direction: Direction;
+  currency: string;
+  /** Files the commissions and deductions come from. */
+  files: number;
+  /** Commissions that would go on the statement (deductions are not counted here). */
+  entries: number;
+  earned_minor: number;
+  deductions_minor: number;
+  /** Earned less deductions: negative when more is owed back than earned. */
+  due_minor: number;
+}
 
-export function useSettleable() {
+export interface DueTotal {
+  direction: Direction;
+  currency: string;
+  beneficiaries: number;
+  due_minor: number;
+}
+
+export interface DueList extends ListResult<DueLine> {
+  /** Over every line with something due, whatever the page. */
+  totals: DueTotal[];
+}
+
+export interface DueFilters {
+  q: string;
+  limit: number;
+  offset: number;
+}
+
+export function useDue(filters: DueFilters) {
   return useQuery({
-    queryKey: [KEY, 'settleable'],
-    queryFn: ({ signal }) => api.get<EntryList>('/commission-entries', { query: { settleable: 'true', limit: SETTLEABLE_LIMIT }, signal }),
+    queryKey: [KEY, 'due', filters],
+    queryFn: ({ signal }) => api.get<DueList>('/commission-entries/due', { query: { q: filters.q === '' ? undefined : filters.q, limit: filters.limit, offset: filters.offset }, signal }),
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 // The home page and the to-do list, drawn inside the providers the shell uses, against a fetch that answers like
 // apps/server/src/modules/dashboard does: blocks shown only when the server sends them, each leading to its page,
-// the to-do list's filters in the request, closing and putting aside an item, and writing a task by hand.
+// the to-do list's filters in the request, closing and putting aside an item, handing one to a colleague, writing a
+// task by hand, and the balances page behind the "still owed" figures.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENCY_SETTINGS, type Permission } from '@voyage/shared';
-import { I18nProvider, KitProvider, type AppLinkProps, type Lang } from '@voyage/ui';
+import { COMMON_DICTIONARY, I18nProvider, KitProvider, type AppLinkProps, type Lang } from '@voyage/ui';
 import { AuthContext, type AuthContextValue, type AuthState } from '../src/core/auth';
 import { guardRoutes } from '../src/core/guards';
 import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
@@ -49,7 +52,7 @@ function session(permissions: Permission[]): AuthState {
     status: 'signed_in',
     me: {
       user: { id: 'u1', email: 'karima.idrissi@example.test', full_name: 'Karima Idrissi', locale: 'fr', branch_id: 'b1', must_change_password: false },
-      agency: { id: 'a1', slug: 'atlas-essai', trade_name: 'Atlas Voyages Essai', legal_name: 'Atlas Voyages Essai SARL', status: 'active', default_currency: 'MAD', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
+      agency: { id: 'a1', slug: 'atlas-essai', trade_name: 'Atlas Voyages Essai', legal_name: 'Atlas Voyages Essai SARL', status: 'active', default_currency: 'MAD', timezone: 'Africa/Casablanca', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
       permissions,
       branch_ids: null,
       branches: [{ id: 'b1', code: 'CAS', name: 'Casablanca Maârif', city: 'Casablanca', is_head_office: true, is_active: true }],
@@ -114,7 +117,9 @@ describe('/ (home)', () => {
     expect(await screen.findByRole('heading', { name: 'Bonjour Karima' })).toBeTruthy();
     const figures = screen.getByRole('region', { name: 'Les chiffres du jour' });
     expect(within(figures).getByRole('link', { name: /Chèques et LCN à déposer/ }).getAttribute('href')).toBe('/cheques');
-    expect(within(figures).getByRole('link', { name: /Échéances en retard/ }).getAttribute('href')).toBe('/bookings?with_balance=1');
+    // The two balance figures open the list they add up, the second one already kept to the late files.
+    expect(within(figures).getByRole('link', { name: /Reste dû par les clients/ }).getAttribute('href')).toBe('/balances');
+    expect(within(figures).getByRole('link', { name: /Échéances en retard/ }).getAttribute('href')).toBe('/balances?late_only=1');
     expect(within(figures).getByRole('link', { name: /Encaissé aujourd’hui/ }).getAttribute('href')).toBe('/payments');
     expect(within(figures).getByText('3 reçus')).toBeTruthy();
     // Blocks the server did not send are absent, not zero.
@@ -162,6 +167,15 @@ const item = {
   snoozed_until: null, is_snoozed: false, created_at: '2027-01-05T08:00:00.000Z', updated_at: '2027-01-05T08:00:00.000Z',
 };
 
+const DIRECTORY = {
+  items: [
+    { id: 'u2', full_name: 'Hamza Berrada', branch_id: 'b1', is_active: true },
+    { id: 'u1', full_name: 'Karima Idrissi', branch_id: 'b1', is_active: true },
+    { id: 'u3', full_name: 'Salma Tahiri', branch_id: null, is_active: true },
+  ],
+  total: 3,
+};
+
 describe('/todo', () => {
   it('lists my items and sends the filters chosen', async () => {
     const calls = serve((call) => (call.path === '/work-items' && call.method === 'GET' ? { body: { items: [item], total: 1 } } : undefined));
@@ -193,6 +207,84 @@ describe('/todo', () => {
     const until = (calls.find((c) => c.path === '/work-items/w1/snooze')?.body as { until: string }).until;
     expect(new Date(until).getTime()).toBeGreaterThan(Date.now());
     expect(await screen.findByText('Tâche mise de côté')).toBeTruthy();
+  });
+
+  it('hands an item to a colleague chosen among the agency’s people', async () => {
+    const calls = serve((call) => {
+      if (call.path === '/work-items' && call.method === 'GET') return { body: { items: [item], total: 1 } };
+      if (call.path === '/users/directory') return { body: DIRECTORY };
+      if (call.method === 'POST' && call.path === '/work-items/w1/assign') return { body: { ...item, assigned_to: 'u2', assigned_to_name: 'Hamza Berrada' } };
+      return undefined;
+    });
+    const { user } = open('/todo');
+    await user.click(await screen.findByRole('button', { name: 'Actions pour « Chèque impayé — R-27-0003 »' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Confier à un collègue…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Confier « Chèque impayé — R-27-0003 »' });
+    const picker = await within(dialog).findByRole('combobox', { name: /Confier à/ });
+    // The person who already has it is not offered again.
+    await waitFor(() => expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['Choisir un collègue', 'Hamza Berrada', 'Salma Tahiri']));
+    // Nobody chosen: nothing is sent.
+    await user.click(within(dialog).getByRole('button', { name: 'Confier' }));
+    expect(await within(dialog).findByText('Choisissez la personne à qui confier la tâche.')).toBeTruthy();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+
+    await user.selectOptions(picker, 'u2');
+    await user.click(within(dialog).getByRole('button', { name: 'Confier' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/work-items/w1/assign')?.body).toEqual({ assigned_to: 'u2' }));
+    expect(await screen.findByText('Tâche confiée à Hamza Berrada')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('says so when the colleagues cannot be read, and a refusal of the server in words', async () => {
+    serve((call) => (call.path === '/work-items' && call.method === 'GET' ? { body: { items: [item], total: 1 } } : undefined));
+    const first = open('/todo');
+    await first.user.click(await screen.findByRole('button', { name: 'Actions pour « Chèque impayé — R-27-0003 »' }));
+    await first.user.click(screen.getByRole('menuitem', { name: 'Confier à un collègue…' }));
+    expect(await screen.findByText('La liste des collègues n’a pas pu être lue.')).toBeTruthy();
+    cleanup();
+
+    serve((call) => {
+      if (call.path === '/work-items' && call.method === 'GET') return { body: { items: [item], total: 1 } };
+      if (call.path === '/users/directory') return { body: DIRECTORY };
+      if (call.method === 'POST' && call.path === '/work-items/w1/assign') return refusal(422, 'assignee_inactive', 'This person no longer has access to the agency');
+      return undefined;
+    });
+    const { user } = open('/todo');
+    await user.click(await screen.findByRole('button', { name: 'Actions pour « Chèque impayé — R-27-0003 »' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Confier à un collègue…' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.selectOptions(await within(dialog).findByRole('combobox', { name: /Confier à/ }), 'u3');
+    await user.click(within(dialog).getByRole('button', { name: 'Confier' }));
+    expect(await screen.findByText('Cet utilisateur n’a plus accès à l’application.')).toBeTruthy();
+  });
+
+  it('writes a task for a colleague, or for nobody', async () => {
+    const calls = serve((call) => {
+      if (call.path === '/work-items' && call.method === 'GET') return { body: { items: [], total: 0 } };
+      if (call.path === '/users/directory') return { body: DIRECTORY };
+      if (call.path === '/work-items' && call.method === 'POST') return { body: { ...item, id: 'w9', kind: 'task', title: 'Appeler l’hôtel' } };
+      return undefined;
+    });
+    const { user } = open('/todo');
+    await user.click(await screen.findByRole('button', { name: 'Nouvelle tâche' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Nouvelle tâche' });
+    let picker = within(dialog).getByRole('combobox', { name: /Assignée à/ });
+    // The author first and chosen, then the colleagues by name; the first line is "nobody".
+    await waitFor(() => expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['Personne (toute l’équipe la voit)', 'Karima Idrissi (moi)', 'Hamza Berrada', 'Salma Tahiri']));
+    expect((picker as HTMLSelectElement).value).toBe('u1');
+    await user.type(within(dialog).getByRole('textbox', { name: /Ce qu’il faut faire/ }), 'Appeler l’hôtel');
+    await user.selectOptions(picker, 'u3');
+    await user.click(within(dialog).getByRole('button', { name: 'Créer la tâche' }));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.path === '/work-items').at(-1)?.body).toEqual({ title: 'Appeler l’hôtel', detail: null, due_at: null, priority: 'normal', assigned_to: 'u3' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await user.click(screen.getByRole('button', { name: 'Nouvelle tâche' }));
+    dialog = await screen.findByRole('dialog', { name: 'Nouvelle tâche' });
+    picker = within(dialog).getByRole('combobox', { name: /Assignée à/ });
+    await user.type(within(dialog).getByRole('textbox', { name: /Ce qu’il faut faire/ }), 'Ranger les brochures');
+    await user.selectOptions(picker, '');
+    await user.click(within(dialog).getByRole('button', { name: 'Créer la tâche' }));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.path === '/work-items').at(-1)?.body).toEqual({ title: 'Ranger les brochures', detail: null, due_at: null, priority: 'normal', assigned_to: null }));
   });
 
   it('writes a task by hand, refusing an empty one', async () => {
@@ -231,5 +323,175 @@ describe('/todo', () => {
     open('/todo', [], 'ar');
     expect(await screen.findByRole('heading', { name: 'المهام' })).toBeTruthy();
     expect(screen.getAllByText('عاجلة').length).toBeGreaterThan(0);
+  });
+});
+
+// ── What customers still owe ──
+function balanceLine(id: string, ref: string, customer: string, over: Record<string, unknown> = {}) {
+  return {
+    booking_id: id, ref, kind: 'umrah', status: 'confirmed', branch_id: 'b1', currency: 'MAD', travel_start: '2027-02-10', departure_id: 'd1', departure_code: 'OMRA-FEV-27',
+    customer_person_id: `p-${id}`, customer_name: customer, customer_phone: '+212600000001', sales_user_id: 'u2', sales_user_name: 'Hamza Berrada',
+    total_minor: 2_400_000, paid_minor: 1_000_000, refunded_minor: 0, balance_minor: 1_400_000,
+    not_due_minor: 1_400_000, late_1_7_minor: 0, late_8_30_minor: 0, late_31_60_minor: 0, late_over_60_minor: 0, late_minor: 0, oldest_due_on: null, days_late: 0,
+    ...over,
+  };
+}
+
+const LATE = balanceLine('bk7', 'BK-27-0007', 'Fatima Zahra Alami', { paid_minor: 1_200_000, refunded_minor: 200_000, not_due_minor: 450_000, late_8_30_minor: 950_000, late_minor: 950_000, oldest_due_on: '2026-12-20', days_late: 16 });
+const ON_TIME = balanceLine('bk9', 'BK-27-0009', 'Youssef Bennani');
+const CANCELLED = balanceLine('bk4', 'BK-26-0004', 'Société Essai SARL', { kind: 'organised_tour', status: 'cancelled', departure_id: null, departure_code: null, customer_phone: null, sales_user_name: null, total_minor: 150_000, paid_minor: 0, balance_minor: 150_000, not_due_minor: 150_000, currency: 'EUR' });
+const MAD_TOTALS = { currency: 'MAD', files: 2, balance_minor: 2_800_000, not_due_minor: 1_850_000, late_1_7_minor: 0, late_8_30_minor: 950_000, late_31_60_minor: 0, late_over_60_minor: 0, late_minor: 950_000 };
+const EUR_TOTALS = { currency: 'EUR', files: 1, balance_minor: 150_000, not_due_minor: 150_000, late_1_7_minor: 0, late_8_30_minor: 0, late_31_60_minor: 0, late_over_60_minor: 0, late_minor: 0 };
+const balances = (items: unknown[], total = items.length, totals: unknown[] = [EUR_TOTALS, MAD_TOTALS]) => ({ body: { as_of: '2027-01-05', items, total, totals } });
+const COLLECTOR: Permission[] = ['payments.read', 'payments.collect', 'bookings.read'];
+// Amounts are written with the narrow and no-break spaces of each language; the tests read them as plain spaces.
+const plain = (element: HTMLElement): string => (element.textContent ?? '').replace(/\s/g, ' ');
+
+describe('/balances', () => {
+  it('lists the files that owe with the server’s ages and sums, each leading to its file and to the till', async () => {
+    const calls = serve((call) => (call.path === '/customer-balances' ? balances([LATE, ON_TIME, CANCELLED]) : undefined));
+    open('/balances', COLLECTOR);
+    expect(await screen.findByRole('heading', { name: 'Soldes clients' })).toBeTruthy();
+    expect(await screen.findByText('Fatima Zahra Alami', { exact: false })).toBeTruthy();
+    expect(screen.getByText('5 janvier 2027', { exact: false })).toBeTruthy();
+
+    // One request, nothing counted here: the page, the count and the sums are the server's.
+    const asked = calls.filter((call) => call.path === '/customer-balances');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.query.get('limit')).toBe('50');
+    expect(asked[0]?.query.get('offset')).toBe('0');
+    expect(asked[0]?.query.has('late_only')).toBe(false);
+    expect(asked[0]?.query.has('q')).toBe(false);
+
+    const list = screen.getByRole('table', { name: 'Soldes clients' });
+    const late = within(list).getByRole('link', { name: 'BK-27-0007' }).closest('tr') as HTMLElement;
+    expect(within(list).getByRole('link', { name: 'BK-27-0007' }).getAttribute('href')).toBe('/bookings/bk7');
+    expect(within(late).getByText('16 jours de retard')).toBeTruthy();
+    expect(plain(late)).toContain('9 500,00 DH');
+    // Collected is what came in less what went back, so that total less collected is the balance.
+    expect(plain(late)).toContain('24 000,00 DH');
+    expect(plain(late)).toContain('10 000,00 DH');
+    expect(plain(late)).toContain('14 000,00 DH');
+    expect(within(late).getByRole('link', { name: 'Encaisser sur le dossier BK-27-0007' }).getAttribute('href')).toBe('/payments/new?booking_id=bk7');
+    const onTime = within(list).getByRole('link', { name: 'BK-27-0009' }).closest('tr') as HTMLElement;
+    expect(within(onTime).getByText('Rien en retard')).toBeTruthy();
+    const cancelled = within(list).getByRole('link', { name: 'BK-26-0004' }).closest('tr') as HTMLElement;
+    expect(cancelled.textContent).toContain('Annulé');
+
+    // The sums, one line per currency, never added together.
+    const sums = screen.getByRole('region', { name: 'Totaux des soldes' });
+    expect(plain(sums)).toContain('28 000 DH');
+    expect(plain(sums)).toContain('1 500 €');
+    expect(within(sums).getByText('3 dossiers')).toBeTruthy();
+    const ages = screen.getByRole('table', { name: 'Ancienneté des soldes' });
+    expect(within(ages).getByRole('columnheader', { name: '8 à 30 jours' })).toBeTruthy();
+    expect(plain(ages)).toContain('18 500,00 DH');
+    expect(plain(ages)).toContain('9 500,00 DH');
+  });
+
+  it('searches, keeps the late files and reads the next page on the server', async () => {
+    const calls = serve((call) => {
+      if (call.path !== '/customer-balances') return undefined;
+      if (call.query.get('q') === 'zzz') return balances([], 0, []);
+      if (call.query.get('offset') === '50') return balances([ON_TIME], 51);
+      return balances([LATE], 51);
+    });
+    // The address the "overdue" figure of the home page leads to.
+    const { user, router } = open('/balances?late_only=1', COLLECTOR);
+    expect(await screen.findByRole('link', { name: 'BK-27-0007' })).toBeTruthy();
+    expect(calls.at(-1)?.query.get('late_only')).toBe('true');
+    expect((screen.getByRole('checkbox', { name: 'Seulement les dossiers en retard' }) as HTMLInputElement).checked).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Page suivante' }));
+    expect(await screen.findByRole('link', { name: 'BK-27-0009' })).toBeTruthy();
+    expect(calls.at(-1)?.query.get('offset')).toBe('50');
+    expect(calls.at(-1)?.query.get('late_only')).toBe('true');
+
+    await user.click(screen.getByRole('checkbox', { name: 'Seulement les dossiers en retard' }));
+    await waitFor(() => expect(calls.at(-1)?.query.has('late_only')).toBe(false));
+    expect(calls.at(-1)?.query.get('offset')).toBe('0');
+    expect(router.state.location.search).toBe('');
+
+    await user.type(screen.getByPlaceholderText('Dossier, client, téléphone, code du départ…'), 'zzz');
+    expect(await screen.findByText('Aucun dossier ne correspond')).toBeTruthy();
+    expect(calls.at(-1)?.query.get('q')).toBe('zzz');
+    expect(calls.some((call) => call.query.get('q') === 'z' || call.query.get('q') === 'zz')).toBe(false);
+  });
+
+  it('offers neither the till nor the file to someone who may only read the report, and refuses the page without either right', async () => {
+    serve((call) => (call.path === '/customer-balances' ? balances([LATE]) : undefined));
+    open('/balances', ['reports.read']);
+    expect(await screen.findByText('BK-27-0007')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'BK-27-0007' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Encaisser/ })).toBeNull();
+    cleanup();
+
+    const calls = serve(() => undefined);
+    open('/balances', ['bookings.read']);
+    expect(await screen.findByText('Accès refusé')).toBeTruthy();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('says so when nobody owes anything, when no file is late, and when the list cannot be read', async () => {
+    serve((call) => (call.path === '/customer-balances' ? balances([], 0, []) : undefined));
+    open('/balances', COLLECTOR);
+    expect(await screen.findByText('Aucun client ne doit d’argent')).toBeTruthy();
+    cleanup();
+
+    serve((call) => (call.path === '/customer-balances' ? balances([], 0, []) : undefined));
+    open('/balances?late_only=1', COLLECTOR);
+    expect(await screen.findByText('Aucun dossier en retard')).toBeTruthy();
+    cleanup();
+
+    serve((call) => (call.path === '/customer-balances' ? refusal(500, 'internal', 'Internal error') : undefined));
+    open('/balances', COLLECTOR);
+    expect(await screen.findByText('Impossible de charger les données')).toBeTruthy();
+  });
+
+  it('speaks Arabic', async () => {
+    serve((call) => (call.path === '/customer-balances' ? balances([LATE]) : undefined));
+    open('/balances', COLLECTOR, 'ar');
+    expect(await screen.findByRole('heading', { name: 'أرصدة الزبناء' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'تحصيل على الملف BK-27-0007' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'أكثر من 60 يومًا' })).toBeTruthy();
+  });
+});
+
+describe('dashboard texts', () => {
+  const folder = join(__dirname, '../src/modules/dashboard');
+  const sources = readdirSync(folder)
+    .filter((name) => /\.tsx?$/.test(name) && name !== 'i18n.ts')
+    .map((name) => readFileSync(join(folder, name), 'utf8'))
+    .join('\n');
+  const dictionaries = dashboardModule.i18n ?? {};
+  const known = (lang: Lang, key: string): boolean => {
+    const own = dictionaries[lang] ?? {};
+    const common = COMMON_DICTIONARY[lang] ?? {};
+    return [own, common].some((words) => key in words || `${key}#other` in words);
+  };
+
+  it('has every text the screens ask for, in the three languages', () => {
+    const literal = [...sources.matchAll(/\bt\(\s*'([a-z_]+\.[A-Za-z0-9_.]+)'/g)].map((match) => match[1] as string);
+    const built = [
+      'dashboard.nav.home', 'dashboard.nav.todo', 'dashboard.nav.balances',
+      ...['urgent', 'high', 'normal', 'low'].map((priority) => `dashboard.priority.${priority}`),
+      ...['open', 'done', 'dismissed'].map((status) => `dashboard.status.${status}`),
+      ...['open', 'done', 'dismissed', 'all'].map((status) => `dashboard.filter.status.${status}`),
+      ...['tomorrow', 'three_days', 'next_week'].map((choice) => `dashboard.snooze.${choice}`),
+      ...['not_due_minor', 'late_1_7_minor', 'late_8_30_minor', 'late_31_60_minor', 'late_over_60_minor'].map((column) => `dashboard.bal.age.${column}`),
+    ];
+    const missing: string[] = [];
+    for (const key of new Set([...literal, ...built])) {
+      for (const lang of ['fr', 'ar', 'en'] as const) if (!known(lang, key)) missing.push(`${lang}: ${key}`);
+    }
+    expect(literal.length).toBeGreaterThan(100);
+    expect(missing).toEqual([]);
+  });
+
+  it('declares the same keys in French, Arabic and English, and writes Arabic in Arabic', () => {
+    const fr = Object.keys(dictionaries.fr ?? {}).filter((key) => !key.includes('#'));
+    expect(Object.keys(dictionaries.ar ?? {}).filter((key) => !key.includes('#')).sort()).toEqual([...fr].sort());
+    expect(Object.keys(dictionaries.en ?? {}).filter((key) => !key.includes('#')).sort()).toEqual([...fr].sort());
+    expect(Object.entries(dictionaries.ar ?? {}).filter(([, text]) => !/[\u0600-\u06ff]/.test(text))).toEqual([]);
   });
 });

@@ -1,12 +1,12 @@
 // One traveller's answer: every rating, the comment, whether they would recommend the agency and whether they
 // agreed to publication.
-import { AppLink, DateText, DescriptionList, Drawer } from '@voyage/ui';
+import { AppLink, Button, DateText, DescriptionList, Drawer } from '@voyage/ui';
 import { useI18n } from '../../../../core/i18n';
 import type { Feedback } from '../../data/feedback';
 import { RecommendPill, ReviewStatusPill } from '../../parts/pills';
 import { Rating } from '../../parts/rating';
 
-export function FeedbackDrawer({ feedback, onClose }: { feedback: Feedback | null; onClose: () => void }) {
+export function FeedbackDrawer({ feedback, onClose, onReview }: { feedback: Feedback | null; onClose: () => void; onReview: (reviewId: string) => void }) {
   const { t } = useI18n();
   const name = feedback ? [feedback.first_name, feedback.last_name].filter(Boolean).join(' ') || t('quality.feedback.unnamed') : '';
   return (
@@ -49,7 +49,30 @@ export function FeedbackDrawer({ feedback, onClose }: { feedback: Feedback | nul
                 value: feedback.consent_publish ? t('quality.feedback.consent_as', { name: feedback.display_name ?? '—' }) : t('quality.feedback.no_consent'),
                 wide: true,
               },
-              { label: t('quality.feedback.review'), value: feedback.review_status ? <ReviewStatusPill status={feedback.review_status} /> : null, hidden: !feedback.review_status },
+              {
+                label: t('quality.feedback.review'),
+                value: feedback.review_status ? (
+                  <span className="bv-row">
+                    <ReviewStatusPill status={feedback.review_status} />
+                    {feedback.review_id ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        trailingIcon="chevron-end"
+                        onClick={() => {
+                          const reviewId = feedback.review_id;
+                          onClose();
+                          if (reviewId) onReview(reviewId);
+                        }}
+                      >
+                        {t('quality.feedback.open_review')}
+                      </Button>
+                    ) : null}
+                  </span>
+                ) : null,
+                hidden: !feedback.review_status,
+                wide: true,
+              },
             ]}
           />
         </div>

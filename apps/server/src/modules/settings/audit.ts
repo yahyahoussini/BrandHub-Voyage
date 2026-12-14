@@ -1,7 +1,9 @@
 // /audit-log: the journal of who did what. Read-only: the database itself refuses changes to it.
+// Every line answers its action twice: the code the server wrote ("booking.confirmed") and its label in the three languages.
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { route, zDate, zDateTime, zId, zListQuery } from '../../core/http';
+import { actionCatalogue, actionLabel } from './audit-labels';
 import { likeEscape } from './common';
 
 // A day ('YYYY-MM-DD', read in the agency's time zone) or an exact instant.
@@ -54,7 +56,18 @@ export function registerAuditRoutes(app: FastifyInstance): void {
          ORDER BY l.at DESC, l.id DESC LIMIT ${limit} OFFSET ${offset}`,
         params,
       );
-      return { items, total };
+      return { items: items.map((line) => ({ ...line, action_label: actionLabel(line.action) })), total };
+    },
+  });
+
+  // The actions a journal can hold, with their labels: what the journal screen offers to filter on.
+  route(app, {
+    method: 'GET',
+    url: '/audit-log/actions',
+    permission: 'audit.read',
+    handler: async () => {
+      const items = actionCatalogue();
+      return { items, total: items.length };
     },
   });
 }

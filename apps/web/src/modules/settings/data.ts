@@ -338,7 +338,7 @@ export function useCreateUser() {
 export function useUpdateUser() {
   const changed = useUsersChanged();
   return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: Partial<UserInput> & { is_active?: boolean } }) => api.patch<User>(`/users/${id}`, patch),
+    mutationFn: ({ id, patch }: { id: string; patch: Partial<UserInput> & { email?: string; is_active?: boolean } }) => api.patch<User>(`/users/${id}`, patch),
     onSuccess: changed,
   });
 }
@@ -380,6 +380,8 @@ export interface JournalEntry {
   /** null: done by the system itself (a scheduled job, BrandHub's back office). */
   user_name: string | null;
   action: string;
+  /** How the action reads in the three languages; null for an action this version of the server no longer writes. */
+  action_label?: Label | null;
   entity_type: string | null;
   entity_id: string | null;
   summary: string | null;
@@ -404,6 +406,20 @@ export function useJournal(filters: JournalFilters) {
     queryKey: ['settings', 'journal', filters],
     queryFn: ({ signal }) => api.get<ListResult<JournalEntry>>('/audit-log', { query: { ...filters }, signal }),
     placeholderData: keepPreviousData,
+  });
+}
+
+export interface JournalAction {
+  action: string;
+  label: Label;
+}
+
+/** Every action a journal can hold, worded by the server: the list does not change while the application is open. */
+export function useJournalActions() {
+  return useQuery({
+    queryKey: ['settings', 'journal-actions'],
+    queryFn: async ({ signal }) => (await api.get<ListResult<JournalAction>>('/audit-log/actions', { signal })).items,
+    staleTime: Infinity,
   });
 }
 

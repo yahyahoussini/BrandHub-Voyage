@@ -21,6 +21,7 @@ const userCreate = z.strictObject({
 });
 
 const userPatch = z.strictObject({
+  email: zEmail.optional(),
   full_name: z.string().trim().min(2).max(120).optional(),
   phone: optText(40),
   locale: z.enum(LOCALES).optional(),
@@ -40,6 +41,12 @@ const USER_SQL = `
 
 function readUser(db: Db, id: string) {
   return db.one(`${USER_SQL} WHERE u.id = $1`, [id], 'User');
+}
+
+/** The address may belong to another agency: say that it is taken, never where. */
+function emailTaken(err: unknown): unknown {
+  if (err instanceof AppError && err.code === 'duplicate') return new AppError(409, 'duplicate', 'This e-mail address already signs in to an account', { field: 'email' });
+  return err;
 }
 
 /** The answer of these endpoints carries a one-time password: a stored copy for replay would keep it in clear. */
@@ -201,9 +208,7 @@ export function registerUserRoutes(app: FastifyInstance): void {
         });
         userId = row.id as string;
       } catch (err) {
-        // The address may belong to another agency: say that it is taken, never where.
-        if (err instanceof AppError && err.code === 'duplicate') throw new AppError(409, 'duplicate', 'This e-mail address already signs in to an account', { field: 'email' });
-        throw err;
+        throw emailTaken(err);
       }
       const roles = await replaceRoles(ctx, userId, body.roles ?? []);
       await ctx.audit('user.created', 'app_user', userId, `${body.full_name} <${body.email}>`, { roles });
@@ -222,12 +227,24 @@ export function registerUserRoutes(app: FastifyInstance): void {
       const deactivating = body.is_active === false && current.is_active === true;
       const activating = body.is_active === true && current.is_active === false;
 
+      // The address is what the person signs in with: changing it for someone who holds more rights would lock them out.
+      const readdressing = body.email !== undefined && body.email !== current.email;
+
       if (deactivating && params.id === ctx.userId) throw ruleViolation('cannot_deactivate_self', 'You cannot deactivate your own account');
-      if (deactivating || activating) await assertNotOutranked(ctx, params.id);
+      if (deactivating || activating || readdressing) await assertNotOutranked(ctx, params.id);
       if (deactivating) await lockOwnerRole(ctx.db);
       if (body.branch_id && body.branch_id !== current.branch_id) await assertUsableBranch(ctx.db, body.branch_id);
 
-      await ctx.db.update('app_user', params.id, body, 'User');
+      try {
+        await ctx.db.update('app_user', params.id, body, 'User');
+      } catch (err) {
+        throw emailTaken(err);
+      }
+
+      if (readdressing) {
+        // The password stays; the next sign-in uses the new address. Both addresses are kept in the journal.
+        await ctx.audit('user.email_changed', 'app_user', params.id, `${current.full_name} : ${current.email} → ${body.email}`, { from: current.email, to: body.email });
+      }
 
       if (deactivating) {
         await revokeSessions(ctx.db, params.id);

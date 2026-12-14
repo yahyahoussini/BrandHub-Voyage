@@ -362,10 +362,20 @@ describe('feedback by one-time link', () => {
     const inv = await a.api.post('/feedback-invitations', { booking_id: bk.booking.id });
     const anon = makeClient(a.app);
     await anon.post(`/public/feedback/${inv.body.token}`, { rating_overall: 4, consent_publish: true, display_name: 'Client A' });
-    const reviewId = (await a.api.get('/reviews')).body.items[0].id as string;
+    const listed = (await a.api.get('/reviews')).body.items[0];
+    const reviewId = listed.id as string;
+
+    // One review opens by its id (a link from the to-do list or the journal), with the same fields as in the list.
+    const one = await a.api.get(`/reviews/${reviewId}`);
+    expect(one.status).toBe(200);
+    expect(one.body).toEqual(listed);
+    expect(one.body).toMatchObject({ id: reviewId, status: 'pending', display_name: 'Client A', booking_id: bk.booking.id });
+    expect((await a.api.get('/reviews/6f0e2d0e-6a3a-4b53-9d0e-3c7f2f4a1b11')).status).toBe(404);
+    expect((await a.api.get('/reviews/pas-un-id')).status).toBe(400);
 
     // The cashier role holds no quality permission; a sales agent may read but not write.
     const cashier = await a.userWithRole('cashier');
+    expect((await cashier.api.get(`/reviews/${reviewId}`)).status).toBe(403);
     for (const url of ['/feedback-invitations', '/feedback', '/reviews', `/departures/${dep.departure.id}/feedback-summary`]) {
       expect((await cashier.api.get(url)).status).toBe(403);
     }
@@ -373,6 +383,7 @@ describe('feedback by one-time link', () => {
     const sales = await a.userWithRole('sales_agent');
     expect((await sales.api.get('/feedback')).status).toBe(200);
     expect((await sales.api.get('/reviews')).status).toBe(200);
+    expect((await sales.api.get(`/reviews/${reviewId}`)).status).toBe(200);
     expect((await sales.api.post('/feedback-invitations', { booking_id: bk.booking.id })).status).toBe(403);
     expect((await sales.api.post(`/reviews/${reviewId}/publish`)).status).toBe(403);
     expect((await sales.api.post(`/departures/${dep.departure.id}/feedback-invitations`, { force: true })).status).toBe(403);
@@ -382,6 +393,7 @@ describe('feedback by one-time link', () => {
     expect((await b.api.get('/feedback')).body.total).toBe(0);
     expect((await b.api.get('/feedback-invitations')).body.total).toBe(0);
     expect((await b.api.get('/reviews')).body.total).toBe(0);
+    expect((await b.api.get(`/reviews/${reviewId}`)).status).toBe(404);
     expect((await b.api.post('/feedback-invitations', { booking_id: bk.booking.id })).status).toBe(404);
     expect((await b.api.post(`/reviews/${reviewId}/publish`)).status).toBe(404);
     expect((await b.api.post(`/reviews/${reviewId}/reply`, { agency_reply: 'x' })).status).toBe(404);
@@ -421,6 +433,8 @@ describe('feedback by one-time link', () => {
     const myReviews = await ops.api.get('/reviews');
     expect(myReviews.body.total).toBe(1);
     expect(myReviews.body.items[0].display_name).toBe('Client de Fès');
+    expect((await ops.api.get(`/reviews/${theirReview.id}`)).status).toBe(404);
+    expect((await ops.api.get(`/reviews/${myReviews.body.items[0].id}`)).body.display_name).toBe('Client de Fès');
     expect((await ops.api.post(`/reviews/${theirReview.id}/publish`)).status).toBe(404);
     expect((await ops.api.post(`/reviews/${theirReview.id}/hide`)).status).toBe(404);
     expect((await ops.api.post(`/reviews/${theirReview.id}/reply`, { agency_reply: 'Merci' })).status).toBe(404);

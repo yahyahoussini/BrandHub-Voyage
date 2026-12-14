@@ -42,6 +42,18 @@ export function likePattern(text: string): string {
   return `%${text.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
+// The accented letters of French names, for a search that reads "Éiman" and "eiman" as the same word.
+// Capitals are listed too: lower() leaves them as they are in a database created with the C locale.
+const ACCENTED = 'àâäáãåçèéêëìíîïñòóôöõùúûüýÿÀÂÄÁÃÅÇÈÉÊËÌÍÎÏÑÒÓÔÖÕÙÚÛÜÝ';
+const PLAIN = 'aaaaaaceeeeiiiinooooouuuuyyaaaaaaceeeeiiiinooooouuuuy';
+/** SQL for a text in lower case without its accents. */
+export const sqlFold = (expr: string): string => `translate(lower(${expr}), '${ACCENTED}', '${PLAIN}')`;
+/** The LIKE pattern for what the user typed, folded the same way and searched literally. */
+export function foldedPattern(text: string): string {
+  const folded = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  return `%${folded.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
 interface MessagePerson {
   first_name: string | null;
   phone: string | null;

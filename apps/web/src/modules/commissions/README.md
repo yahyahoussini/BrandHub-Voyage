@@ -8,9 +8,10 @@ Server module: `apps/server/src/modules/commissions`.
 
 - **À régler** (default): earned commissions not on any statement yet, less the deductions still to take back,
   grouped by beneficiary (partner, seller, supplier), direction and currency, with the total to pay and to receive.
-  "Établir le relevé et payer / encaisser" draws up the beneficiary's statement with those commissions (the server adds
-  the open deductions), then opens the payment form. The grouping is done in the browser from at most 500 lines; a
-  notice says when there are more.
+  "Établir le relevé et payer / encaisser" draws up the statement of that line (the beneficiary's commissions in that
+  currency; the server adds the open deductions), then opens the payment form. The server adds everything up: the list
+  (searched by beneficiary, by pages of 50) and its totals are whole however many commissions wait. A line with more to
+  take back than earned, or with deductions only, waits and has no button.
 - **Lignes de commission**: every commission and deduction, file by file, filtered by text, direction, status, kind of
   line and earned dates, with page sizes and the totals the server sums over the whole filter.
 - **Relevés**: the statements, filtered by text, direction and status. A draft can be paid (or received from a
@@ -26,7 +27,8 @@ Payments carry one idempotency key per form; drawing up carries one per benefici
 
 ## Endpoints called
 
-- `GET /commission-entries` (list, and `settleable=true&limit=500` for the "À régler" tab)
+- `GET /commission-entries/due` (the "À régler" tab: `q`, `limit`, `offset`)
+- `GET /commission-entries` (the lines tab)
 - `GET /commission-settlements`, `GET /commission-settlements/:id`
 - `POST /commission-settlements`, `POST /commission-settlements/:id/pay`, `POST /commission-settlements/:id/void`
 - `GET /commission-rules`, `POST /commission-rules`, `PATCH /commission-rules/:id`, `DELETE /commission-rules/:id`

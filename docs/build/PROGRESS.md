@@ -1,6 +1,6 @@
 # BrandHub Voyage: build progress
 
-Last updated: 2026-12-13 20:20 UTC. Overall: about 87% (my own estimate: what is left is checking, fixing and hosting, not new modules).
+Last updated: 2026-12-14 13:45 UTC. Overall: about 89% (my own estimate: what is left is checking, hosting and the final docs, not new modules). The eight features the owner added on 2026-12-13 (next steps 7 to 14) are not counted in this figure: none of them is started.
 
 ## Steps
 
@@ -9,11 +9,11 @@ Last updated: 2026-12-13 20:20 UTC. Overall: about 87% (my own estimate: what is
 | 1 | Read the owner's specification, research how Moroccan agencies work, challenge the concept | Done (docs/build/SCHEMA-AND-DECISIONS.md) |
 | 2 | Schema: 75 tables in 10 areas, each agency walled off by row-level security | Done (db/migrations) |
 | 3 | Server core: agencies, branches, users, roles, sign-in, audit journal | Done, tested |
-| 4 | Server modules: settings, files, crm, catalogue, departures, bookings, rooming, money, finance, commissions, visa, quality, dashboard, console API, demo data | Done: 573 tests in 51 files pass together (2026-12-13 20:13 UTC) |
+| 4 | Server modules: settings, files, crm, catalogue, departures, bookings, rooming, money, finance, commissions, visa, quality, dashboard, console API, demo data | Done: 592 tests in 54 files pass together (2026-12-14 13:35 UTC) |
 | 5 | Shared UI kit (packages/ui) and web shell | Done, tested |
-| 6 | Agencies' screens (apps/web): every module above has its pages | Done: 231 tests in 16 files pass together, typecheck clean (2026-12-13 20:12 UTC); build last checked 16:40 UTC. Never yet seen in a real browser. |
+| 6 | Agencies' screens (apps/web): every module above has its pages | Done: 253 tests in 16 files pass together, typecheck clean, build made (2026-12-14 13:41 UTC). Never yet seen in a real browser. |
 | 7 | Back office app (apps/console) for voyage.brandhubos.cloud | Done: 48 tests pass; checked in a real browser against the real server on 2026-12-13 19:50 UTC (first admin set-up, authenticator, every page, plan, agency creation with the owner's one-time password, owner password reset, trial to active, suspend, close, second admin with forced password change, journal, overview): no refused request, no page error. |
-| 8 | End-to-end tests (apps/e2e, jsdom against the real server) | Done: 26 pass, 3 todo (2026-12-13 17:00 UTC) |
+| 8 | End-to-end tests (apps/e2e, jsdom against the real server) | Done: 31 pass, 3 todo (2026-12-14 13:41 UTC). The 3 todo lines are out of date, see "Known defects". |
 | 9 | Hosting package (deploy/, scripts/make-release.mjs, docs/HOSTING.md) | Written and tried on the build machine by its author; not rechecked. npm install --omit=dev, nginx, caddy, docker build and systemd never actually run. |
 | 10 | Final docs: README.md, docs/SCHEMA.md, docs/DECISIONS.md | Not written yet (ENGINEERING.md mentions them) |
 
@@ -21,7 +21,7 @@ Last updated: 2026-12-13 20:20 UTC. Overall: about 87% (my own estimate: what is
 
 1. ~~Check the back office app against the real server.~~ Done 2026-12-13 (step 7 above).
 2. ~~Fix the core defects listed below, with tests.~~ Done 2026-12-13 (see the "Fixed on" lists). Sending e-mail needs a mail account the owner sets up, so it moved to step 6.
-3. Fill the server gaps the screens reported (below), then let the screens use them.
+3. ~~Fill the server gaps the screens reported (below), then let the screens use them.~~ Done 2026-12-14 (see "Server gaps the screens reported").
 4. Recheck the hosting package yourself; make the release zip (`npm run release`); keep docs/HOSTING.md exact.
 5. Write README.md (what it is, how to run, how to host), docs/SCHEMA.md and docs/DECISIONS.md (from docs/build/SCHEMA-AND-DECISIONS.md plus the decisions below).
 6. Not yet built at all: plan and seat limits per agency subscription, online card payment, e-mail sending (no mail setting yet: one-time passwords are shown once on screen and handed over by the admin), WhatsApp/SMS sending, Nusuk and GDS links, the public review page `/avis/<token>`. Each needs an outside account the owner must set up; build the parts that do not need one.
@@ -38,7 +38,10 @@ Steps 7 to 14 are in the order the owner chose on 2026-12-13: what agencies feel
 
 ## Known defects (reported while building; check each before fixing)
 
-None open. The ones found while building were fixed on 2026-12-13, as listed below.
+One open, in the tests and not in the product:
+- The 3 `it.todo` lines of apps/e2e/test/journey.e2e.test.tsx were written before the screens were finished and are no longer true: the catalogue screens exist (suppliers, hotels), `/bookings/:id` is served, and the cash desk says when it is open. Turn each into a journey (create a supplier and a hotel; open the file of the quote just made; read the "desk is open" message) with step 4.
+
+The ones found while building were fixed on 2026-12-13, as listed below.
 
 Fixed on 2026-12-13 (20:20 UTC), screens and test set-up, with tests:
 - Cash desk: opening a session now always says so ("Caisse … est ouverte : vous pouvez encaisser.") and shows the open session. The message was attached to the form, which closes as soon as the session exists, so it could be lost.
@@ -67,16 +70,25 @@ Fixed on 2026-12-13 (20:05 UTC), bookings and money, with tests:
 
 ## Server gaps the screens reported
 
-- No user list for non-admins, so a to-do can only be assigned to "me" or nobody.
-- No balances page; "still owed" and "overdue" link to /bookings?with_balance=1.
-- No endpoint for visa progress across departures (the /visa page asks once per departure).
-- No commission totals by beneficiary (the screen groups at most 500 lines in the browser).
-- Reviews have no GET /reviews/:id; the supplier ranking has no paging or search.
-- Incident time is sent from the device clock, not the agency's time zone.
-- Users: changing a user's e-mail is not offered. Journal actions have no readable labels.
+None open. The seven reported were filled on 2026-12-14, server and screens, each with server tests, screen tests and, for the first five, a journey against the real server (apps/e2e/test/followup.e2e.test.tsx):
+- To-do for a colleague: `GET /users/directory` (any signed-in user: the agency's active people, id, name, branch) feeds "Confier à un collègue…" in an item's actions and the "Assignée à" list of a new task (the author by default, a colleague, or nobody).
+- Customer balances: `GET /customer-balances` (`payments.read` or `reports.read`; search, late files only, paging; a line per file with its balance by age; sums per currency) and the page `/balances`, "Soldes clients" in the money navigation. The home figures "Reste dû" and "Échéances en retard" lead to it (`/balances`, `/balances?late_only=1`), each line to its file and to the till.
+- Visa progress: `GET /visa-progress` (`visa.read`; one answer for every departure being prepared: requests by stage, confirmed travellers without a request, days to the visa deadline on the agency's day, the Umrah chain; search, kind, paging). The "Par départ" tab of `/visa` reads only that.
+- Commission totals: `GET /commission-entries/due` adds up what is to be settled per beneficiary and currency on the server, searched and paged; a statement can be drawn up for a beneficiary and a currency without listing line ids. A branch-limited user settles only the commissions and deductions of files in their branches.
+- Reviews and ranking: `GET /reviews/:id` opens one review by link (`/quality/feedback?tab=reviews&review_id=`), which the to-do list uses; the supplier ranking is searched (accents and case do not count), counted and paged by the server, with its summary figures and the watch mark (`watch_below`). An incident line of the to-do list opens that incident (`/quality/incidents?id=`).
+- Incident time: day and time are read and written on the agency's clock (the session profile gives `agency.timezone`), whatever the device says.
+- Users and journal: `PATCH /users/:id` takes `email` (`users.manage`; refused for somebody who outranks the caller; password and sessions stay). Journal entries carry `action_label` in French, Arabic and English from the server (modules/settings/audit-labels.ts), and the journal filters by one action.
 
 ## Decisions made during the build
 
+- 2026-12-14: what customers owe has its own endpoint and page (`/customer-balances`, `/balances`), read with `payments.read` or `reports.read`. It is the same reading as the balances report (total less collected plus refunded, on confirmed, completed and cancelled files that still owe), so the page, the report and the home figures cannot disagree. Sums are per currency and never added across currencies.
+- 2026-12-14: any signed-in user may read the names of the agency's active people (`/users/directory`: id, name, branch, nothing else), because handing a task to a colleague needs them. E-mail, role and phone stay behind `users.read`.
+- 2026-12-14: a to-do item is handed to one person at a time; handing it over replaces the person who had it and writes `work_item.assigned` in the journal. A person who no longer has access is refused by the server (`assignee_inactive`).
+- 2026-12-14: visa progress belongs to the visa module and asks for `visa.read` only, so a person who follows visas needs no right on departures to see the "Par départ" tab.
+- 2026-12-14: the days left before a visa deadline and the day and time of an incident are counted on the agency's clock (its time zone), never on the device's.
+- 2026-12-14: changing a user's e-mail keeps their password and their open sessions: it is a correction of the sign-in name, not a reset. To force a new sign-in, reset the password.
+- 2026-12-14: the journal's action names are written by the server in the three languages; the screens no longer guess a name from the action code. An action with no label yet shows its area's name.
+- 2026-12-14: `package-lock.json` now lists the end-to-end workspace (apps/e2e), so `npm ci` installs from the lock file. It did not before: the workspace had been added without refreshing the lock.
 - 2026-12-13: no money on an option. An option holds seats for free and for a short time; an advance means the customer has decided, so the file is confirmed first, which writes the payment plan the money lands on. This also keeps a paid file from lapsing back into a quote when its option runs out. To overrule: allow options in money/payments.ts and decide what an expiring paid option does.
 - 2026-12-13: a lead linked at creation is won even if it was marked lost: the customer came back and bought.
 - 2026-12-13: the screen modules stay loaded all at once (core/registry.ts), not one by one on demand. A page that fails while drawing shows its own error page and the rest of the app works (the route's error page); a module that fails while loading is caught before release by the typecheck and the tests, which load every module. Loading on demand would make the first visit to each page slower, which matters on agency connections. To overrule: switch registry.ts to lazy imports.

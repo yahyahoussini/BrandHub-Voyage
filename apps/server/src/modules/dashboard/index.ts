@@ -2,6 +2,7 @@
 // the search box of the top bar and the reports. It owns no business table: it reads the other modules' tables and
 // views, and writes only work_item. Endpoints and rule codes are listed in README.md.
 import type { FastifyInstance } from 'fastify';
+import { registerBalanceRoutes } from './balances';
 import { registerHomeRoutes } from './home';
 import { registerReportRoutes } from './reports';
 import { registerSearchRoutes } from './search';
@@ -12,4 +13,5 @@ export default async function dashboardModule(app: FastifyInstance): Promise<voi
   registerWorkItemRoutes(app);
   registerSearchRoutes(app);
   registerReportRoutes(app);
+  registerBalanceRoutes(app);
 }

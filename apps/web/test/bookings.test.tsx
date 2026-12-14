@@ -76,7 +76,7 @@ function draw(path: string, permissions: Permission[], routes: ReactNode, lang: 
       status: 'signed_in',
       me: {
         user: { id: 'u1', email: 'salma.bennani@example.test', full_name: 'Salma Bennani', locale: lang, branch_id: 'b1', must_change_password: false },
-        agency: { id: 'a1', slug: 'atlas-essai', trade_name: 'Atlas Voyages Essai', legal_name: 'Atlas Voyages Essai SARL', status: 'active', default_currency: 'MAD', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
+        agency: { id: 'a1', slug: 'atlas-essai', trade_name: 'Atlas Voyages Essai', legal_name: 'Atlas Voyages Essai SARL', status: 'active', default_currency: 'MAD', timezone: 'Africa/Casablanca', default_locale: 'fr', settings: DEFAULT_AGENCY_SETTINGS },
         permissions,
         branch_ids: null,
         branches: [{ id: 'b1', code: 'CAS', name: 'Casablanca Maârif', city: 'Casablanca', is_head_office: true, is_active: true }],

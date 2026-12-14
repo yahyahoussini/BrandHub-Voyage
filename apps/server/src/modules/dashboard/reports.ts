@@ -7,6 +7,7 @@ import { BOOKING_KINDS } from '@voyage/shared';
 import { badRequest } from '../../core/errors';
 import { type Ctx, branchClause, route, zDate, zId, zQueryBool } from '../../core/http';
 import { agencyToday } from '../../domain/clock';
+import { BUCKETS, agedBalances, balanceTotals } from './balances';
 import { type Cell, addDays, basisPoints, countsAsPaid, csvAmount, csvPercent, csvResponse, dayEnd, dayStart } from './shared';
 
 const zFormat = z.enum(['json', 'csv']).default('json');
@@ -88,69 +89,6 @@ function salesGroup(group: SalesGroup, tz: string): { key: string; label: string
     case 'departure':
       return { key: 'b.departure_id::text', label: `d.code || ' — ' || d.title` };
   }
-}
-
-// ── Customer balances ──
-
-interface AgedLine {
-  due_on: string;
-  remaining_minor: number;
-}
-
-interface BalanceRow {
-  booking_id: string;
-  ref: string;
-  kind: string;
-  status: string;
-  branch_id: string | null;
-  currency: string;
-  travel_start: string | null;
-  departure_id: string | null;
-  departure_code: string | null;
-  customer_person_id: string | null;
-  customer_name: string | null;
-  customer_phone: string | null;
-  sales_user_name: string | null;
-  total_minor: number;
-  paid_minor: number;
-  refunded_minor: number;
-  balance_minor: number;
-  lines: AgedLine[];
-}
-
-const BUCKETS = ['not_due_minor', 'late_1_7_minor', 'late_8_30_minor', 'late_31_60_minor', 'late_over_60_minor'] as const;
-type Bucket = (typeof BUCKETS)[number];
-
-function bucketOf(daysLate: number): Bucket {
-  if (daysLate <= 0) return 'not_due_minor';
-  if (daysLate <= 7) return 'late_1_7_minor';
-  if (daysLate <= 30) return 'late_8_30_minor';
-  if (daysLate <= 60) return 'late_31_60_minor';
-  return 'late_over_60_minor';
-}
-
-function daysBetween(from: string, to: string): number {
-  return Math.round((new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / 86_400_000);
-}
-
-/**
- * Spreads what a file still owes over its open instalments, oldest first, so the columns always add up to the
- * balance. What is owed beyond the instalments (no payment plan, or a plan smaller than the file) is not due yet.
- */
-function age(balanceMinor: number, lines: AgedLine[], today: string): Record<Bucket, number> & { oldest_due_on: string | null; days_late: number } {
-  const aged: Record<Bucket, number> = { not_due_minor: 0, late_1_7_minor: 0, late_8_30_minor: 0, late_31_60_minor: 0, late_over_60_minor: 0 };
-  let left = balanceMinor;
-  let oldest: string | null = null;
-  for (const line of lines) {
-    if (left <= 0) break;
-    const part = Math.min(line.remaining_minor, left);
-    const daysLate = daysBetween(line.due_on, today);
-    aged[bucketOf(daysLate)] += part;
-    if (daysLate > 0 && oldest === null) oldest = line.due_on;
-    left -= part;
-  }
-  aged.not_due_minor += Math.max(left, 0);
-  return { ...aged, oldest_due_on: oldest, days_late: oldest === null ? 0 : daysBetween(oldest, today) };
 }
 
 export function registerReportRoutes(app: FastifyInstance): void {
@@ -262,41 +200,8 @@ export function registerReportRoutes(app: FastifyInstance): void {
     query: z.object({ branch_id: zId.optional(), departure_id: zId.optional(), late_only: zQueryBool.optional(), format: zFormat }),
     handler: async (ctx, { query }) => {
       const today = await agencyToday(ctx.db, ctx.agencyId);
-      const params: unknown[] = [];
-      let where = `WHERE b.status IN ('confirmed','completed','cancelled')${branchScope(ctx, 'b.branch_id', query.branch_id, params)}`;
-      if (query.departure_id) {
-        params.push(query.departure_id);
-        where += ` AND b.departure_id = $${params.length}`;
-      }
-      const rows = await ctx.db.query<BalanceRow>(
-        `SELECT b.id AS booking_id, b.ref, b.kind, b.status, b.branch_id, b.currency, b.travel_start, b.departure_id, d.code AS departure_code,
-                b.customer_person_id, coalesce(nullif(btrim(concat_ws(' ', c.first_name, c.last_name)), ''), o.name) AS customer_name,
-                coalesce(c.phone, o.phone) AS customer_phone, u.full_name AS sales_user_name,
-                v.total_minor, v.paid_minor, v.refunded_minor, v.balance_minor,
-                coalesce((
-                  SELECT json_agg(json_build_object('due_on', s.due_on, 'remaining_minor', s.remaining_minor) ORDER BY s.due_on, s.seq)
-                  FROM v_schedule_status s
-                  WHERE s.booking_id = b.id AND NOT s.is_cancelled AND s.remaining_minor > 0
-                ), '[]'::json) AS lines
-         FROM booking b
-         JOIN v_booking_balance v ON v.booking_id = b.id AND v.balance_minor > 0
-         LEFT JOIN person c ON c.id = b.customer_person_id
-         LEFT JOIN organisation o ON o.id = b.organisation_id
-         LEFT JOIN departure d ON d.id = b.departure_id
-         LEFT JOIN app_user u ON u.id = b.sales_user_id
-         ${where}
-         ORDER BY b.ref`,
-        params,
-      );
-      const items = rows
-        .map(({ lines, ...file }) => {
-          const aged = age(file.balance_minor, lines, today);
-          return { ...file, ...aged, late_minor: file.balance_minor - aged.not_due_minor };
-        })
-        .filter((r) => !query.late_only || r.late_minor > 0)
-        // Whoever is latest comes first; among files that are not late, the largest balance.
-        .sort((x, y) => y.days_late - x.days_late || y.balance_minor - x.balance_minor || x.ref.localeCompare(y.ref));
-      const totals = sumBy(items, ['balance_minor', ...BUCKETS, 'late_minor']).map((t) => ({ ...t, files: items.filter((r) => r.currency === t.currency).length }));
+      const items = await agedBalances(ctx, query, today);
+      const totals = balanceTotals(items);
       if (query.format === 'csv') {
         const amounts = (r: object): Cell[] => ['balance_minor', ...BUCKETS].map((field) => csvAmount((r as Record<string, number>)[field]));
         return csvResponse(
@@ -307,7 +212,7 @@ export function registerReportRoutes(app: FastifyInstance): void {
               r.ref, r.customer_name, r.customer_phone, r.departure_code, r.travel_start, STATUS_FR[r.status] ?? r.status, r.sales_user_name, r.currency,
               csvAmount(r.total_minor), csvAmount(r.paid_minor - r.refunded_minor), ...amounts(r), r.oldest_due_on, r.days_late,
             ]),
-            ...totals.map((t): Cell[] => ['Total', '', '', '', '', '', '', (t as { currency?: string }).currency, '', '', ...amounts(t), '', '']),
+            ...totals.map((t): Cell[] => ['Total', '', '', '', '', '', '', t.currency, '', '', ...amounts(t), '', '']),
           ],
         );
       }

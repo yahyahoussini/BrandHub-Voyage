@@ -492,6 +492,7 @@ function ProfileForm({ user, branches, onClose }: { user: User; branches: Branch
   const say = useErrorText();
   const formId = useId();
   const update = useUpdateUser();
+  const [email, setEmail] = useState(user.email);
   const [values, setValues] = useState<ProfileValues>({ full_name: user.full_name, phone: user.phone ?? '', locale: user.locale, branch_id: user.branch_id ?? '' });
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -504,12 +505,17 @@ function ProfileForm({ user, branches, onClose }: { user: User; branches: Branch
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const found = checkProfile(values, t);
+    const address = email.trim().toLowerCase();
+    if (address === '') found.email = t('common.field.required');
+    else if (!isEmail(address)) found.email = t('common.field.invalid_email');
     setErrors(found);
     setFailure(null);
     if (Object.keys(found).length > 0) return;
     const whole = profileInput(values);
     const before: UserInput = { full_name: user.full_name, phone: user.phone, locale: user.locale, branch_id: user.branch_id };
-    const patch = Object.fromEntries(Object.entries(whole).filter(([key, value]) => value !== before[key as keyof UserInput])) as Partial<UserInput>;
+    const patch: Partial<UserInput> & { email?: string } = Object.fromEntries(Object.entries(whole).filter(([key, value]) => value !== before[key as keyof UserInput]));
+    // The address is sent only when it changes: the server then checks that the caller may re-address this account.
+    if (address !== user.email) patch.email = address;
     if (Object.keys(patch).length === 0) {
       onClose();
       return;
@@ -519,7 +525,7 @@ function ProfileForm({ user, branches, onClose }: { user: User; branches: Branch
       {
         onSuccess: (saved) => {
           toast.success(t('common.saved'));
-          // One's own name, language or branch is part of the session.
+          // One's own name, address, language or branch is part of the session.
           if (saved.id === me.id) void refresh();
           onClose();
         },
@@ -553,9 +559,21 @@ function ProfileForm({ user, branches, onClose }: { user: User; branches: Branch
       <form id={formId} className="bv-stack" onSubmit={submit} noValidate aria-label={t('settings.users.edit_title', { name: user.full_name })}>
         {failure ? <Alert tone="danger">{failure}</Alert> : null}
         <FormGrid columns={2}>
+          <Field label={t('common.email')} error={errors.email} hint={t('settings.users.email_hint')} required span="full">
+            <Input
+              type="email"
+              dir="ltr"
+              value={email}
+              onValueChange={(value) => {
+                setEmail(value);
+                setErrors((before) => ({ ...before, email: undefined }));
+              }}
+              maxLength={200}
+              autoComplete="off"
+            />
+          </Field>
           <ProfileFields values={values} set={set} errors={errors} branches={branches} keepBranch={user.branch_id} />
         </FormGrid>
-        <p className="bv-muted">{t('settings.users.email_fixed')}</p>
       </form>
     </Modal>
   );

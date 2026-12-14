@@ -90,11 +90,12 @@ const TEXTS: Record<string, Tri> = {
     'تظهر العمولات هنا بعد اكتسابها، عند تسديد الملف كاملًا أو بدء السفر.',
     'Commissions appear here once earned, when the file is paid in full or the trip has started.',
   ],
-  'commissions.due.truncated': [
-    'Seules les {count} premières commissions sur {total} sont regroupées ici : établissez des relevés pour voir la suite.',
-    'تم تجميع أول {count} عمولة فقط من أصل {total}: أعِدّ الكشوف لرؤية الباقي.',
-    'Only the first {count} of {total} commissions are grouped here: draw up statements to see the rest.',
-  ],
+  'commissions.due.search': ['Rechercher un bénéficiaire', 'ابحث عن مستفيد', 'Search a beneficiary'],
+  'commissions.due.beneficiaries#one': ['{count} bénéficiaire', 'مستفيد واحد', '{count} beneficiary'],
+  'commissions.due.beneficiaries#two': ['{count} bénéficiaires', 'مستفيدان', '{count} beneficiaries'],
+  'commissions.due.beneficiaries#few': ['{count} bénéficiaires', '{count} مستفيدين', '{count} beneficiaries'],
+  'commissions.due.beneficiaries#many': ['{count} bénéficiaires', '{count} مستفيدًا', '{count} beneficiaries'],
+  'commissions.due.beneficiaries#other': ['{count} bénéficiaires', '{count} مستفيد', '{count} beneficiaries'],
 
   'commissions.entries.search': ['Dossier, client, bénéficiaire…', 'الملف، الزبون، المستفيد…', 'File, customer, beneficiary…'],
   'commissions.entries.totals': ['Totaux du filtre', 'مجاميع التصفية', 'Totals for this filter'],

@@ -5,6 +5,7 @@ import { useAuth } from '../../../../core/auth';
 import { useI18n } from '../../../../core/i18n';
 import { NEXT_STATUSES, useIncident, useMoveIncident, type Incident, type IncidentStatus } from '../../data/incidents';
 import { useSay } from '../../lib';
+import { IncidentMoment } from '../../parts/moment';
 import { IncidentStatusPill, SeverityPill } from '../../parts/pills';
 
 /** The words of each move, by where it goes from where it is. */
@@ -43,7 +44,7 @@ export function IncidentDrawer({ id, onClose, onEdit }: { id: string | null; onC
                   { label: t('common.status'), value: <IncidentStatusPill status={loaded.status} /> },
                   { label: t('quality.incidents.severity'), value: <SeverityPill severity={loaded.severity} /> },
                   { label: t('quality.incidents.category'), value: t(enumKey('incident_category', loaded.category)) },
-                  { label: t('quality.incidents.occurred_at'), value: <DateText value={loaded.occurred_at} format="datetime" /> },
+                  { label: t('quality.incidents.occurred_at'), value: <IncidentMoment day={loaded.occurred_on} time={loaded.occurred_time} /> },
                   { label: t('quality.incidents.assigned_to'), value: loaded.assigned_to_name ?? t('quality.incidents.nobody') },
                   { label: t('quality.incidents.reported_by'), value: loaded.reported_by_name },
                   { label: t('common.description'), value: loaded.description ? <p className="quality-text">{loaded.description}</p> : null, wide: true, hidden: !loaded.description },
