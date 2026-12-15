@@ -216,6 +216,7 @@ Body fields: `role`*, and at least one of `user_id` (an active user of the agenc
 | `hotel_archived` | the hotel is archived | `id` |
 | `bad_order` | reorder: `ids` is not exactly the departure's stays, each once | `expected` (the stay ids, current order) |
 | `stay_in_use` | deleting a stay (or a tier with a stay) that has a rooming list | — |
+| `stay_has_buses` | deleting a stay that has buses (module buses) | — |
 | `tier_in_use` | deleting a tier that booking files or travellers use (cancelled ones included) | `bookings` |
 | `bad_times` | a flight arrives before it leaves | — |
 | `flight_outside_trip` | a flight time earlier than the day before `departs_on` or later than the day after `returns_on` (UTC days) | `departs_on`, `returns_on` |

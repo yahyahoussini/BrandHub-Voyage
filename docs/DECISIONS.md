@@ -100,6 +100,20 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 | The pack module repeats the few departure helpers it needs instead of importing the departures module | docs/ENGINEERING.md forbids a module to import another module's files | None needed | 2026-12-15 |
 | The pack settings (emergency number, tags per traveller, what a badge shows, advice, up to 12 useful numbers) are sent whole when one changes | They are one group; sending a piece of a list would let two people's changes mix | Setting; none needed for the sending | 2026-12-15 |
 
+## Buses and seats
+
+| Decision | Why | To overrule | When |
+|---|---|---|---|
+| A bus serves the whole trip or one stay; a traveller rides one bus per part of the trip, and a whole-trip bus counts for every stay | Coaches are hired for the whole stay or city by city, and a traveller sits in one coach at a time | Say so | 2026-12-15 |
+| A stay's bus takes only the travellers who sleep in that stay | Packages often stay in different hotels; one coach serves one hotel door | Say so | 2026-12-15 |
+| Capacity counts passenger seats (1 to 90); seat numbers are optional, lowest free first, changed by hand; no coach plan is drawn | Companies quote passenger seats, many agencies do not number seats, layouts differ | Send a coach company's seat plan | 2026-12-15 |
+| Automatic filling places whole files in the first bus with room, lists those that fit nowhere, and never moves anyone already placed | A family is never split; the agent decides about the rest | Say so | 2026-12-15 |
+| A cancelled traveller's seat is freed at the next change on the departure's buses | The bookings module does not write into another module's tables; meanwhile the traveller is neither counted nor printed | Say so | 2026-12-15 |
+| Bus lists are numbered frozen copies (BL-…), never deleted, with the travellers without a bus at the end | A list handed to a driver must stay as it was; the missing names are what the guide checks | Say so | 2026-12-15 |
+| Printed lists carry names, file, group and seat, never a phone or document number | The list stays with an outside company's drivers | Say which field to add | 2026-12-15 |
+| A stay with buses cannot be deleted; duplicating a departure does not copy its buses; 30 buses at most per departure | Buses would lose their part of the trip; coaches are hired again each time; the limit guards against mistakes | Say so | 2026-12-15 |
+| Buses have their own page reached from the departure ("Bus et places") | The departure page is already long | Say so | 2026-12-15 |
+
 ## Rooming
 
 | Decision | Why | To overrule | When |

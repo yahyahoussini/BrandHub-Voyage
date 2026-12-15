@@ -1,0 +1,161 @@
+/* Buses and seats: the screen and the printed bus lists. Logical properties only, so everything mirrors in Arabic. */
+
+.buses-two-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.buses-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--bv-space-2);
+}
+
+.buses-bus {
+  border: 1px solid var(--bv-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.buses-bus__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--bv-space-3);
+  padding: var(--bv-space-3) var(--bv-space-4);
+}
+
+.buses-bus__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.buses-bus__details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-1) var(--bv-space-3);
+  font-size: var(--bv-text-sm);
+}
+
+.buses-meter {
+  display: block;
+  inline-size: 100%;
+  block-size: 6px;
+}
+
+.buses-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-3);
+  padding: var(--bv-space-3) var(--bv-space-4);
+  border-block: 1px solid var(--bv-line);
+}
+
+.buses-toolbar--flat {
+  padding-inline: 0;
+  border-block-start: 0;
+}
+
+.buses-toolbar__end {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-2);
+  margin-inline-start: auto;
+}
+
+.buses-seat {
+  max-inline-size: 5rem;
+}
+
+.buses-notes {
+  margin: 0;
+  padding: var(--bv-space-2) var(--bv-space-4);
+}
+
+.buses-left-out {
+  margin: var(--bv-space-2) 0 0;
+  padding-inline-start: var(--bv-space-5);
+}
+
+.buses-families {
+  display: grid;
+  gap: var(--bv-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.buses-family {
+  padding: var(--bv-space-3);
+  border: 1px solid var(--bv-line);
+  border-radius: 8px;
+}
+
+.buses-family__people {
+  margin: var(--bv-space-2) 0 0;
+  padding-inline-start: var(--bv-space-5);
+  list-style: none;
+}
+
+/* ── Printed lists ── */
+
+.buses-print__bus {
+  break-inside: avoid-page;
+}
+
+.buses-print__title {
+  margin: 0 0 3mm;
+  font-size: 14pt;
+}
+
+.buses-print__details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1mm 6mm;
+  margin-block-end: 4mm;
+}
+
+.buses-print__line {
+  margin: 0;
+}
+
+.buses-print__label {
+  font-weight: 600;
+}
+
+.buses-print__table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 10pt;
+}
+
+.buses-print__table th,
+.buses-print__table td {
+  padding: 1.5mm 2mm;
+  border: 0.3mm solid #999;
+  text-align: start;
+}
+
+.buses-print__table tr {
+  break-inside: avoid;
+}
+
+.buses-print__box {
+  inline-size: 12mm;
+}
+
+.buses-print__unplaced + .buses-print__unplaced {
+  margin-block-start: 5mm;
+}
+
+.buses-print__notes {
+  margin-block-start: 3mm;
+  font-style: italic;
+}

@@ -80,6 +80,9 @@ export const AREAS: ReadonlyArray<Area> = [
       ['departure_group', 'A group inside a departure (Groupe A, Groupe B), with its guide; each traveller belongs to one or none. Printed on badges and tags.'],
       ['departure_day', 'One day of the departure\'s programme (day 1 = the departure day): city, title and text in French and Arabic. Printed in the booklet.'],
       ['pack_document', 'The pilgrim\'s pack of a departure (badges, luggage tags, booklet), numbered and kept exactly as it was printed. Never deleted.'],
+      ['departure_bus', 'A coach of a departure, for the whole trip or for one stay: name on the lists, company, plate, seats, driver, the guide on board.'],
+      ['bus_seat', 'A traveller on a bus, with a seat number or none yet. One bus per traveller and leg of the trip (checked by the application).'],
+      ['bus_list_document', 'The printed bus lists of a departure, numbered and kept exactly as they were printed. Never deleted.'],
     ],
   },
   {

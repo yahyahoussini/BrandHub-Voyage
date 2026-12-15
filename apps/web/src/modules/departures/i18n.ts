@@ -58,6 +58,7 @@ const TEXTS: Record<string, Tri> = {
   'departures.link.messages': ['Messages WhatsApp', 'رسائل واتساب', 'WhatsApp messages'],
   'departures.link.import': ['Importer des voyageurs', 'استيراد المسافرين', 'Import travellers'],
   'departures.link.pack': ['Pack du pèlerin', 'حقيبة المعتمر', 'Pilgrim’s pack'],
+  'departures.link.buses': ['Bus et places', 'الحافلات والمقاعد', 'Buses and seats'],
   'departures.tabs_label': ['Parties du départ', 'أقسام الرحلة', 'Parts of the departure'],
   'departures.tab.overview': ["Vue d'ensemble", 'نظرة عامة', 'Overview'],
   'departures.tab.tiers': ['Formules', 'الباقات', 'Tiers'],
@@ -723,6 +724,11 @@ const TEXTS: Record<string, Tri> = {
     'Un rooming existe pour ce séjour : supprimez-le d’abord, ou modifiez le séjour au lieu de le supprimer.',
     'يوجد توزيع غرف لهذه الإقامة: احذفه أولًا أو عدّل الإقامة بدل حذفها.',
     'A rooming list exists for this stay: delete it first, or change the stay instead of deleting it.',
+  ],
+  'error.stay_has_buses': [
+    'Des bus sont prévus pour ce séjour : supprimez-les d’abord, ou modifiez le séjour au lieu de le supprimer.',
+    'توجد حافلات مخصصة لهذه الإقامة: احذفها أولًا أو عدّل الإقامة بدل حذفها.',
+    'Buses are set for this stay: delete them first, or change the stay instead of deleting it.',
   ],
   'error.tier_in_use': [
     'Des dossiers ({bookings}) utilisent cette formule : elle ne peut pas être supprimée.',

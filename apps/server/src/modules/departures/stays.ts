@@ -133,6 +133,8 @@ export function registerStayRoutes(app: FastifyInstance): void {
       // The rooming list of the stay would be deleted with it, silently.
       const roomed = await ctx.db.maybeOne('SELECT 1 FROM rooming_plan WHERE stay_id = $1 LIMIT 1', [stay.id]);
       if (roomed) throw ruleViolation('stay_in_use', 'This stay has a rooming list: delete that list first, or change the stay instead of deleting it.');
+      const bussed = await ctx.db.maybeOne('SELECT 1 FROM departure_bus WHERE stay_id = $1 LIMIT 1', [stay.id]);
+      if (bussed) throw ruleViolation('stay_has_buses', 'This stay has buses: delete those buses first, or change the stay instead of deleting it.');
       await ctx.db.remove('departure_stay', stay.id, 'Stay');
       await renumber(ctx.db, departure.id);
       await ctx.audit('departure.stay_deleted', 'departure', departure.id, `${departure.code} : séjour à ${stay.city} supprimé (${stay.check_in} → ${stay.check_out})`, {
