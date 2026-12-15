@@ -6,6 +6,11 @@ export const PRINT: Texts = {
   'money.print.date': ['Le {date}', 'بتاريخ {date}', 'On {date}'],
   'money.print.branch': ['Agence : {name}', 'الفرع: {name}', 'Branch: {name}'],
   'money.print.cashier': ['Encaissé par {name}', 'قبضه {name}', 'Taken by {name}'],
+  'money.print.offline': [
+    'Reçu provisoire {no}, pris sans connexion le {date}',
+    'وصل مؤقت {no}، أُخذ دون اتصال في {date}',
+    'Provisional receipt {no}, taken without the connection on {date}',
+  ],
   'money.print.void': ['Reçu annulé le {date}', 'وصل ملغى بتاريخ {date}', 'Receipt voided on {date}'],
   'money.print.received_from': ['Reçu de', 'استُلم من', 'Received from'],
   'money.print.paper_no': ['N°', 'رقم', 'No.'],

@@ -34,6 +34,8 @@ A person is never deleted: archive with `is_archived`.
   Archived persons are candidates too. When there is at least one, the answer is 409 `possible_duplicate` with `details.candidates = [{ id, civility, sex, first_name, last_name, first_name_ar, last_name_ar, birth_date, cin, phone, city, is_archived, created_at, reasons[] }]` (at most 20, strongest first), unless the body carries `force: true`.
   `force` never allows a second person with the same CIN: 409 `duplicate` (`details.field = "cin"`, `details.candidates`). Changing a CIN to one already held answers 409 `duplicate` as well.
 
+**Edits made offline.** `PATCH /persons/:id` with the header `X-Base-Version` (the `updated_at` of the copy the edit was made on) is refused with 409 `conflict`, details `current_version`, when the person changed since: the device then shows both versions and the user decides. Without the header the edit applies as before.
+
 ## Documents of a person
 
 Row: `id, agency_id, person_id, kind, number, issuing_country, issued_on, expires_on, surname_latin, given_names_latin, mrz_line1, mrz_line2, is_primary, attachment_id, notes, created_at, updated_at`.

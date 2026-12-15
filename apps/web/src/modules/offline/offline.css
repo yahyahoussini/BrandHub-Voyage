@@ -1,0 +1,118 @@
+/* Working offline: the list of changes kept on the device, the conflict table and the provisional receipt. */
+.offline-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-4);
+}
+
+.offline-hint {
+  margin: var(--bv-space-2) 0 0;
+  color: var(--bv-text-muted, inherit);
+  font-size: var(--bv-text-sm);
+}
+
+.offline-scope {
+  margin-block-end: var(--bv-space-4);
+}
+
+.offline-item {
+  border: 1px solid var(--bv-border, #d9dee7);
+  border-radius: var(--bv-radius-md, 8px);
+  padding: var(--bv-space-3);
+  margin-block-end: var(--bv-space-3);
+  background: var(--bv-surface, #fff);
+}
+
+.offline-item__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--bv-space-3);
+}
+
+.offline-item__what p {
+  margin: 0;
+}
+
+.offline-item__kind {
+  font-size: var(--bv-text-sm);
+  color: var(--bv-text-muted, inherit);
+}
+
+.offline-item__label {
+  font-weight: var(--bv-weight-medium);
+}
+
+.offline-item__meta {
+  font-size: var(--bv-text-sm);
+}
+
+.offline-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+  margin-block-start: var(--bv-space-3);
+}
+
+.offline-item__actions:empty {
+  display: none;
+}
+
+.offline-item .bv-alert {
+  margin-block-start: var(--bv-space-3);
+}
+
+.offline-conflict {
+  inline-size: 100%;
+  border-collapse: collapse;
+  margin-block-start: var(--bv-space-3);
+  font-size: var(--bv-text-sm);
+}
+
+.offline-conflict th,
+.offline-conflict td {
+  text-align: start;
+  padding: var(--bv-space-1) var(--bv-space-2);
+  border-block-end: 1px solid var(--bv-border, #d9dee7);
+  overflow-wrap: anywhere;
+}
+
+.offline-conflict__diff td {
+  font-weight: var(--bv-weight-medium);
+  background: var(--bv-warn-soft, #fff7e6);
+}
+
+.offline-receipt__lines {
+  display: grid;
+  gap: var(--bv-space-3);
+  margin: var(--bv-space-4) 0;
+}
+
+.offline-receipt__lines > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--bv-space-4);
+  border-block-end: 1px solid var(--bv-border, #d9dee7);
+  padding-block-end: var(--bv-space-2);
+}
+
+.offline-receipt__lines dt {
+  font-weight: var(--bv-weight-medium);
+}
+
+.offline-receipt__lines dd {
+  margin: 0;
+  text-align: end;
+}
+
+.offline-receipt__amount {
+  font-size: 1.25em;
+  font-weight: 700;
+}
+
+.offline-receipt__notice {
+  font-size: var(--bv-text-sm);
+  border: 1px dashed var(--bv-border, #9aa3b2);
+  padding: var(--bv-space-3);
+}

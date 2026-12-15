@@ -1,7 +1,9 @@
+import { useEffect } from 'react';
 import { RouterProvider } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { resolveSettings } from '@voyage/shared';
 import { ApiError, ErrorBoundary, KitProvider, LockScreen, useI18n, useSessionLock } from '@voyage/ui';
+import { offline } from './core/api';
 import { AuthProvider, LOCK_NAME, useAuthState, useSessionLockActions } from './core/auth';
 import { AppI18nProvider, LanguageSaveNotice } from './core/i18n';
 import { AgencyBlockedPage, StartingPage, UnreachablePage } from './core/pages/StatusPages';
@@ -13,15 +15,25 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 10_000,
+      // Requests are tried even when the browser says it is offline: the offline engine answers them from the
+      // device's copy or keeps them to send later (core/offline). Pausing them would leave pages empty.
+      networkMode: 'always',
       // A refusal (4xx) will be refused again; only transport failures and server errors are worth a second try.
       retry: (failures, error) => failures < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
     },
     // Never repeat a write by itself: the person decides, and POSTs that must not double carry an Idempotency-Key.
-    mutations: { retry: false },
+    mutations: { retry: false, networkMode: 'always' },
   },
 });
 
 const NOTHING = () => undefined;
+
+/** Changes made offline have reached the server: every page loads again what the server now has. */
+function SyncWatch() {
+  const client = useQueryClient();
+  useEffect(() => offline.onSynced(() => void client.invalidateQueries()), [client]);
+  return null;
+}
 
 /**
  * The quick lock, around the whole application: the shortcut, the idle watch, the word from the other tabs, and
@@ -71,6 +83,7 @@ export function App() {
             <ErrorBoundary>
               <LanguageSaveNotice />
               <LockWatch />
+              <SyncWatch />
               <AuthGate />
             </ErrorBoundary>
           </KitProvider>

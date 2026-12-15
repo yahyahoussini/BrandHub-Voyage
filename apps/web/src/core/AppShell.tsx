@@ -2,10 +2,11 @@
 // discovered modules and the user's permissions (a side column from 960px, a drawer below), and the page.
 import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
-import { AppLink, Drawer, Icon, IconButton, LANGS, LANG_NAMES, Menu, Skeleton, useI18n, type MenuItem } from '@voyage/ui';
+import { Alert, AppLink, Button, Drawer, Icon, IconButton, LANGS, LANG_NAMES, Menu, Skeleton, formatDate, useConfirm, useI18n, type MenuItem } from '@voyage/ui';
 import { useAuth, useSessionLockActions } from './auth';
 import { BrandMark } from './BrandMark';
 import { useNavSections, type NavSection } from './nav';
+import { useOffline } from './offline';
 import { groupKey } from './shell-dictionary';
 
 const WIDE = '(min-width: 960px)';
@@ -62,10 +63,67 @@ function PageLoading() {
   );
 }
 
+/** Without the connection, or with changes that wait or were not accepted: said above every page, in a few words. */
+function OfflineBanner() {
+  const { t, lang } = useI18n();
+  const state = useOffline();
+  const location = useLocation();
+  const onOfflinePage = location.pathname === '/offline';
+  if (!state.ready) return null;
+  if (!state.online) {
+    return (
+      <div className="app-offline">
+        <Alert
+          tone="warn"
+          title={t('shell.offline.title')}
+          actions={
+            state.waiting > 0 && !onOfflinePage ? (
+              <Button size="sm" icon="offline" to="/offline">
+                {t('shell.offline.open')}
+              </Button>
+            ) : undefined
+          }
+        >
+          {state.copyAt ? <p>{t('shell.offline.copy', { time: formatDate(state.copyAt, lang, 'datetime') })}</p> : null}
+          <p>{t('shell.offline.work')}</p>
+          {state.waiting > 0 ? <p>{t('shell.offline.waiting', { count: state.waiting })}</p> : null}
+        </Alert>
+      </div>
+    );
+  }
+  if (state.toReview > 0 && !onOfflinePage) {
+    return (
+      <div className="app-offline">
+        <Alert
+          tone="warn"
+          title={t('shell.offline.review', { count: state.toReview })}
+          actions={
+            <Button size="sm" icon="offline" to="/offline">
+              {t('shell.offline.open')}
+            </Button>
+          }
+        >
+          {t('shell.offline.review_text')}
+        </Alert>
+      </div>
+    );
+  }
+  if (state.sending) {
+    return (
+      <div className="app-offline" role="status">
+        <p className="app-offline__note">{t('shell.offline.sending')}</p>
+      </div>
+    );
+  }
+  return null;
+}
+
 export function AppShell() {
   const { t, lang, setLang } = useI18n();
   const { user, agency, signOut } = useAuth();
   const lockActions = useSessionLockActions();
+  const offlineState = useOffline();
+  const confirm = useConfirm();
   const sections = useNavSections();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -91,6 +149,21 @@ export function AppShell() {
     return () => wide.removeEventListener('change', onChange);
   }, []);
 
+  // Signing out deletes what this device kept: changes not yet sent would be lost, so the person is asked first.
+  const unsent = offlineState.waiting + offlineState.toReview;
+  const leave = async () => {
+    if (unsent > 0) {
+      const ok = await confirm({
+        title: t('shell.offline.signout_title'),
+        message: t('shell.offline.signout_text', { count: unsent }),
+        confirmLabel: t('shell.offline.signout_confirm'),
+        tone: 'danger',
+      });
+      if (!ok) return;
+    }
+    await signOut();
+  };
+
   const userMenu: MenuItem[] = [
     { type: 'heading', label: user.email },
     { id: 'profile', label: t('shell.user.profile'), icon: 'user', to: '/profile' },
@@ -100,7 +173,7 @@ export function AppShell() {
     ...LANGS.map((value): MenuItem => ({ id: `lang-${value}`, label: LANG_NAMES[value], checked: value === lang, onSelect: () => setLang(value) })),
     { type: 'separator' },
     ...(lockActions ? [{ id: 'lock', label: t('common.lock.action'), icon: 'lock', onSelect: () => lockActions.lock('manual') } satisfies MenuItem] : []),
-    { id: 'sign-out', label: t('shell.user.sign_out'), icon: 'sign-out', onSelect: () => void signOut() },
+    { id: 'sign-out', label: t('shell.user.sign_out'), icon: 'sign-out', onSelect: () => void leave() },
   ];
 
   return (
@@ -138,6 +211,7 @@ export function AppShell() {
         </aside>
         <main id="app-main" className="app-main" ref={mainRef} tabIndex={-1}>
           <div className="app-content">
+            <OfflineBanner />
             <Suspense fallback={<PageLoading />}>
               <Outlet />
             </Suspense>

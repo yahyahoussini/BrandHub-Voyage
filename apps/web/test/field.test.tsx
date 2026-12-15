@@ -254,7 +254,7 @@ describe('departure day page', () => {
     expect(sent(calls, 'POST', '/departures/d1/roll-calls')[0]?.body).toMatchObject({ kind: 'airport', label: 'Aéroport Mohammed V', bus_id: null, stay_id: null, group_id: null });
     expect(router.state.location.search).toBe('?call=rc1');
 
-    await user.click(screen.getByRole('button', { name: 'ALAOUI Youssef : présent' }));
+    await user.click(await screen.findByRole('button', { name: 'ALAOUI Youssef : présent' }));
     await waitFor(() => expect(sent(calls, 'POST', '/roll-calls/rc1/marks')).toHaveLength(1));
     const mark = (sent(calls, 'POST', '/roll-calls/rc1/marks')[0]?.body as { marks: { traveller_id: string; status: string; at: string }[] }).marks[0];
     expect(mark).toMatchObject({ traveller_id: 'bt1', status: 'here' });

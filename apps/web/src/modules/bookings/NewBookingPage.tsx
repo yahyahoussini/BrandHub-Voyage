@@ -35,7 +35,7 @@ import {
   useToast,
   type IconName,
 } from '@voyage/ui';
-import { newIdempotencyKey } from '../../core/api';
+import { isApiError, newIdempotencyKey } from '../../core/api';
 import { useAuth } from '../../core/auth';
 import { usePageTitle } from '../../core/title';
 import './bookings.css';
@@ -282,6 +282,12 @@ export default function NewBookingPage() {
           navigate(`/bookings/${file.id}`);
         },
         onError: (error) => {
+          // No connection: the file waits on this device and is sent when it returns (the offline page lists it).
+          if (isApiError(error) && error.code === 'queued_offline') {
+            toast.info(t('error.queued_offline'));
+            navigate('/offline');
+            return;
+          }
           const fields = fieldErrorsOf(error);
           const first = Object.keys(fields)[0];
           if (first) {

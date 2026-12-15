@@ -3,7 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db, Row } from '../../core/db';
-import { notFound, ruleViolation } from '../../core/errors';
+import { badRequest, conflict, notFound, ruleViolation } from '../../core/errors';
 import { type Ctx, route, zId, zIdParams, zListQuery, zQueryBool } from '../../core/http';
 import { changedKeys, compactNumber, foldSearch, likeEscape, mustPerson, optText, personName, sqlFold, today, zCountry3, zDay, zName, zOptEmail, zOptNumber, zOptPhone } from './common';
 import { DOCUMENT_ORDER, insertDocument, passportFields } from './documents';
@@ -216,8 +216,19 @@ export function registerPersonRoutes(app: FastifyInstance): void {
     permission: 'crm.write',
     params: zIdParams,
     body: personPatch,
-    handler: async (ctx, { params, body }) => {
+    handler: async (ctx, { params, body }, { req }) => {
       const current = await mustPerson(ctx.db, params.id);
+      // A change made offline names the copy it was made on (X-Base-Version: the record's updated_at then). When the
+      // record moved since, nothing is overwritten: the device shows both versions and the person decides.
+      const base = req.headers['x-base-version'];
+      if (typeof base === 'string' && base !== '') {
+        const baseAt = new Date(base);
+        if (Number.isNaN(baseAt.getTime())) throw badRequest('X-Base-Version is not a date and time');
+        const currentAt = new Date(current.updated_at as string | Date);
+        if (Math.abs(currentAt.getTime() - baseAt.getTime()) >= 1) {
+          throw conflict('This customer was changed by someone else since this copy was saved', { current_version: currentAt.toISOString() });
+        }
+      }
       const patch: Row = { ...body };
       if (body.civility !== undefined || body.sex !== undefined) {
         patch.sex = sexFor(body.civility === undefined ? current.civility : body.civility, body.sex === undefined ? current.sex : body.sex);

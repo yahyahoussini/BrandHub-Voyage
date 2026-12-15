@@ -130,6 +130,24 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 | At most 10 meetings and 300 roll calls per departure | Room for a long trip; a mistake cannot fill the database | Say so | 2026-12-15 |
 | The page has its own address reached from the departure ("Jour du départ"), made for a phone, with the open tab and roll call in the address | The departure page is already long; a reload or a shared link lands on the same place | Say so | 2026-12-15 |
 
+## Working offline
+
+| Decision | Why | To overrule | When |
+|---|---|---|---|
+| A payment taken offline gets a provisional number from the device's own series (`ABCDE-1`…) and the agency's legal, gapless number when it reaches the server; both are kept and printed | The legal series cannot have gaps or duplicates; the customer still leaves with a numbered receipt | Say so | 2026-12-15 |
+| The provisional number travels as a header, not in the payment's body | The money rules are checked once, the same way online and offline | Say so | 2026-12-15 |
+| A device is one sign-in on one browser, revoked at sign-out; at most 10 live per user; unseen for 45 days, revoked | A lost or shared computer stops working by itself | Say so | 2026-12-15 |
+| What the device keeps is sealed with a key held only in the window's session storage; reopening another window or a restarted browser needs one sign-in with the connection | Someone who takes the laptop reads nothing; the cost is that a browser closed during a cut waits for the internet | Say so | 2026-12-15 |
+| An edit made offline is kept only for a record read on the device, with its version; a clash shows both values and the user chooses | Two people editing the same customer during a cut must not overwrite each other in silence | Say so | 2026-12-15 |
+| Another user's store on the same browser is deleted at sign-in unless their changes still wait | No colleague's data kept longer than needed, no money taken lost | Say so | 2026-12-15 |
+| Work done offline more than 30 days ago or more than 5 minutes in the future is refused | A payment that late belongs to a closed cash session; a clock ahead dates work wrongly | Say so | 2026-12-15 |
+| A file's price asked while connected is shown offline only for the same choice | A price shown offline must be one the server gave for exactly that choice | Say so | 2026-12-15 |
+| Giving up a waiting change needs the connection and writes a journal line first | A provisional receipt must never disappear without a trace | Say so | 2026-12-15 |
+| Costs, margins, commissions, totals and summaries are never kept on the device | They are the most sensitive figures and must be the figures of the moment | Say so | 2026-12-15 |
+| Confirming seats or rooms, rooming, voiding, refunds and the rest wait for the connection and say so | Done on two devices offline, the same seat, bed or amount could be counted twice | Say so | 2026-12-15 |
+| Icons are PNG files drawn once and committed, with no new library | Phones need PNG icons to install the application; no new dependency | Say so | 2026-12-15 |
+| The device's storage in a real browser (IndexedDB) is not tested; the tests use the same engine on an in-memory store | Testing it needs a new library or a real browser, neither on the build machine | Allow a test library or a real browser | 2026-12-15 |
+
 ## Rooming
 
 | Decision | Why | To overrule | When |

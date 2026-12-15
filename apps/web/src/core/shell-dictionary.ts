@@ -174,6 +174,43 @@ const WORDS: Record<string, Tri> = {
     'أعد تحميل الصفحة لمتابعة عملك.',
     'Reload the page to carry on with your work.',
   ],
+  'error.queued_offline': [
+    "Enregistré sur cet appareil : ce sera envoyé dès le retour de la connexion.",
+    'حُفظ على هذا الجهاز: سيُرسل فور عودة الاتصال.',
+    'Saved on this device: it will be sent as soon as the connection returns.',
+  ],
+  'error.needs_connection': [
+    "Cette action a besoin de la connexion : faite sans elle, la même place, le même lit ou le même montant pourrait compter deux fois. Elle sera possible dès le retour de la connexion.",
+    'هذا الإجراء يحتاج إلى الاتصال: بدونه قد يُحتسب نفس المقعد أو السرير أو المبلغ مرتين. سيكون ممكنًا فور عودة الاتصال.',
+    'This needs the connection: done without it, the same seat, bed or amount could be counted twice. It can be done as soon as the connection returns.',
+  ],
+  'shell.offline.title': ['Pas de connexion', 'لا يوجد اتصال', 'No connection'],
+  'shell.offline.copy': [
+    'Vous voyez la copie enregistrée sur cet appareil le {time}.',
+    'تشاهد النسخة المحفوظة على هذا الجهاز بتاريخ {time}.',
+    'You are seeing the copy saved on this device on {time}.',
+  ],
+  'shell.offline.work': [
+    "Les nouveaux clients, dossiers, modifications et encaissements sont gardés sur l'appareil et envoyés au retour de la connexion. Confirmer une place ou une chambre, publier le rooming et les totaux attendent la connexion.",
+    'العملاء والملفات الجديدة والتعديلات والمقبوضات تُحفظ على الجهاز وتُرسل عند عودة الاتصال. تأكيد مقعد أو غرفة ونشر توزيع الغرف والمجاميع تنتظر الاتصال.',
+    'New customers, files, edits and payments are kept on the device and sent when the connection returns. Confirming a seat or a room, publishing rooming and totals wait for the connection.',
+  ],
+  'shell.offline.waiting': ["En attente d'envoi : {count}", 'في انتظار الإرسال: {count}', 'Waiting to be sent: {count}'],
+  'shell.offline.review': ['À vérifier : {count}', 'للمراجعة: {count}', 'To review: {count}'],
+  'shell.offline.review_text': [
+    "Des changements faits hors connexion n'ont pas été acceptés. Ouvrez-les pour décider.",
+    'بعض التغييرات التي تمت دون اتصال لم تُقبل. افتحها لتقرر.',
+    'Some changes made offline were not accepted. Open them to decide.',
+  ],
+  'shell.offline.open': ['Voir les changements', 'عرض التغييرات', 'See the changes'],
+  'shell.offline.sending': ['Envoi des changements faits hors connexion…', 'جارٍ إرسال التغييرات التي تمت دون اتصال…', 'Sending the changes made offline…'],
+  'shell.offline.signout_title': ['Des changements ne sont pas envoyés', 'هناك تغييرات لم تُرسل', 'Some changes are not sent'],
+  'shell.offline.signout_text': [
+    "Se déconnecter supprime de cet appareil {count} changement(s) non envoyé(s), reçus provisoires compris. Ils seront perdus. Attendez la connexion pour les envoyer.",
+    'تسجيل الخروج يحذف من هذا الجهاز {count} تغييرًا غير مرسل، بما فيها الوصولات المؤقتة. ستضيع. انتظر الاتصال لإرسالها.',
+    'Signing out deletes {count} unsent change(s) from this device, provisional receipts included. They will be lost. Wait for the connection to send them.',
+  ],
+  'shell.offline.signout_confirm': ['Se déconnecter et les perdre', 'تسجيل الخروج وفقدانها', 'Sign out and lose them'],
   'shell.unreachable.title': ['Connexion au serveur impossible', 'تعذّر الاتصال بالخادم', 'The server cannot be reached'],
   'shell.unreachable.text': [
     'Vérifiez votre connexion internet, puis réessayez.',

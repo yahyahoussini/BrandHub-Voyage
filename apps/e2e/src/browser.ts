@@ -171,6 +171,8 @@ export function resetBrowserProfile(): void {
   objectUrls.clear();
   window.localStorage.clear();
   window.sessionStorage.clear();
+  // What the application kept "on the device" for working offline (no IndexedDB in jsdom: it lives in memory).
+  delete (globalThis as { __bvOfflineDisk?: unknown }).__bvOfflineDisk;
   window.history.replaceState(null, '', '/');
   document.body.replaceChildren();
   document.body.removeAttribute('style');

@@ -41,6 +41,11 @@ function Receipt({ payment }: { payment: PaymentDetail }) {
           <p>{t('money.print.date', { date: formatDate(payment.received_at, lang, 'datetime') })}</p>
           {payment.branch_name ? <p>{t('money.print.branch', { name: payment.branch_name })}</p> : null}
           {payment.received_by_name ? <p>{t('money.print.cashier', { name: payment.received_by_name })}</p> : null}
+          {payment.offline_receipt_no ? (
+            <p>
+              <span dir="ltr">{t('money.print.offline', { no: payment.offline_receipt_no, date: formatDate(payment.offline_at ?? payment.received_at, lang, 'datetime') })}</span>
+            </p>
+          ) : null}
         </>
       }
       footer={payment.agency.document_footer}

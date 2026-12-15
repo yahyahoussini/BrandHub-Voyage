@@ -4,11 +4,15 @@
 // Quick lock: the person steps away and locks (a button, Ctrl + Shift + L, or the agency's idle time). The server
 // then answers this session nothing until the password is typed again; here everything that was loaded is dropped
 // and the whole application is replaced by a blank lock screen, in every tab of this browser.
+//
+// Working offline (core/offline): once the server has answered /auth/me, this user's store on the device is opened.
+// A page loaded without the connection, in a window where the user was signed in, comes back from that store.
+// Locking or losing the session closes the store; signing out revokes the device and deletes it.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { resolveSettings, type AgencySettings, type AgencyStatus, type Locale, type Permission } from '@voyage/shared';
 import { ApiError, lockedWhenLastSeen, tellOtherTabs, type LockReason } from '@voyage/ui';
-import { api } from './api';
+import { api, offline } from './api';
 import type { PermissionRule } from './module';
 
 export interface SessionUser {
@@ -154,6 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
         setState({ status: 'signed_in', me });
+        void offline.start(me);
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           forgetLock();
@@ -161,13 +166,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             current.status === 'anonymous' ? current : { status: 'anonymous', reason: current.status === 'signed_in' || current.status === 'locked' ? 'expired' : 'none' },
           );
         } else if (error instanceof ApiError && error.code === 'session_locked') {
+          offline.suspend();
           setState({ status: 'locked' });
         } else if (stateRef.current.status === 'locked') {
           // The lock is up and the server did not say "open": the lock stays up.
         } else if (error instanceof ApiError && isBlockedCode(error.code)) {
           setState({ status: 'blocked', code: error.code });
         } else if (stateRef.current.status !== 'signed_in') {
-          setState({ status: 'unreachable', error });
+          // No connection: in a window where this user was signed in, the work goes on from the device's copy.
+          const kept = error instanceof ApiError && error.code === 'network' ? await offline.resume() : null;
+          if (kept) setState({ status: 'signed_in', me: kept });
+          else setState({ status: 'unreachable', error });
         } else {
           // A refresh that failed for another reason leaves the session as it was; the caller shows the failure.
           throw error;
@@ -182,6 +191,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // what was loaded for this user is dropped and the guard sends the person to the sign-in page.
     api.onUnauthorized = () => {
       if (stateRef.current.status !== 'signed_in' && stateRef.current.status !== 'locked') return;
+      offline.suspend();
       forgetLock();
       setState({ status: 'anonymous', reason: 'expired' });
       queryClient.clear();
@@ -193,6 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       // The server locked the session (the idle time passed, or another browser tab asked): nothing loaded stays.
       if (error.code === 'session_locked' && stateRef.current.status === 'signed_in') {
+        offline.suspend();
         stateRef.current = { status: 'locked' };
         setState({ status: 'locked' });
         queryClient.clear();
@@ -217,6 +228,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    // The device is revoked while the session can still say so, then everything it kept is deleted.
+    await offline.wipe();
     try {
       await api.post('/auth/logout');
     } catch {
@@ -231,6 +244,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (reason: LockReason = 'manual') => {
       if (stateRef.current.status !== 'signed_in') return;
       // First what the eye can see: the application leaves the screen at once, here and in the other tabs.
+      offline.suspend();
       stateRef.current = { status: 'locked' };
       setState({ status: 'locked' });
       queryClient.clear();
@@ -251,6 +265,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const lockedElsewhere = useCallback(() => {
     if (stateRef.current.status !== 'signed_in') return;
+    offline.suspend();
     stateRef.current = { status: 'locked' };
     setState({ status: 'locked' });
     queryClient.clear();

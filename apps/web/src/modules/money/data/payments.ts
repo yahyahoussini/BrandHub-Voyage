@@ -38,6 +38,9 @@ export interface PaymentRow {
   voided_at: string | null;
   notes: string | null;
   created_at: string;
+  /** Taken without the connection: the number of the provisional receipt printed on the device, and when. */
+  offline_receipt_no?: string | null;
+  offline_at?: string | null;
 }
 
 export interface PaymentAllocation {

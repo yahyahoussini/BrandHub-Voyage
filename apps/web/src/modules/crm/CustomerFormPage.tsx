@@ -292,6 +292,12 @@ function CustomerForm({ id, initial }: { id?: string; initial: FormValues }) {
 
   const onError = (error: unknown) => {
     if (error instanceof ApiError) {
+      // No connection: the customer waits on this device and is sent when it returns (the offline page lists it).
+      if (error.code === 'queued_offline') {
+        toast.info(t('error.queued_offline'));
+        navigate('/offline');
+        return;
+      }
       if (error.code === 'possible_duplicate') {
         setLookalikes(candidatesOf(error.details));
         return;

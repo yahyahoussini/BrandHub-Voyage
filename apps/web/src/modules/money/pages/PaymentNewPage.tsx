@@ -1,6 +1,6 @@
 // /payments/new?booking_id= — take a payment on a file. Without booking_id the page first finds the file.
 import { useMemo, useRef, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatMoney, percentOf } from '@voyage/shared';
 import {
   Alert,
@@ -29,7 +29,7 @@ import {
   useToast,
   type Column,
 } from '@voyage/ui';
-import { newIdempotencyKey } from '../../../core/api';
+import { isApiError, newIdempotencyKey } from '../../../core/api';
 import { useAuth } from '../../../core/auth';
 import { useI18n } from '../../../core/i18n';
 import { usePageTitle } from '../../../core/title';
@@ -162,6 +162,7 @@ function PaymentForm({ account, onDone, onOtherFile }: { account: BookingAccount
   const currency = booking.currency;
   const say = useSay(currency);
   const take = useTakePayment();
+  const navigate = useNavigate();
   // One key for this form, whatever the number of clicks: the server answers a repeat with the receipt it already made.
   const idempotencyKey = useRef(newIdempotencyKey());
 
@@ -268,6 +269,12 @@ function PaymentForm({ account, onDone, onOtherFile }: { account: BookingAccount
       {
         onSuccess: onDone,
         onError: (error) => {
+          // Taken without the connection: kept on the device with a provisional number, whose receipt is printed now.
+          if (isApiError(error) && error.code === 'queued_offline') {
+            const item = (error.details as { item_id?: unknown } | null)?.item_id;
+            if (typeof item === 'string') navigate(`/print/offline-receipts/${item}`);
+            return;
+          }
           const { fields, unshown } = fieldProblems(error, FORM_FIELDS);
           setErrors(fields);
           if (unshown) setFailure(say(error));

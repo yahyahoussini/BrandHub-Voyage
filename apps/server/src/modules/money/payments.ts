@@ -115,7 +115,14 @@ export function registerPayments(app: FastifyInstance): void {
     method: 'POST', url: '/payments', permission: 'payments.collect', body: paymentBody,
     handler: async (ctx, { body }) => {
       checkMethodFields(body);
-      const receivedAt = body.received_at ? new Date(body.received_at) : ctx.now;
+      // Taken offline: the provisional number printed on the device (X-Offline-Receipt, checked in core/offline.ts).
+      const offlineNo = ctx.offline?.receiptNo ?? null;
+      if (offlineNo) {
+        const taken = await ctx.db.maybeOne<{ receipt_no: string }>('SELECT receipt_no FROM payment WHERE offline_receipt_no = $1', [offlineNo]);
+        if (taken) throw ruleViolation('offline_receipt_taken', 'This provisional number is already on a receipt', { offline_receipt_no: offlineNo, receipt_no: taken.receipt_no });
+      }
+      // Sent late from a device, the money was received when the person took it there, not when it reached the server.
+      const receivedAt = body.received_at ? new Date(body.received_at) : (ctx.offline?.at ?? ctx.now);
       if (receivedAt.getTime() > ctx.now.getTime() + 5 * 60_000) throw badRequest('Invalid body', { issues: [{ path: 'received_at', message: 'A receipt cannot be dated in the future' }] });
 
       const payer = body.payer_person_id ? await ctx.db.get('person', body.payer_person_id, 'Person') : null;
@@ -193,6 +200,9 @@ export function registerPayments(app: FastifyInstance): void {
         instrument_status: isPaper ? 'in_hand' : null,
         reference: body.reference ?? null,
         notes: body.notes ?? null,
+        offline_device_id: offlineNo ? ctx.offline?.deviceId : null,
+        offline_receipt_no: offlineNo,
+        offline_at: offlineNo ? ctx.offline?.at : null,
       });
 
       // An instalment named by the cashier takes what it still has room for; the rest goes to the oldest open instalments.
@@ -252,7 +262,7 @@ export function registerPayments(app: FastifyInstance): void {
       }
 
       await ctx.audit('payment.created', 'payment', payment.id, `Reçu ${payment.receipt_no} — ${payerName}`, {
-        receipt_no: payment.receipt_no, method: body.method, amount_minor: body.amount_minor, stamp_duty_minor: stampDuty, currency,
+        receipt_no: payment.receipt_no, offline_receipt_no: payment.offline_receipt_no ?? undefined, method: body.method, amount_minor: body.amount_minor, stamp_duty_minor: stampDuty, currency,
         bookings: [...wanted].map(([booking_id, amount_minor]) => ({ booking_id, amount_minor })),
         warnings: warnings.map((w) => w.code),
       });
@@ -300,7 +310,7 @@ export function registerPayments(app: FastifyInstance): void {
       }
       if (query.q) {
         params.push(likePattern(query.q));
-        where += ` AND (lower(p.receipt_no) LIKE $${params.length} OR lower(p.payer_name) LIKE $${params.length} OR lower(coalesce(p.instrument_no, '')) LIKE $${params.length})`;
+        where += ` AND (lower(p.receipt_no) LIKE $${params.length} OR lower(coalesce(p.offline_receipt_no, '')) LIKE $${params.length} OR lower(p.payer_name) LIKE $${params.length} OR lower(coalesce(p.instrument_no, '')) LIKE $${params.length})`;
       }
       const total = await ctx.db.scalar<number>(`SELECT count(*)::int FROM payment p ${where}`, params);
       params.push(query.limit, query.offset);

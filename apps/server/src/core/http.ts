@@ -8,6 +8,7 @@ import { type AgencySettings, type Permission, resolveSettings } from '@voyage/s
 import { authenticate, type SessionInfo } from './auth';
 import { type Db, withTenant } from './db';
 import { AppError, badRequest, conflict, forbidden } from './errors';
+import { type OfflineStamp, readOfflineStamp } from './offline';
 
 export interface Ctx {
   /** Tenant-scoped transaction. Commits when the handler returns, rolls back when it throws. */
@@ -22,6 +23,8 @@ export interface Ctx {
   branchIds: string[] | null;
   ip: string;
   now: Date;
+  /** Set when the request carries work done offline (X-Offline-Device, X-Offline-At): the device and when it was done. */
+  offline: OfflineStamp | null;
   can(permission: Permission): boolean;
   /** Throws 403 unless the user holds the permission. */
   require(permission: Permission): void;
@@ -106,7 +109,9 @@ export function clientIp(req: FastifyRequest): string {
   return req.ip ?? '';
 }
 
-export function makeCtx(db: Db, session: SessionInfo, ip: string): Ctx {
+export function makeCtx(db: Db, session: SessionInfo, ip: string, offline: OfflineStamp | null = null): Ctx {
+  // Work done offline says so in every line it writes: which device, and when it was done there.
+  const offlineDetail = offline ? { offline: { device: offline.code, device_id: offline.deviceId, at: offline.at.toISOString() } } : {};
   const ctx: Ctx = {
     db,
     agencyId: session.agencyId,
@@ -118,6 +123,7 @@ export function makeCtx(db: Db, session: SessionInfo, ip: string): Ctx {
     branchIds: session.branchIds,
     ip,
     now: new Date(),
+    offline,
     can: (permission) => session.permissions.has(permission),
     require: (permission) => {
       if (!session.permissions.has(permission)) throw forbidden();
@@ -125,7 +131,7 @@ export function makeCtx(db: Db, session: SessionInfo, ip: string): Ctx {
     audit: async (action, entityType, entityId, summary, detail) => {
       await db.exec(
         `INSERT INTO audit_log (agency_id, user_id, action, entity_type, entity_id, summary, detail, ip) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [session.agencyId, session.userId, action, entityType, entityId, summary ?? null, JSON.stringify(detail ?? {}), ip],
+        [session.agencyId, session.userId, action, entityType, entityId, summary ?? null, JSON.stringify({ ...(detail ?? {}), ...offlineDetail }), ip],
       );
     },
   };
@@ -188,7 +194,7 @@ const PASSWORD_CHANGE_OPEN = new Set(['POST /auth/change-password', 'PATCH /auth
 /** response_status stored for an answer whose body held a temporary password and was therefore not kept. */
 const SECRET_WITHHELD = 299;
 
-const SECRET_KEYS = new Set(['temporary_password', 'password', 'one_time_password']);
+const SECRET_KEYS = new Set(['temporary_password', 'password', 'one_time_password', 'data_key']);
 export function carriesSecret(value: unknown, depth = 0): boolean {
   if (depth > 4 || value === null || typeof value !== 'object') return false;
   if (Array.isArray(value)) return value.some((v) => carriesSecret(v, depth + 1));
@@ -222,7 +228,8 @@ export function route<B extends AnySchema | undefined = undefined, Q extends Any
       };
       const idemKey = def.method === 'POST' ? (req.headers['idempotency-key'] as string | undefined) : undefined;
       const result = await withTenant(session.agencyId, session.userId, async (db) => {
-        const ctx = makeCtx(db, session, clientIp(req));
+        const offline = await readOfflineStamp(db, session, req, new Date());
+        const ctx = makeCtx(db, session, clientIp(req), offline);
         if (!idemKey) return def.handler(ctx, input, { req, reply });
 
         // Same key + same request = the stored answer, without acting twice.

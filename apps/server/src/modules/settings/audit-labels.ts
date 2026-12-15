@@ -143,6 +143,11 @@ const ACTION_LABELS: Record<string, Label> = {
   'departure.roll_call_started': { fr: 'Appel commencé', ar: 'بدء النداء', en: 'Roll call started' },
   'departure.roll_call_marked': { fr: 'Pointage pendant un appel', ar: 'تسجيل خلال النداء', en: 'Roll call marks' },
   'departure.roll_call_closed': { fr: 'Appel clos', ar: 'إغلاق النداء', en: 'Roll call closed' },
+
+  // --- Working offline ----------------------------------------------------------------------------------------------
+  'offline_device.registered': { fr: 'Appareil hors ligne enregistré', ar: 'تسجيل جهاز للعمل دون اتصال', en: 'Offline device registered' },
+  'offline_device.revoked': { fr: 'Appareil hors ligne retiré', ar: 'سحب جهاز العمل دون اتصال', en: 'Offline device revoked' },
+  'offline.discarded': { fr: 'Saisie hors ligne non envoyée', ar: 'عملية دون اتصال لم تُرسل', en: 'Offline entry not sent' },
   'departure.permits_recorded': { fr: 'Permis Nusuk enregistrés', ar: 'تسجيل تصاريح نسك', en: 'Nusuk permits recorded' },
   'departure.permit_updated': { fr: 'Permis Nusuk modifié', ar: 'تعديل تصريح نسك', en: 'Nusuk permit changed' },
   'departure.permit_deleted': { fr: 'Permis Nusuk supprimé', ar: 'حذف تصريح نسك', en: 'Nusuk permit deleted' },

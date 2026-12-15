@@ -38,6 +38,7 @@ export const AREAS: ReadonlyArray<Area> = [
       ['attachment', 'A file stored on disk (scan, photo, PDF) and the record it belongs to. The bytes are not in the database.'],
       ['message_log', 'Every message the agency prepared or sent to a customer or a supplier (WhatsApp, SMS, e-mail), with its text.'],
       ['work_item', 'One line of the "À traiter" list: a follow-up somebody has to do, tied to the record it is about.'],
+      ['offline_device', 'A browser that keeps working offline, for one user: a code unique in the agency that starts its provisional receipt numbers, and the key it needs to read what it keeps on the disk. Revoked, never deleted.'],
     ],
   },
   {

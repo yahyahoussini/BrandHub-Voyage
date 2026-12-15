@@ -150,6 +150,10 @@ each rate, so an invoice and its credit notes cancel out to the centime, tax inc
 
 Warnings (the invoice is issued all the same): `agency_ice_missing` (the agency has no ICE on record), `customer_ice_missing` (the organisation invoiced has none).
 
+### Receipts taken offline
+
+A payment taken on a device without the connection reaches `POST /payments` later with the headers of the offline module (`apps/server/src/modules/offline/README.md`): `X-Offline-Receipt` is the provisional number printed on the paper receipt (`ABCDE-1`, the device's code and its own count). The payment gets the agency's next legal `receipt_no` as any other, and keeps `offline_receipt_no`, `offline_device_id` and `offline_at` (when it was taken; `received_at` defaults to it). A provisional number is recorded once per agency (422 `offline_receipt_taken`, details `receipt_no`); the list's search finds a payment by either number.
+
 ## Rule codes (HTTP 422)
 
 | code | meaning |

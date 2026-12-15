@@ -3,7 +3,7 @@
 <!-- Written by `npm run schema-doc` from the database itself. Do not edit by hand: change a migration, or the
      descriptions in apps/server/src/tools/schema-doc.ts, then run the command again. -->
 
-PostgreSQL 16. 91 tables in 10 areas, 4 views, 34 migration files (the last one: `0270_departure_day.sql`).
+PostgreSQL 16. 92 tables in 10 areas, 4 views, 35 migration files (the last one: `0280_offline.sql`).
 This file is written by a command from the database itself, so it says what the schema is, not what it was meant to be.
 Why the schema has this shape (how agencies work in Morocco, what was left out on purpose) is in
 [build/SCHEMA-AND-DECISIONS.md](build/SCHEMA-AND-DECISIONS.md); the decisions are in [DECISIONS.md](DECISIONS.md).
@@ -39,7 +39,7 @@ Then run `npm run schema-doc` and commit this file with the migration: a test fa
 
 | Area | Tables | What it settles |
 |---|---|---|
-| [Platform and identity](#platform-and-identity) (19) | plan, agency, agency\_subscription, platform\_admin, platform\_session, platform\_audit\_log, login\_attempt, branch, app\_user, role, user\_role, user\_session, audit\_log, idempotency\_key, outbox\_event, sequence\_counter, attachment, message\_log, work\_item | Who is who, who may do what, what happened, numbering without gaps. |
+| [Platform and identity](#platform-and-identity) (20) | plan, agency, agency\_subscription, platform\_admin, platform\_session, platform\_audit\_log, login\_attempt, branch, app\_user, role, user\_role, user\_session, audit\_log, idempotency\_key, outbox\_event, sequence\_counter, attachment, message\_log, work\_item, offline\_device | Who is who, who may do what, what happened, numbering without gaps. |
 | [Customers](#customers) (8) | person, person\_document, person\_relation, organisation, person\_import, import\_mapping, lead, lead\_activity | One record per person, with documents and family. |
 | [Catalogue](#catalogue) (4) | supplier, supplier\_contract, hotel, service\_catalog | Who the agency buys from, including the Saudi Umrah company. |
 | [Departures](#departures) (21) | departure, departure\_tier, departure\_stay, departure\_flight, departure\_price, departure\_extra, departure\_room\_inventory, departure\_cost, departure\_staff, departure\_group, departure\_day, pack\_document, departure\_bus, bus\_seat, bus\_list\_document, departure\_meeting, meeting\_attendance, field\_handover, roll\_call, roll\_call\_entry, nusuk\_permit | The product: dates, hotels, flights, price grid, rooms held, costs. |
@@ -502,6 +502,35 @@ Agency wall: yes. The agency side may read, add, change and delete rows.
 | `created_at` | timestamp with time zone | yes | `now()` |  |
 | `updated_at` | timestamp with time zone | yes | `now()` |  |
 | `snoozed_until` | timestamp with time zone |  |  |  |
+
+### offline_device
+
+A browser that keeps working offline, for one user: a code unique in the agency that starts its provisional receipt numbers, and the key it needs to read what it keeps on the disk. Revoked, never deleted.
+
+Agency wall: yes. The agency side may read, add and change rows, never delete them.
+
+| Column | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `id` | uuid | yes | `gen_random_uuid()` | primary key |
+| `agency_id` | uuid | yes |  | → `agency` |
+| `user_id` | uuid | yes |  | → `app_user` |
+| `code` | text | yes |  |  |
+| `label` | text | yes |  |  |
+| `data_key` | bytea | yes |  |  |
+| `created_at` | timestamp with time zone | yes | `now()` |  |
+| `last_seen_at` | timestamp with time zone |  |  |  |
+| `last_offline_at` | timestamp with time zone |  |  |  |
+| `revoked_at` | timestamp with time zone |  |  |  |
+| `revoked_by` | uuid |  |  | → `app_user` |
+| `revoke_reason` | text |  |  |  |
+
+Also enforced by the database:
+
+- rule: `((length(label) >= 1) AND (length(label) <= 120))`
+- rule: `(code ~ '^[A-HJ-NP-Z2-9]{5}$')`
+- rule: `(length(data_key) = 32)`
+- rule: `(length(revoke_reason) <= 300)`
+- unique: (`agency_id`, `code`)
 
 ## Customers
 
@@ -2081,14 +2110,20 @@ Agency wall: yes. The agency side may read, add and change rows, never delete th
 | `notes` | text |  |  |  |
 | `created_at` | timestamp with time zone | yes | `now()` |  |
 | `updated_at` | timestamp with time zone | yes | `now()` |  |
+| `offline_device_id` | uuid |  |  | → `offline_device` |
+| `offline_receipt_no` | text |  |  |  |
+| `offline_at` | timestamp with time zone |  |  |  |
 
 Also enforced by the database:
 
+- rule: `(((offline_receipt_no IS NULL) = (offline_device_id IS NULL)) AND ((offline_receipt_no IS NULL) = (offline_at IS NULL)))`
 - rule: `((method <> 'cash') OR (cash_session_id IS NOT NULL))`
 - rule: `((method <> ALL (ARRAY['cheque', 'lcn'])) OR (instrument_status IS NOT NULL))`
 - rule: `(amount_minor > 0)`
+- rule: `(offline_receipt_no ~ '^[A-HJ-NP-Z2-9]{5}-[1-9][0-9]{0,6}$')`
 - rule: `(stamp_duty_minor >= 0)`
 - unique: (`agency_id`, `receipt_no`)
+- unique: (`agency_id, offline_receipt_no`) among rows where `(offline_receipt_no IS NOT NULL)`
 
 ### payment_allocation
 
