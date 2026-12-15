@@ -83,6 +83,12 @@ export const AREAS: ReadonlyArray<Area> = [
       ['departure_bus', 'A coach of a departure, for the whole trip or for one stay: name on the lists, company, plate, seats, driver, the guide on board.'],
       ['bus_seat', 'A traveller on a bus, with a seat number or none yet. One bus per traveller and leg of the trip (checked by the application).'],
       ['bus_list_document', 'The printed bus lists of a departure, numbered and kept exactly as they were printed. Never deleted.'],
+      ['departure_meeting', 'A meeting with the travellers before the trip (day, time, place), as the agency organises it in its office.'],
+      ['meeting_attendance', 'Who came to a meeting before the trip: present, absent or excused, with when and by whom it was marked. No row: not marked yet.'],
+      ['field_handover', 'An item handed to a traveller (badge, luggage tags, booklet, e-visa copy, ticket, insurance certificate, kit), with when and by whom. Cancelled, never deleted.'],
+      ['roll_call', 'A roll call at the airport, on a bus or at a hotel door, started and closed on the guide\'s phone.'],
+      ['roll_call_entry', 'One traveller expected at a roll call (the list is frozen when the call starts): waiting, here or absent, with the time it was marked.'],
+      ['nusuk_permit', 'A Nusuk permit slot of one pilgrim (Rawdah or Umrah), copied by hand from Nusuk, in Saudi local time.'],
     ],
   },
   {

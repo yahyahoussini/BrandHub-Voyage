@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   'departures.read',
   'departures.write',
   'departures.costs', // see and edit costs, margins, P&L
+  'departures.field', // departure day: meetings, hand-overs, roll calls, Nusuk permit times
   // Bookings
   'bookings.read',
   'bookings.write', // create and edit quotes, options, bookings
@@ -56,7 +57,7 @@ export const PERMISSION_GROUPS: { id: string; permissions: Permission[] }[] = [
   { id: 'admin', permissions: ['settings.manage', 'users.manage', 'audit.read'] },
   { id: 'crm', permissions: ['crm.read', 'crm.write'] },
   { id: 'catalogue', permissions: ['catalogue.read', 'catalogue.write'] },
-  { id: 'departures', permissions: ['departures.read', 'departures.write', 'departures.costs'] },
+  { id: 'departures', permissions: ['departures.read', 'departures.write', 'departures.costs', 'departures.field'] },
   { id: 'bookings', permissions: ['bookings.read', 'bookings.write', 'bookings.confirm', 'bookings.cancel', 'bookings.discount'] },
   { id: 'rooming', permissions: ['rooming.read', 'rooming.write', 'rooming.override', 'rooming.publish'] },
   { id: 'visa', permissions: ['visa.read', 'visa.write'] },
@@ -85,7 +86,7 @@ export const ROLE_PRESETS: RolePreset[] = [
     name: { fr: "Chef d'agence", ar: 'رئيس الوكالة', en: 'Branch manager' },
     permissions: [
       ...READ_ALL,
-      'crm.write', 'departures.write', 'bookings.write', 'bookings.confirm', 'bookings.cancel', 'bookings.discount',
+      'crm.write', 'departures.write', 'departures.field', 'bookings.write', 'bookings.confirm', 'bookings.cancel', 'bookings.discount',
       'rooming.write', 'rooming.override', 'rooming.publish', 'visa.write',
       'payments.collect', 'payments.void', 'payments.refund_request', 'cash.operate', 'cash.supervise', 'quality.write',
     ],
@@ -111,12 +112,12 @@ export const ROLE_PRESETS: RolePreset[] = [
   {
     code: 'operations',
     name: { fr: 'Opérations (rooming, visas)', ar: 'العمليات', en: 'Operations (rooming, visas)' },
-    permissions: ['crm.read', 'crm.write', 'catalogue.read', 'catalogue.write', 'departures.read', 'departures.write', 'bookings.read', 'rooming.read', 'rooming.write', 'rooming.publish', 'visa.read', 'visa.write', 'quality.read', 'quality.write'],
+    permissions: ['crm.read', 'crm.write', 'catalogue.read', 'catalogue.write', 'departures.read', 'departures.write', 'departures.field', 'bookings.read', 'rooming.read', 'rooming.write', 'rooming.publish', 'visa.read', 'visa.write', 'quality.read', 'quality.write'],
   },
   {
     code: 'guide',
     name: { fr: 'Accompagnateur', ar: 'المرافق', en: 'Guide' },
-    permissions: ['departures.read', 'bookings.read', 'rooming.read', 'visa.read', 'quality.read', 'quality.write'],
+    permissions: ['departures.read', 'departures.field', 'bookings.read', 'rooming.read', 'visa.read', 'quality.read', 'quality.write'],
   },
   { code: 'viewer', name: { fr: 'Lecture seule', ar: 'قراءة فقط', en: 'Read only' }, permissions: READ_ALL },
 ];

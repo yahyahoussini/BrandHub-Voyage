@@ -34,6 +34,7 @@ const PERMISSION_LABELS: Record<Permission, Label> = {
   'departures.read': { fr: 'Voir les départs', ar: 'عرض الرحلات', en: 'See departures' },
   'departures.write': { fr: 'Créer et modifier les départs', ar: 'إنشاء وتعديل الرحلات', en: 'Create and edit departures' },
   'departures.costs': { fr: 'Voir et modifier les coûts, marges et résultats', ar: 'عرض وتعديل التكاليف والهوامش والنتائج', en: 'See and edit costs, margins and results' },
+  'departures.field': { fr: 'Jour du départ : réunions, remises, appels et permis Nusuk', ar: 'يوم السفر: الاجتماعات والتسليم والنداء وتصاريح نسك', en: 'Departure day: meetings, hand-overs, roll calls and Nusuk permits' },
   'bookings.read': { fr: 'Voir les dossiers', ar: 'عرض الحجوزات', en: 'See bookings' },
   'bookings.write': { fr: 'Créer et modifier devis, options et dossiers', ar: 'إنشاء وتعديل العروض والخيارات والحجوزات', en: 'Create and edit quotes, options and bookings' },
   'bookings.confirm': { fr: 'Confirmer un dossier', ar: 'تأكيد الحجز', en: 'Confirm a booking' },

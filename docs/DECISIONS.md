@@ -114,6 +114,22 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 | A stay with buses cannot be deleted; duplicating a departure does not copy its buses; 30 buses at most per departure | Buses would lose their part of the trip; coaches are hired again each time; the limit guards against mistakes | Say so | 2026-12-15 |
 | Buses have their own page reached from the departure ("Bus et places") | The departure page is already long | Say so | 2026-12-15 |
 
+## Departure day
+
+| Decision | Why | To overrule | When |
+|---|---|---|---|
+| Departure day has its own right, `departures.field`, given to the owner, director, branch manager, operations and guide roles; reading the page needs only `departures.read` | A guide marks roll calls, hand-overs and permits without the right to change the departure, its prices or its files | Change the roles in Paramètres | 2026-12-15 |
+| Passports are not a hand-over item; who holds each passport is shown read-only from the visa desk | Passport custody already has its own movements and slips; two records could disagree | Say so | 2026-12-15 |
+| A hand-over is cancelled, never deleted, with its own journal line | What a traveller received may be needed after a complaint | Say so | 2026-12-15 |
+| The list of who is expected at a roll call is fixed when it starts; a bus call is in seat order | A guide counting heads needs a list that does not move; a later traveller belongs to the next call | Say so | 2026-12-15 |
+| A mark keeps the time it was made on the phone (at most 5 minutes ahead, 48 hours behind), and an older mark never replaces a newer one | A mark sent late after a weak connection must not read as late, nor undo a colleague's later correction | Say so | 2026-12-15 |
+| Marks waiting for the connection stay in the page's memory only, never in the phone's storage; leaving asks first | The quick lock must leave no names behind; working with no connection at all is the offline app | Say so | 2026-12-15 |
+| Nusuk permit times are typed by hand in Saudi time, as Nusuk shows them; no link to Nusuk | Nusuk access needs the agency's own account; copying the slot as shown avoids a time-zone error | Give a Nusuk access to connect | 2026-12-15 |
+| The room shown is from the newest rooming plan of the stay that is not superseded, marked "provisoire" while it is a draft | The guide needs the room before the plan is final, and must know it can change | Say so | 2026-12-15 |
+| Nothing is recorded once the departure is completed or cancelled; everything stays readable | Same lock as rooming, buses and the pack | Say so | 2026-12-15 |
+| At most 10 meetings and 300 roll calls per departure | Room for a long trip; a mistake cannot fill the database | Say so | 2026-12-15 |
+| The page has its own address reached from the departure ("Jour du départ"), made for a phone, with the open tab and roll call in the address | The departure page is already long; a reload or a shared link lands on the same place | Say so | 2026-12-15 |
+
 ## Rooming
 
 | Decision | Why | To overrule | When |

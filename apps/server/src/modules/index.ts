@@ -7,6 +7,7 @@ import catalogueModule from './catalogue/index';
 import departuresModule from './departures/index';
 import packModule from './pack/index';
 import busesModule from './buses/index';
+import fieldModule from './field/index';
 import bookingsModule from './bookings/index';
 import roomingModule from './rooming/index';
 import moneyModule from './money/index';
@@ -26,6 +27,7 @@ export const modules: ((app: FastifyInstance) => Promise<void>)[] = [
   departuresModule,
   packModule,
   busesModule,
+  fieldModule,
   bookingsModule,
   roomingModule,
   moneyModule,

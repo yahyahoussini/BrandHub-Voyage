@@ -59,6 +59,7 @@ const TEXTS: Record<string, Tri> = {
   'departures.link.import': ['Importer des voyageurs', 'استيراد المسافرين', 'Import travellers'],
   'departures.link.pack': ['Pack du pèlerin', 'حقيبة المعتمر', 'Pilgrim’s pack'],
   'departures.link.buses': ['Bus et places', 'الحافلات والمقاعد', 'Buses and seats'],
+  'departures.link.field': ['Jour du départ', 'يوم السفر', 'Departure day'],
   'departures.tabs_label': ['Parties du départ', 'أقسام الرحلة', 'Parts of the departure'],
   'departures.tab.overview': ["Vue d'ensemble", 'نظرة عامة', 'Overview'],
   'departures.tab.tiers': ['Formules', 'الباقات', 'Tiers'],

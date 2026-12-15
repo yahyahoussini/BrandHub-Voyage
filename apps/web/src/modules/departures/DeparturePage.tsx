@@ -129,6 +129,11 @@ function Loaded({ departure }: { departure: DepartureDetail }) {
               </Button>
             ) : null}
             {departure.status !== 'draft' ? (
+              <Button icon="users" to={`/field/${departure.id}`}>
+                {t('departures.link.field')}
+              </Button>
+            ) : null}
+            {departure.status !== 'draft' ? (
               <Button icon="chat" to={`/messages/whatsapp/departure/${departure.id}?kind=meeting_invitation`}>
                 {t('departures.link.messages')}
               </Button>

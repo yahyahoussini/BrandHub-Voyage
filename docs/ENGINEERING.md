@@ -189,6 +189,7 @@ A module is done when `npx tsc -p apps/server/tsconfig.json` is clean and its te
 | messages | `/whatsapp-messages/prepare`, `/whatsapp-messages/departure/:id`, `/whatsapp-messages` (history of a person, record of an opening) |
 | pack | `/departures/:id/pack`, `/departures/:id/groups`, `/departures/:id/days`, `/departures/:id/packs`, `/packs/:id` (and its photos), the public `/public/departures/:key/contact` |
 | buses | `/departures/:id/buses` (with `/fill`, `/:busId/passengers`, `/:busId/remove`, `/:busId/seats`), `/departures/:id/bus-lists`, `/bus-lists/:id` |
+| field | `/departures/:id/field`, `/departures/:id/meetings` (with `/:meetingId/attendance`), `/departures/:id/handovers` (with `/:handoverId/cancel`), `/departures/:id/roll-calls`, `/roll-calls/:id` (with `/marks`, `/close`), `/departures/:id/permits` |
 | quality | `/feedback-invitations`, `/feedback`, `/reviews`, `/incidents`, `/supplier-reviews`, and the public `/public/feedback/:token`, `/public/agencies/:slug/reviews` |
 | dashboard | `/dashboard`, `/work-items`, `/search`, `/reports/…` |
 | console (under `/console-api`) | `/auth/…` (core), `/agencies`, `/plans`, `/subscriptions`, `/admins`, `/audit-log`, `/stats` |

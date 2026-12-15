@@ -1,0 +1,284 @@
+/* Departure day: made for a phone held in one hand at an airport. Big tap rows, logical properties only, so
+   everything mirrors in Arabic. */
+
+.field-muted {
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+  margin: 0;
+}
+
+.field-wide {
+  inline-size: 100%;
+}
+
+.field-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  text-align: start;
+}
+
+.field-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--bv-space-2);
+}
+
+/* Roll calls: the list of calls */
+.field-calls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.field-call {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bv-space-3);
+  inline-size: 100%;
+  min-block-size: 56px;
+  padding: var(--bv-space-3) var(--bv-space-4);
+  border: 1px solid var(--bv-line);
+  border-radius: var(--bv-radius-card);
+  background: var(--bv-card);
+  color: var(--bv-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.field-call:hover {
+  border-color: var(--bv-line-strong);
+}
+
+.field-call:focus-visible {
+  outline: none;
+  box-shadow: var(--bv-focus-ring);
+}
+
+.field-call__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.field-call__side {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+  flex-shrink: 0;
+}
+
+/* Roll calls: one open call */
+.field-sheet__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bv-space-3);
+}
+
+.field-sheet__title {
+  margin: 0;
+  font-size: var(--bv-text-lg);
+}
+
+.field-sheet__score {
+  font-size: var(--bv-text-2xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-roll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.field-roll__row {
+  display: flex;
+  align-items: stretch;
+  gap: var(--bv-space-2);
+  border: 1px solid var(--bv-line);
+  border-inline-start-width: 4px;
+  border-radius: var(--bv-radius-card);
+  background: var(--bv-card);
+}
+
+.field-roll__row.is-here {
+  border-inline-start-color: var(--bv-ok);
+  background: var(--bv-ok-tint);
+}
+
+.field-roll__row.is-absent {
+  border-inline-start-color: var(--bv-danger);
+  background: var(--bv-danger-tint);
+}
+
+.field-roll__tap {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bv-space-3);
+  min-inline-size: 0;
+  min-block-size: 64px;
+  padding: var(--bv-space-3) var(--bv-space-4);
+  border: 0;
+  background: transparent;
+  color: var(--bv-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.field-roll__tap:disabled {
+  cursor: default;
+}
+
+.field-roll__tap:focus-visible {
+  outline: none;
+  box-shadow: var(--bv-focus-ring);
+  border-radius: var(--bv-radius-card);
+}
+
+.field-roll__side {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bv-space-1);
+  padding-inline-end: var(--bv-space-2);
+}
+
+/* A mark taken on this phone and not yet sent. */
+.field-dot {
+  display: inline-block;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 50%;
+  background: var(--bv-warn);
+}
+
+/* Picking travellers in a dialog */
+.field-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-3);
+}
+
+.field-picker__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-2);
+}
+
+.field-picker__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+}
+
+.field-picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-block-size: 50vh;
+  overflow-y: auto;
+}
+
+/* Meetings and hand-overs */
+.field-meetings,
+.field-attendance,
+.field-handed,
+.field-travellers,
+.field-lines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.field-meetings,
+.field-travellers {
+  gap: var(--bv-space-3);
+}
+
+.field-attendance > li,
+.field-handed > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bv-space-2);
+  padding-block: var(--bv-space-2);
+  border-block-end: 1px solid var(--bv-line);
+}
+
+.field-attendance > li:last-child,
+.field-handed > li:last-child {
+  border-block-end: 0;
+}
+
+.field-meeting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-2);
+}
+
+.field-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+}
+
+/* Travellers */
+.field-traveller {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--bv-space-3);
+}
+
+.field-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--bv-space-1) var(--bv-space-3);
+  margin: var(--bv-space-3) 0 0;
+  font-size: var(--bv-text-sm);
+}
+
+.field-facts dt {
+  color: var(--bv-muted);
+}
+
+.field-facts dd {
+  margin: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .field-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .field-facts dd {
+    margin-block-end: var(--bv-space-2);
+  }
+}
