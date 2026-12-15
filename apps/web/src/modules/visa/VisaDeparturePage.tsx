@@ -269,6 +269,9 @@ function Board({ data }: { data: DepartureVisas }) {
             <Button icon="passport" to={`/visa/${departure.id}/passports`}>
               {t('visa.passports.title')}
             </Button>
+            <Button icon="documents" to={`/visa/${departure.id}/papers`}>
+              {t('visa.papers.title')}
+            </Button>
             {/* Prepared WhatsApp messages for the whole departure (messages module): reading the visas is enough. */}
             <Menu
               label={t('visa.link.whatsapp')}

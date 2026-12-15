@@ -86,6 +86,8 @@ export const fr = {
 
   'settings.rules.travellers.title': 'Voyageurs',
   'settings.rules.travellers.subtitle': 'Les contrôles faits sur les voyageurs avant un départ.',
+  'settings.rules.meningitis_validity_years': 'Validité du vaccin méningite',
+  'settings.rules.meningitis_validity_years.help': 'Pour l’Arabie saoudite : nombre d’années pendant lesquelles un certificat de vaccin méningite ACWY reste valable quand il ne porte pas sa propre date de fin. Le vaccin doit aussi être fait au moins 10 jours avant l’arrivée.',
   'settings.rules.passport_min_validity_months': 'Validité minimale du passeport',
   'settings.rules.passport_min_validity_months.help': 'Le passeport doit rester valable ce nombre de mois après la date de retour. Un passeport trop court est signalé sur le dossier.',
   'settings.rules.passport_storage_places': 'Lieux de rangement des passeports',
@@ -233,6 +235,8 @@ export const ar: typeof fr = {
 
   'settings.rules.travellers.title': 'المسافرون',
   'settings.rules.travellers.subtitle': 'المراقبة التي تُجرى على المسافرين قبل السفر.',
+  'settings.rules.meningitis_validity_years': 'صلاحية لقاح التهاب السحايا',
+  'settings.rules.meningitis_validity_years.help': 'بالنسبة للمملكة العربية السعودية: عدد السنوات التي تبقى فيها شهادة لقاح التهاب السحايا ACWY صالحة عندما لا تحمل تاريخ انتهاء خاصًا بها. ويجب أيضًا أخذ اللقاح 10 أيام على الأقل قبل الوصول.',
   'settings.rules.passport_min_validity_months': 'المدة الدنيا لصلاحية جواز السفر',
   'settings.rules.passport_min_validity_months.help': 'يجب أن يبقى جواز السفر صالحًا بهذا العدد من الأشهر بعد تاريخ العودة. يُشار في الحجز إلى كل جواز لا يستوفي ذلك.',
   'settings.rules.passport_storage_places': 'أماكن حفظ جوازات السفر',
@@ -380,6 +384,8 @@ export const en: typeof fr = {
 
   'settings.rules.travellers.title': 'Travellers',
   'settings.rules.travellers.subtitle': 'The checks made on travellers before a departure.',
+  'settings.rules.meningitis_validity_years': 'Meningitis vaccine validity',
+  'settings.rules.meningitis_validity_years.help': 'For Saudi Arabia: the number of years a meningitis ACWY certificate stays valid when it carries no end date of its own. The injection must also be given at least 10 days before arrival.',
   'settings.rules.passport_min_validity_months': 'Minimum passport validity',
   'settings.rules.passport_min_validity_months.help': 'The passport must stay valid this many months after the return date. A passport that falls short is flagged on the booking.',
   'settings.rules.passport_storage_places': 'Places where passports are stored',

@@ -286,6 +286,27 @@ describe('/settings', () => {
     expect(sent(calls, 'PATCH', '/agency')).toHaveLength(0);
   });
 
+  it('changes how long a meningitis vaccine stays valid, and refuses more than 10 years', async () => {
+    const calls = serve({
+      'GET /agency': AGENCY,
+      'PATCH /agency': (call: Call) => ({ ...AGENCY, settings: { ...AGENCY.settings, ...(call.body as { settings: object }).settings } }),
+    });
+    const { user } = open('/settings', OWNER);
+
+    const years = (await screen.findByLabelText(/^Validité du vaccin méningite/)) as HTMLInputElement;
+    expect(years.value).toBe('3');
+    await user.clear(years);
+    await user.type(years, '12');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(sent(calls, 'PATCH', '/agency')).toHaveLength(0);
+
+    await user.clear(years);
+    await user.type(years, '5');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(sent(calls, 'PATCH', '/agency')).toHaveLength(1));
+    expect(sent(calls, 'PATCH', '/agency')[0]?.body).toEqual({ settings: { meningitis_validity_years: 5 } });
+  });
+
   it('turns the mahram rule on with an age and words a field the server refuses', async () => {
     const calls = serve({
       'GET /agency': AGENCY,

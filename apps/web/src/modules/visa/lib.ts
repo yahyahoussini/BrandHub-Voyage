@@ -3,7 +3,7 @@
 import { useCallback } from 'react';
 import type { VisaStatus } from '@voyage/shared';
 import { enumKey, errorText, formatDate, isApiError, useI18n, type IconName, type Lang, type Tone, type Translate } from '@voyage/ui';
-import type { AutoHint, MoveFields, VisaCase } from './data';
+import type { AutoHint, AutoReason, MoveFields, VisaCase } from './data';
 
 /** The machine of cases.ts (NEXT): the moves the server accepts from each status. */
 export const NEXT: Record<VisaStatus, readonly VisaStatus[]> = {
@@ -81,7 +81,13 @@ export function travellerNameAr(person: { first_name_ar: string | null; last_nam
 }
 
 // ── Passport validity ──
-export type PassportState = { tone: Tone; key: 'ok' | 'not_on_file' | 'no_expiry_date' | 'expires_too_soon'; required_until: string | null };
+/** A document's state in words: a passport's validity, or any other document the checklist reads (the meningitis vaccine). */
+export type PassportState = { tone: Tone; key: 'ok' | AutoReason; required_until: string | null; issued_on?: string | null; vaccinate_by?: string | null; rule?: 'meningitis' | null };
+
+/** The state of an automatic checklist hint, for the pill under its line. */
+export function hintState(hint: AutoHint): PassportState {
+  return { tone: hint.valid ? 'ok' : 'danger', key: hint.reason ?? 'ok', required_until: hint.required_until, issued_on: hint.issued_on, vaccinate_by: hint.vaccinate_by, rule: hint.rule };
+}
 
 function addMonths(day: string, months: number): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
@@ -169,4 +175,10 @@ export function deadlineTone(days: number | null): Tone {
   if (days < 0) return 'danger';
   if (days <= 7) return 'warn';
   return 'neutral';
+}
+
+/** A file's size in the units the screen's language writes. */
+export function fileSize(bytes: number, t: Translate): string {
+  if (bytes < 1024 * 1024) return t('visa.file.size_kb', { size: Math.max(1, Math.round(bytes / 1024)) });
+  return t('visa.file.size_mb', { size: (bytes / (1024 * 1024)).toFixed(1) });
 }

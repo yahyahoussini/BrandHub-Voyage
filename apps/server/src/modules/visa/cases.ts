@@ -11,18 +11,21 @@ import { resolveWorkItems } from '../../domain/work-items';
 import { applyAlerts, CASE_FROM, type CaseWarning, caseWarnings, NOT_SUBMITTED_STATUSES } from './alerts';
 import { type Chain, departureChain, describeGaps, supplierChain } from './chain';
 import { byDeparture, byTraveller, type Completeness, completeness, groupByTraveller, loadChecklist } from './checklist';
+import { fileOut } from './stored';
 import { changedKeys, daysBetween, displayName, inBranches, isLiveTraveller, LIVE_TRAVELLER_SQL, loadDeparture, mustExist, newestDocumentSql, parseEnumList, sent } from './shared';
 import { VISA_KINDS, VISA_TO_CANCEL } from './sync';
 
-const CASE_SELECT = `SELECT vc.*,
+export const CASE_SELECT = `SELECT vc.*,
        bt.person_id, bt.booking_id, bt.pax_type, bt.status AS traveller_status,
        b.ref AS booking_ref, b.kind AS booking_kind, b.status AS booking_status, b.branch_id,
        p.first_name, p.last_name, p.first_name_ar, p.last_name_ar, p.sex, p.birth_date, p.nationality, p.phone,
        d.code AS departure_code, d.title AS departure_title, d.kind AS departure_kind, d.status AS departure_status, d.visa_deadline,
        coalesce(d.departs_on, b.travel_start) AS travel_start, coalesce(d.returns_on, b.travel_end) AS travel_end,
-       s.name AS supplier_name, pass.number AS passport_no, pass.expires_on AS passport_expires_on
+       s.name AS supplier_name, pass.number AS passport_no, pass.expires_on AS passport_expires_on,
+       ev.id AS evisa_file_id, ev.file_name AS evisa_file_name, ev.mime_type AS evisa_file_mime, ev.size_bytes AS evisa_file_size, ev.created_at AS evisa_file_at
      ${CASE_FROM}
      LEFT JOIN supplier s ON s.id = vc.supplier_id
+     LEFT JOIN attachment ev ON ev.id = vc.evisa_attachment_id
      LEFT JOIN LATERAL (${newestDocumentSql('bt.person_id', `'passport'`)}) pass ON true`;
 
 /** A visa case as the API answers it: the case, its traveller, its trip and what deserves attention. */
@@ -76,6 +79,8 @@ export function caseOut(c: Row, today: string) {
       passport_no: c.passport_no,
       passport_expires_on: c.passport_expires_on,
     },
+    /** The e-visa the issuer sent, kept on the case: download it with GET /visa-cases/:id/evisa. */
+    evisa: fileOut(c, 'evisa_file_'),
     warnings: caseWarnings(c, today),
   };
 }
@@ -292,11 +297,12 @@ const bulkBody = z.strictObject({
   application_refs: z.record(zId, z.string().trim().min(1).max(100)).optional(),
 });
 
-const BOARD_WARNINGS: CaseWarning['code'][] = ['enter_by_before_departure', 'stay_exceeds_visa', 'visa_deadline_near'];
+const BOARD_WARNINGS: CaseWarning['code'][] = ['enter_by_before_departure', 'stay_exceeds_visa', 'visa_deadline_near', 'evisa_missing'];
 
 function boardWarningText(code: CaseWarning['code'], count: number, departure: Row, today: string): string {
   if (code === 'enter_by_before_departure') return `${count} visa(s) must be used before the departure date.`;
   if (code === 'stay_exceeds_visa') return `${count} traveller(s) stay longer than their visa allows.`;
+  if (code === 'evisa_missing') return `${count} approved visa(s) have no e-visa file yet.`;
   const days = daysBetween(today, departure.visa_deadline);
   return days < 0 ? `The visa deadline (${departure.visa_deadline}) has passed: ${count} request(s) are not submitted.` : `The visa deadline (${departure.visa_deadline}) is in ${days} day(s): ${count} request(s) are not submitted.`;
 }

@@ -1,4 +1,4 @@
-# visa — document checklists, visa cases, passports in custody, manifests
+# visa — document checklists, visa cases, passports in custody, manifests, visa papers
 
 The paper chain of a trip: which documents each traveller owes and where each one stands, the visa cases, the passports
 the agency holds, and the lists handed to hotels and airlines.
@@ -71,10 +71,17 @@ Item: `id` (null while no `document_check` row exists: run a sync), `booking_tra
 (`missing`, `received`, `verified`, `rejected`, `waived`), `person_document_id`, `note`, `checked_by`, `checked_at`, `created_at`, `updated_at`,
 `requirement` {id, code, label, label_ar, document_kind, applies_to, is_mandatory, min_validity_months, sort_order} and `auto`.
 
-`auto` (null when the requirement names no `document_kind`): `{ document_kind, present, person_document_id, number, expires_on, required_until, valid, reason }`,
+`auto` (null when the requirement names no `document_kind`): `{ document_kind, present, person_document_id, number, expires_on, issued_on, required_until, valid, reason, rule, vaccinate_by }`,
 read from the person's **newest** document of that kind (the one that expires last). `required_until` = the return date + `min_validity_months`
 (a passport without it: the agency's `passport_min_validity_months`; any other kind: 0). `reason`: `not_on_file`, `no_expiry_date` (passport
 without expiry date), `expires_too_soon`, or null when `valid`. It is a hint: it never changes a status by itself.
+
+**Meningitis rule** (`rule: "meningitis"`): a requirement of kind `vaccination` for a trip to Saudi Arabia (an Umrah file, an Umrah departure, or
+a departure whose country is `SA`) is read with the Saudi rule for the meningitis ACWY vaccine, not the plain one. The arrival day is the departure
+day (the file's first day without a departure). `required_until` = the arrival day; `vaccinate_by` = 10 days before it. `reason`:
+`not_on_file`, `no_vaccination_date` (no `issued_on` on the document), `vaccinated_too_late` (injected less than 10 days before arrival),
+`vaccination_expired` (no longer valid on arrival: the certificate's own `expires_on` when it has one, else `issued_on` + the agency's
+`meningitis_validity_years`, 3 by default). Every other requirement keeps `rule: null` and `vaccinate_by: null`.
 
 `completeness`: `{ mandatory_total, mandatory_done, complete, blocking[] {requirement_id, code, label, status} }`. A mandatory document counts
 once it is `verified` or `waived`; `received` is not yet checked.
@@ -148,6 +155,7 @@ On each case (`warnings`) and summed on the board. Cancelled and rejected cases,
 | `enter_by_before_departure` | `enter_by` is before the departure day and no entry is recorded | kind `enter_by_before_departure` on the `visa_case`, priority `high` |
 | `stay_exceeds_visa` | the return day is after (start of stay) + `max_stay_days`, and no exit is recorded. Start of stay = `entered_on` once recorded; before that, the departure day, or `enter_by` when it is earlier | kind `stay_exceeds_visa` on the `visa_case`, priority `high` |
 | `visa_deadline_near` | the departure's `visa_deadline` is 7 days away or less (or passed), the case is `not_started`, `documents_pending` or `ready_to_submit`, and the departure is not completed or cancelled | none |
+| `evisa_missing` | an Umrah case is `approved`, has no e-visa file, no entry is recorded, and the departure is not departed, completed or cancelled | none |
 
 The two work items are raised and closed by the server whenever a case is written (PATCH, status, bulk, entry, exit), by every sync, and by
 the job `visa.alerts` (every hour, for trips not over for more than 30 days), which is how a change of the departure's dates made in another
@@ -208,6 +216,59 @@ One line per traveller who travels, by family name.
 - **CSV**: semicolon-separated, UTF-8 with a byte-order mark, CRLF line ends, dates `YYYY-MM-DD`. A cell a spreadsheet would run as a formula
   is prefixed with an apostrophe (phone numbers keep their `+`).
 
+## Visa papers
+
+### E-visa file of a case
+
+The file the issuer sends once the visa is granted (the Umrah visa is only this file): PDF, JPEG, PNG or WebP, 10 MB at most, its type read
+from its first bytes. One per case; a new one replaces the old (the old row and file are deleted). The files are rows of `attachment` with
+`entity_type: visa_case`, written through `domain/file-store`; the files module does not serve them (unknown record type), this module does,
+with its own rights and branch check. A case answers `evisa` {attachment_id, file_name, mime_type, size_bytes, uploaded_at} or null.
+
+| method | address | permission | body / query | answers |
+|---|---|---|---|---|
+| POST | `/visa-cases/:id/evisa` | `visa.write` | the file's bytes as the body; query `file_name?` | the case. Only a `submitted` or `approved` case (`evisa_not_expected`), not cancelled (`case_closed`), of a traveller who travels (`not_travelling`) |
+| GET | `/visa-cases/:id/evisa` | `visa.read` | — | the file, as an attachment. 404 when there is none |
+| DELETE | `/visa-cases/:id/evisa` | `visa.write` | — | the case without its file. 404 when there is none |
+| POST | `/departures/:id/visas/evisa-match` | `visa.write` | one file as the body; query `file_name?`, `kind?` (a visa kind: only cases of that kind) | `{ status, matched_by (file_name, content or null), case (or null), candidates[] {visa_case_id, traveller, passport_no, kind}, reason? }`. One file of a bulk drop, placed on the case of this departure (not cancelled) whose passport number it names: in its file name first, else in the text of the PDF (plain or in compressed streams). Numbers are compared on letters and digits only, 5 at least. `status`: `attached`; `already_attached` (the same bytes are on that case); `already_has_evisa` (another file is: nothing is replaced, a person replaces it on the case); `not_expected` (that case cannot hold one, `reason` says why); `unmatched` (no passport named); `ambiguous` (several, `candidates` lists them). Nothing is written but on `attached` |
+| GET | `/departures/:id/visas/evisas.zip` | `visa.read` | — | a zip of every e-visa of the departure's cases not cancelled, stored uncompressed, named `NNN-LASTNAME-Firstname-PASSPORT.ext` in the order of the list (name, then kind). `no_evisa` when there is none; `evisa_file_missing` when a file is no longer on disk |
+
+### Travel insurance of a traveller
+
+One per traveller (`travel_insurance`). Warnings (computed, never stored, no work item): `starts_after_departure`, `ends_before_return`,
+`below_schengen_minimum` (the traveller has a Schengen case not cancelled or rejected and the cover is in `EUR` below 30 000),
+`schengen_cover_unknown` (such a case and no cover given), `no_certificate`.
+
+| method | address | permission | body | answers |
+|---|---|---|---|---|
+| GET | `/travellers/:id/insurance` | `visa.read` | — | `{ traveller_id, booking_id, booking_ref, person_id, names, travel_start, travel_end, schengen, insurance {id, insurer, policy_no, starts_on, ends_on, cover_minor, cover_currency, notes, certificate, created_at, updated_at} or null, warnings[] }` |
+| PUT | `/travellers/:id/insurance` | `visa.write` | `insurer`* (≤ 120), `policy_no`* (≤ 80), `starts_on`*, `ends_on`*, `cover_minor?` with `cover_currency?` (both or neither: `cover_incomplete`), `notes?` (≤ 2000) | the same. Creates or replaces the fields; `dates_reversed` when it ends before it starts; `not_travelling`. Sending what is stored writes nothing |
+| DELETE | `/travellers/:id/insurance` | `visa.write` | — | the same with `insurance: null`; its certificate goes with it |
+| POST | `/travellers/:id/insurance/certificate` | `visa.write` | the file's bytes; query `file_name?` | the same. `insurance_missing` before the insurance is recorded. Replaces the earlier certificate |
+| GET | `/travellers/:id/insurance/certificate` | `visa.read` | — | the file |
+| DELETE | `/travellers/:id/insurance/certificate` | `visa.write` | — | the same without the certificate |
+| GET | `/departures/:id/insurances` | `visa.read` | — | `{ departure, items[] (the line above, for every traveller who travels), totals {travellers, insured, without, with_warnings} }` |
+
+### Appointments at a visa centre
+
+`visa_appointment`: `centre`, `city`, `on_date`, `at_time` (`HH:MM`), `documents[]` (the papers to bring, ≤ 30), `notes`, `outcome` (`booked`,
+`attended`, `missed`, `cancelled`), `outcome_note`, `outcome_at`, `outcome_by`. A case holds one `booked` appointment at a time.
+
+| method | address | permission | body | answers |
+|---|---|---|---|---|
+| GET | `/visa-cases/:id/appointments` | `visa.read` | — | `{ items }`, newest day first |
+| POST | `/visa-cases/:id/appointments` | `visa.write` | `centre`*, `on_date`*, `at_time`*, `city?`, `documents?`, `notes?` | the appointment. `appointment_already_booked`; `case_closed` (cancelled case); `not_travelling` |
+| PATCH | `/visa-appointments/:id` | `visa.write` | any of `centre`, `city`, `on_date`, `at_time`, `documents`, `notes` | the appointment. Centre, city, day and hour only while `booked` (`appointment_closed`); papers and notes at any time |
+| POST | `/visa-appointments/:id/outcome` | `visa.write` | `to`* (`attended`, `missed`, `cancelled`), `note?` (≤ 1000) | the appointment. Only from `booked` (`appointment_closed`); `attended` and `missed` not before the day (`appointment_in_future`) |
+
+### Nusuk-ready file
+
+| method | address | permission | query | answers |
+|---|---|---|---|---|
+| GET | `/departures/:id/visas/nusuk` | `visa.read` | `format?` `json` (default) or `csv` | Umrah departures and departures to `SA` only (`nusuk_not_saudi`). json: `{ departure, items[], totals {travellers, complete, incomplete} }`. Item: `n, traveller_id, group, surname, given_names, names_from_passport, last_name_ar, first_name_ar, sex, birth_date, birth_place, nationality, passport_no, passport_country, passport_issued_on, passport_expires_on, phone, mahram, meningitis_on, booking_ref, visa_status, application_ref, missing[]` (`passport_no`, `passport_expires_on`, `birth_date`, `sex`, `meningitis_on`). One line per traveller who travels, by group (sort order), then passport surname. Names: the passport's machine-zone names when on file, else the person's, in Latin capitals without accents. csv: `nusuk-<code>.csv`, French headers with the two Arabic name columns |
+
+The file is prepared for the agency's Saudi company to type or import into Nusuk; nothing is sent from here.
+
 ## Codes (422 unless said otherwise)
 
 | code | meaning | `details` |
@@ -240,6 +301,15 @@ One line per traveller who travels, by family name.
 | `location_required` | putting a passport away (`stored`) without saying where | |
 | `no_slip` | asking the slip of a change of place | |
 | `slip_mixed` | the lines asked for are not one hand-over | `differs[]` (`action`, `counterparty`, `day`) |
+| `unsupported_file`, `empty_file` | an e-visa or certificate that is not a PDF, JPEG, PNG or WebP, or is empty | |
+| `evisa_not_expected` | keeping an e-visa on a case that is not submitted or approved | `visa_case_id`, `status` |
+| `no_evisa`, `evisa_file_missing` | the zip of a departure that has no e-visa, or whose file is no longer on disk | `visa_case_id` |
+| `insurance_missing` | a certificate before the insurance | |
+| `dates_reversed`, `cover_incomplete` | insurance ending before it starts; an amount of cover without its currency, or the reverse | |
+| `appointment_already_booked` | a second booked appointment on one case | `appointment_id`, `on_date` |
+| `appointment_closed` | changing the day of, or recording again what happened to, an appointment no longer booked | `outcome` |
+| `appointment_in_future` | attended or missed before the day | `on_date`, `today` |
+| `nusuk_not_saudi` | the Nusuk file of a departure that does not go to Saudi Arabia | `kind`, `destination_country` |
 
 ## Work items
 
@@ -257,6 +327,9 @@ One line per traveller who travels, by family name.
 `document_check.status_changed` (on the `document_check`; `detail.from`, `detail.to`, `auto: true` when auto-verify did it);
 `visa_case.status_changed` (on the `visa_case`; `detail.from`, `detail.to`, what the move stored, and `cancel_source: "sync"` or `by: "sync"` when
 the sync did it); `visa_case.updated` (`detail.changed` {field: {from, to}}); `visa_case.entry_recorded`, `visa_case.exit_recorded` (`detail.from`, `detail.to`);
+`visa_case.evisa_attached` (`detail.file_name`, `sha256`, `size_bytes`, `matched_by`, `replaced`), `visa_case.evisa_removed`;
+`travel_insurance.saved` (`detail.created`, the fields or `changed`), `.removed`, `.certificate_attached`, `.certificate_removed` (on the `travel_insurance`);
+`visa_appointment.created`, `.updated` (`detail.changed`), `.outcome` (`detail.from`, `to`, `note`) (on the `visa_appointment`);
 `passport.moved` (on the `person`, one line per passport; `detail.action`, `from_holder`, `to_holder`, `counterparty`, `location`, `passport_custody_id`, `person_document_id`, `batch_id`).
 
 ## Not built
@@ -264,4 +337,7 @@ the sync did it); `visa_case.updated` (`detail.changed` {field: {from, to}}); `v
 - A passport movement is always dated at the moment it is recorded: there is no way to record yesterday's hand-over with yesterday's date.
 - Entries and exits are recorded one case at a time (no group endpoint).
 - The slip is data for the screen that prints it; the server renders no PDF.
-- `visa_deadline_near` is a warning on the boards only: it raises no work item.
+- `visa_deadline_near` and `evisa_missing` are warnings on the boards only: they raise no work item.
+- No single PDF of a group's e-visas: the server has no PDF library. The zip holds the files; the screen prints the pictures and the list.
+- A PDF whose text is drawn with an embedded font's own codes cannot be read for a passport number: such a file is placed by its name or by hand.
+- The Nusuk file follows the fields this module holds; it is not checked against a real Nusuk import template.

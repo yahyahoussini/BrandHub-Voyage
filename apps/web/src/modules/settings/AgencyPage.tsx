@@ -48,6 +48,7 @@ const NUMBER_RULES = {
   passport_min_validity_months: { min: 0, max: 24 },
   mahram_required_under_age: { min: 1, max: 120 },
   idle_lock_minutes: { min: 0, max: 240 },
+  meningitis_validity_years: { min: 1, max: 10 },
 } as const;
 type NumberRule = keyof typeof NUMBER_RULES;
 
@@ -89,6 +90,7 @@ interface Values {
   mahram_required_under_age: string;
   /** 0: the application never locks by itself. */
   idle_lock_minutes: string;
+  meningitis_validity_years: string;
   /** One place per line. */
   passport_storage_places: string;
   /** What the badges, luggage tags and booklet of the pilgrim's pack print. */
@@ -182,6 +184,7 @@ function valuesOf(agency: Agency, lang: Lang): Values {
     mahram_enabled: rules.mahram_required_under_age !== null,
     mahram_required_under_age: rules.mahram_required_under_age === null ? '' : String(rules.mahram_required_under_age),
     idle_lock_minutes: String(rules.idle_lock_minutes),
+    meningitis_validity_years: String(rules.meningitis_validity_years),
     passport_storage_places: rules.passport_storage_places.join('\n'),
     pack: packValuesOf(rules.pilgrim_pack),
   };
@@ -299,6 +302,7 @@ function read(values: Values, t: Translate): { errors: Errors; profile: AgencyPr
     passport_min_validity_months: whole('passport_min_validity_months'),
     passport_storage_places: places,
     idle_lock_minutes: whole('idle_lock_minutes'),
+    meningitis_validity_years: whole('meningitis_validity_years'),
     pilgrim_pack: pilgrimPack,
   };
 
@@ -592,6 +596,7 @@ function AgencyEditor({ agency }: { agency: Agency }) {
         <Card title={t('settings.rules.travellers.title')} subtitle={t('settings.rules.travellers.subtitle')}>
           <FormGrid columns={2}>
             {whole('passport_min_validity_months', t('settings.unit.months'))}
+            {whole('meningitis_validity_years', t('settings.unit.years'))}
             <Field label={t('settings.rules.mahram')} group hint={t('settings.rules.mahram.help')}>
               <Switch
                 name="mahram_enabled"

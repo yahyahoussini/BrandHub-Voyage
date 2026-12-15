@@ -79,7 +79,7 @@ describe('visa case: the machine', () => {
     expect(bare.body.error.details.missing).toEqual(['visa_no', 'issued_on']);
     expect((await move(a, c.id, { to: 'approved', visa_no: '6012345678' })).body.error.details.missing).toEqual(['issued_on']);
     const approved = ok(await move(a, c.id, { to: 'approved', visa_no: '6012345678', issued_on: today, enter_by: dayFrom(g.dep.departure.departs_on, 30), max_stay_days: 90 }));
-    expect(approved).toMatchObject({ status: 'approved', visa_no: '6012345678', issued_on: today, decided_on: today, enter_by: dayFrom(g.dep.departure.departs_on, 30), max_stay_days: 90, warnings: [] });
+    expect(approved).toMatchObject({ status: 'approved', visa_no: '6012345678', issued_on: today, decided_on: today, enter_by: dayFrom(g.dep.departure.departs_on, 30), max_stay_days: 90, warnings: [{ code: 'evisa_missing' }] });
     expect(approved.traveller).toMatchObject({ id: g.man.id, booking_ref: g.bk.booking.ref, first_name: 'Youssef', is_live: true });
     expect(refusal(await move(a, c.id, { to: 'rejected', reason: 'x' }))).toEqual([422, 'bad_status']);
 
@@ -237,10 +237,11 @@ describe('visa cases of a departure: the whole group at once', () => {
       ['enter_by_before_departure', 1, [manCase]],
       ['stay_exceeds_visa', 1, [womanCase]],
       ['visa_deadline_near', 1, [boyCase]],
+      ['evisa_missing', 2, [womanCase, manCase]],
     ]);
     const item = (id: string) => board.items.find((i: any) => i.id === id);
-    expect(item(manCase).warnings.map((w: any) => w.code)).toEqual(['enter_by_before_departure']);
-    expect(item(womanCase).warnings.map((w: any) => w.code)).toEqual(['stay_exceeds_visa']);
+    expect(item(manCase).warnings.map((w: any) => w.code)).toEqual(['enter_by_before_departure', 'evisa_missing']);
+    expect(item(womanCase).warnings.map((w: any) => w.code)).toEqual(['stay_exceeds_visa', 'evisa_missing']);
     expect(item(boyCase).warnings.map((w: any) => w.code)).toEqual(['visa_deadline_near']);
     expect(item(womanCase)).toMatchObject({ travel_start: departs, travel_end: returns, supplier_name: g.company.name, traveller: { first_name: 'Khadija' } });
 
@@ -252,9 +253,9 @@ describe('visa cases of a departure: the whole group at once', () => {
     // Corrected data closes the warning and its work item; asking twice raises nothing twice.
     ok(await a.api.patch(`/visa-cases/${womanCase}`, { notes: 'Prolongation demandée' }));
     expect(await openWorkItems(a, 'stay_exceeds_visa', womanCase)).toHaveLength(1);
-    expect(ok(await a.api.patch(`/visa-cases/${manCase}`, { enter_by: dayFrom(departs, 15) })).warnings).toEqual([]);
+    expect(ok(await a.api.patch(`/visa-cases/${manCase}`, { enter_by: dayFrom(departs, 15) })).warnings.map((w: any) => w.code)).toEqual(['evisa_missing']);
     expect(await openWorkItems(a, 'enter_by_before_departure', manCase)).toHaveLength(0);
-    expect(ok(await a.api.patch(`/visa-cases/${womanCase}`, { max_stay_days: 14 })).warnings).toEqual([]);
+    expect(ok(await a.api.patch(`/visa-cases/${womanCase}`, { max_stay_days: 14 })).warnings.map((w: any) => w.code)).toEqual(['evisa_missing']);
     expect(await openWorkItems(a, 'stay_exceeds_visa', womanCase)).toHaveLength(0);
     // Exactly as long as the stay: fine. One day short: not fine. The dates of the trip are moved by another module:
     // the hourly job sees it, and so does a sync.
@@ -275,15 +276,17 @@ describe('visa cases of a departure: the whole group at once', () => {
     expect(await openWorkItems(a, 'stay_exceeds_visa', womanCase)).toHaveLength(0);
 
     // The deadline: no warning beyond seven days, none once every request is sent, one when the day has passed.
+    // (The two approved visas still wait for their e-visa file: that warning stays beside these, on its own line.)
+    const deadlineWarnings = async () => ok(await a.api.get(`/departures/${depId}/visas`)).warnings.filter((w: any) => w.code !== 'evisa_missing');
     await a.tenant((db) => db.exec('UPDATE departure SET visa_deadline = $2 WHERE id = $1', [depId, dayFrom(today, 8)]));
-    expect(ok(await a.api.get(`/departures/${depId}/visas`)).warnings).toEqual([]);
+    expect(await deadlineWarnings()).toEqual([]);
     await a.tenant((db) => db.exec('UPDATE departure SET visa_deadline = $2 WHERE id = $1', [depId, dayFrom(today, -1)]));
-    const late = ok(await a.api.get(`/departures/${depId}/visas`));
-    expect(late.warnings).toMatchObject([{ code: 'visa_deadline_near', count: 1 }]);
-    expect(late.warnings[0].message).toContain('has passed');
+    const late = await deadlineWarnings();
+    expect(late).toMatchObject([{ code: 'visa_deadline_near', count: 1 }]);
+    expect(late[0].message).toContain('has passed');
     for (const to of ['documents_pending', 'ready_to_submit']) ok(await move(a, boyCase, { to }));
     ok(await move(a, boyCase, { to: 'submitted', application_ref: 'GRP-1-ENF' }));
-    expect(ok(await a.api.get(`/departures/${depId}/visas`)).warnings).toEqual([]);
+    expect(await deadlineWarnings()).toEqual([]);
 
     // A new file on the departure that the sync has not seen yet is counted.
     const { makeBooking } = await import('./helpers');

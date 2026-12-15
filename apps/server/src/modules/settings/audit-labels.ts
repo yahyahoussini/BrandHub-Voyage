@@ -190,6 +190,15 @@ const ACTION_LABELS: Record<string, Label> = {
   'visa_case.status_changed': { fr: "Statut d'un visa modifié", ar: 'تغيير حالة تأشيرة', en: 'Visa status changed' },
   'visa_case.entry_recorded': { fr: 'Entrée sur le territoire enregistrée', ar: 'تسجيل الدخول إلى البلد', en: 'Entry into the country recorded' },
   'visa_case.exit_recorded': { fr: 'Sortie du territoire enregistrée', ar: 'تسجيل الخروج من البلد', en: 'Exit from the country recorded' },
+  'visa_case.evisa_attached': { fr: 'E-visa joint au dossier de visa', ar: 'إرفاق التأشيرة الإلكترونية بملف التأشيرة', en: 'E-visa attached to the visa case' },
+  'visa_case.evisa_removed': { fr: 'E-visa retiré du dossier de visa', ar: 'سحب التأشيرة الإلكترونية من ملف التأشيرة', en: 'E-visa removed from the visa case' },
+  'travel_insurance.saved': { fr: 'Assurance voyage enregistrée', ar: 'تسجيل تأمين السفر', en: 'Travel insurance recorded' },
+  'travel_insurance.removed': { fr: 'Assurance voyage supprimée', ar: 'حذف تأمين السفر', en: 'Travel insurance deleted' },
+  'travel_insurance.certificate_attached': { fr: "Attestation d'assurance jointe", ar: 'إرفاق شهادة التأمين', en: 'Insurance certificate attached' },
+  'travel_insurance.certificate_removed': { fr: "Attestation d'assurance retirée", ar: 'سحب شهادة التأمين', en: 'Insurance certificate removed' },
+  'visa_appointment.created': { fr: 'Rendez-vous au centre de visa pris', ar: 'حجز موعد في مركز التأشيرات', en: 'Visa centre appointment booked' },
+  'visa_appointment.updated': { fr: 'Rendez-vous au centre de visa modifié', ar: 'تعديل موعد مركز التأشيرات', en: 'Visa centre appointment changed' },
+  'visa_appointment.outcome': { fr: 'Suite du rendez-vous au centre de visa notée', ar: 'تسجيل نتيجة موعد مركز التأشيرات', en: 'Visa centre appointment outcome recorded' },
   'passport.moved': { fr: 'Mouvement de passeport enregistré', ar: 'تسجيل حركة جواز سفر', en: 'Passport movement recorded' },
 
   // --- Payments and cash desk ---------------------------------------------------------------------------------------

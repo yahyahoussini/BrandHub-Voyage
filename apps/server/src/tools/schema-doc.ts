@@ -100,7 +100,9 @@ export const AREAS: ReadonlyArray<Area> = [
     tables: [
       ['document_requirement', "A paper the agency asks of travellers (passport copy, photo, vaccination proof), per kind of sale or per departure."],
       ['document_check', 'Where one required paper of one traveller stands: missing, received, verified or refused, by whom.'],
-      ['visa_case', 'The visa of one traveller: application reference, status, visa number, issue and enter-by dates, entry and exit.'],
+      ['visa_case', 'The visa of one traveller: application reference, status, visa number, issue and enter-by dates, entry and exit, and the e-visa file once it arrives.'],
+      ['visa_appointment', 'An appointment at a visa centre for one visa case: centre, day and hour, papers to bring, and what happened (attended, missed, cancelled).'],
+      ['travel_insurance', 'The travel insurance of one traveller: insurer, policy number, days covered, medical cover abroad and the scanned certificate.'],
       ['passport_custody', 'Every time a passport changes hands. The last row of a person says where the passport is now.'],
     ],
   },

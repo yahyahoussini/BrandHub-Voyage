@@ -1,4 +1,5 @@
-// The visa module's requests, typed from what apps/server/src/modules/visa answers (cases.ts, checks.ts, travel.ts, sync.ts).
+// The visa module's requests, typed from what apps/server/src/modules/visa answers (cases.ts, checks.ts, travel.ts, sync.ts,
+// evisa.ts, insurance.ts, appointments.ts, nusuk.ts).
 // Query keys start with 'visa'; every write invalidates them all, since a move shows up in the board, the lists and the case.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DepartureKind, DepartureStatus, DocumentCheckStatus, PassportAction, VisaStatus } from '@voyage/shared';
@@ -7,7 +8,20 @@ import { api, type ListResult } from '../../core/api';
 export type VisaKind = 'umrah' | 'tourist' | 'schengen' | 'transit' | 'other';
 export const VISA_KINDS: readonly VisaKind[] = ['umrah', 'tourist', 'schengen', 'transit', 'other'];
 
-export type WarningCode = 'enter_by_before_departure' | 'stay_exceeds_visa' | 'visa_deadline_near';
+export type WarningCode = 'enter_by_before_departure' | 'stay_exceeds_visa' | 'visa_deadline_near' | 'evisa_missing';
+
+/** A file the visa module keeps (an e-visa, an insurance certificate): fileOut in stored.ts. */
+export interface StoredFile {
+  attachment_id: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  uploaded_at: string;
+}
+
+/** The server refuses more than 10 MB (MAX_FILE_BYTES in stored.ts). */
+export const MAX_VISA_FILE_BYTES = 10 * 1024 * 1024;
+export const VISA_FILE_ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp';
 
 export interface CaseWarning {
   code: WarningCode;
@@ -64,6 +78,8 @@ export interface VisaCase {
     passport_no: string | null;
     passport_expires_on: string | null;
   };
+  /** The e-visa kept on the case, once the request is submitted or the visa granted. */
+  evisa: StoredFile | null;
   warnings: CaseWarning[];
 }
 
@@ -114,8 +130,16 @@ export interface AutoHint {
   expires_on: string | null;
   required_until: string | null;
   valid: boolean;
-  reason: 'not_on_file' | 'no_expiry_date' | 'expires_too_soon' | null;
+  reason: AutoReason | null;
+  /** The day the document was issued (for a vaccination: the day of the injection). */
+  issued_on: string | null;
+  /** 'meningitis': a vaccination for a trip to Saudi Arabia, read with the Saudi rule. */
+  rule: 'meningitis' | null;
+  /** Meningitis rule only: the last day the injection may be given. */
+  vaccinate_by: string | null;
 }
+
+export type AutoReason = 'not_on_file' | 'no_expiry_date' | 'expires_too_soon' | 'no_vaccination_date' | 'vaccinated_too_late' | 'vaccination_expired';
 
 export interface Requirement {
   id: string;
@@ -594,4 +618,267 @@ export function useAgencyIdentity() {
     queryFn: ({ signal }) => api.get<AgencyIdentity>('/agency', { signal }),
     staleTime: 5 * 60_000,
   });
+}
+
+// ── Visa papers: e-visas (evisa.ts) ──
+
+export type EvisaMatchStatus = 'attached' | 'already_attached' | 'already_has_evisa' | 'not_expected' | 'unmatched' | 'ambiguous';
+
+/** One file of a bulk drop, as POST /departures/:id/visas/evisa-match answers it. */
+export interface EvisaMatch {
+  status: EvisaMatchStatus;
+  matched_by: 'file_name' | 'content' | null;
+  case: VisaCase | null;
+  candidates: { visa_case_id: string; traveller: string; passport_no: string | null; kind: VisaKind }[];
+  reason?: string | null;
+}
+
+export function useUploadEvisa(caseId: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (file: File) => api.upload<VisaCase>(`/visa-cases/${caseId}/evisa`, file, { query: { file_name: file.name } }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRemoveEvisa(caseId: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: () => api.del<VisaCase>(`/visa-cases/${caseId}/evisa`),
+    onSuccess: invalidate,
+  });
+}
+
+export function downloadEvisa(caseId: string) {
+  return api.download(`/visa-cases/${caseId}/evisa`);
+}
+
+/** Sends one file of a bulk drop; the caller sends them one after the other and refreshes once at the end. */
+export function matchEvisa(departureId: string, file: File, kind?: VisaKind): Promise<EvisaMatch> {
+  return api.upload<EvisaMatch>(`/departures/${departureId}/visas/evisa-match`, file, { query: { file_name: file.name, kind } });
+}
+
+export function downloadEvisaZip(departureId: string) {
+  return api.download(`/departures/${departureId}/visas/evisas.zip`);
+}
+
+export function useRefreshVisa() {
+  return useInvalidate();
+}
+
+// ── Travel insurance (insurance.ts) ──
+
+export type InsuranceWarning = 'starts_after_departure' | 'ends_before_return' | 'below_schengen_minimum' | 'schengen_cover_unknown' | 'no_certificate';
+
+export interface Insurance {
+  id: string;
+  insurer: string;
+  policy_no: string;
+  starts_on: string;
+  ends_on: string;
+  cover_minor: number | null;
+  cover_currency: string | null;
+  notes: string | null;
+  certificate: StoredFile | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One traveller with their insurance (lineOut in insurance.ts). */
+export interface InsuranceLine {
+  traveller_id: string;
+  booking_id: string;
+  booking_ref: string;
+  person_id: string;
+  first_name: string;
+  last_name: string;
+  first_name_ar: string | null;
+  last_name_ar: string | null;
+  travel_start: string | null;
+  travel_end: string | null;
+  /** The traveller has a Schengen visa case: the 30,000 euro minimum applies. */
+  schengen: boolean;
+  insurance: Insurance | null;
+  warnings: InsuranceWarning[];
+}
+
+export interface InsuranceInput {
+  insurer: string;
+  policy_no: string;
+  starts_on: string;
+  ends_on: string;
+  cover_minor: number | null;
+  cover_currency: string | null;
+  notes: string | null;
+}
+
+/** GET /departures/:id/insurances */
+export interface DepartureInsurances {
+  departure: { id: string; code: string; title: string; kind: DepartureKind; status: DepartureStatus; departs_on: string; returns_on: string };
+  items: InsuranceLine[];
+  totals: { travellers: number; insured: number; without: number; with_warnings: number };
+}
+
+export function useTravellerInsurance(travellerId: string | null) {
+  return useQuery({
+    queryKey: [KEY, 'insurance', travellerId],
+    queryFn: ({ signal }) => api.get<InsuranceLine>(`/travellers/${travellerId}/insurance`, { signal }),
+    enabled: travellerId !== null,
+  });
+}
+
+export function useDepartureInsurances(departureId: string | undefined) {
+  return useQuery({
+    queryKey: [KEY, 'insurances', departureId],
+    queryFn: ({ signal }) => api.get<DepartureInsurances>(`/departures/${departureId}/insurances`, { signal }),
+    enabled: departureId !== undefined,
+  });
+}
+
+export function useSaveInsurance(travellerId: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: InsuranceInput) => api.put<InsuranceLine>(`/travellers/${travellerId}/insurance`, input),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRemoveInsurance(travellerId: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: () => api.del<InsuranceLine>(`/travellers/${travellerId}/insurance`),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUploadCertificate(travellerId: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (file: File) => api.upload<InsuranceLine>(`/travellers/${travellerId}/insurance/certificate`, file, { query: { file_name: file.name } }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRemoveCertificate(travellerId: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: () => api.del<InsuranceLine>(`/travellers/${travellerId}/insurance/certificate`),
+    onSuccess: invalidate,
+  });
+}
+
+export function downloadCertificate(travellerId: string) {
+  return api.download(`/travellers/${travellerId}/insurance/certificate`);
+}
+
+// ── Visa centre appointments (appointments.ts) ──
+
+export type AppointmentOutcome = 'booked' | 'attended' | 'missed' | 'cancelled';
+
+export interface Appointment {
+  id: string;
+  visa_case_id: string;
+  centre: string;
+  city: string | null;
+  on_date: string;
+  /** HH:MM */
+  at_time: string;
+  documents: string[];
+  outcome: AppointmentOutcome;
+  outcome_note: string | null;
+  outcome_at: string | null;
+  outcome_by: string | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AppointmentInput {
+  centre: string;
+  city: string | null;
+  on_date: string;
+  at_time: string;
+  documents: string[];
+  notes: string | null;
+}
+
+export function useAppointments(caseId: string | null) {
+  return useQuery({
+    queryKey: [KEY, 'appointments', caseId],
+    queryFn: ({ signal }) => api.get<{ items: Appointment[] }>(`/visa-cases/${caseId}/appointments`, { signal }),
+    enabled: caseId !== null,
+  });
+}
+
+export function useBookAppointment(caseId: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: AppointmentInput) => api.post<Appointment>(`/visa-cases/${caseId}/appointments`, input),
+    onSuccess: invalidate,
+  });
+}
+
+export function usePatchAppointment() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, ...patch }: Partial<AppointmentInput> & { id: string }) => api.patch<Appointment>(`/visa-appointments/${id}`, patch),
+    onSuccess: invalidate,
+  });
+}
+
+export function useAppointmentOutcome() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; to: 'attended' | 'missed' | 'cancelled'; note?: string | null }) => api.post<Appointment>(`/visa-appointments/${id}/outcome`, body),
+    onSuccess: invalidate,
+  });
+}
+
+// ── The Nusuk file (nusuk.ts) ──
+
+export type NusukMissing = 'passport_no' | 'passport_expires_on' | 'birth_date' | 'sex' | 'meningitis_on';
+
+export interface NusukLine {
+  n: number;
+  traveller_id: string;
+  group: string | null;
+  surname: string;
+  given_names: string;
+  names_from_passport: boolean;
+  last_name_ar: string | null;
+  first_name_ar: string | null;
+  sex: string | null;
+  birth_date: string | null;
+  birth_place: string | null;
+  nationality: string;
+  passport_no: string | null;
+  passport_country: string | null;
+  passport_issued_on: string | null;
+  passport_expires_on: string | null;
+  phone: string | null;
+  mahram: string | null;
+  meningitis_on: string | null;
+  booking_ref: string;
+  visa_status: string | null;
+  application_ref: string | null;
+  missing: NusukMissing[];
+}
+
+export interface NusukFile {
+  departure: { id: string; code: string; title: string; kind: DepartureKind; departs_on: string; returns_on: string };
+  items: NusukLine[];
+  totals: { travellers: number; complete: number; incomplete: number };
+}
+
+export function useNusukFile(departureId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: [KEY, 'nusuk', departureId],
+    queryFn: ({ signal }) => api.get<NusukFile>(`/departures/${departureId}/visas/nusuk`, { query: { format: 'json' }, signal }),
+    enabled: departureId !== undefined && enabled,
+  });
+}
+
+export function downloadNusukCsv(departureId: string) {
+  return api.download(`/departures/${departureId}/visas/nusuk`, { query: { format: 'csv' } });
 }

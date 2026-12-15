@@ -5,9 +5,13 @@ import type { FastifyInstance } from 'fastify';
 import { onBookingEvent } from '../../domain/hooks';
 import { registerJob } from '../../domain/jobs';
 import { refreshTripAlerts } from './alerts';
+import { registerAppointmentRoutes } from './appointments';
 import { registerCaseRoutes } from './cases';
 import { registerCheckRoutes } from './checks';
+import { registerEvisaRoutes } from './evisa';
+import { registerInsuranceRoutes } from './insurance';
 import { registerManifestRoutes } from './manifest';
+import { registerNusukRoutes } from './nusuk';
 import { registerPassportRoutes } from './passports';
 import { registerProgressRoutes } from './progress';
 import { registerRequirementRoutes } from './requirements';
@@ -25,4 +29,8 @@ export default async function visaModule(app: FastifyInstance): Promise<void> {
   registerTravelRoutes(app);
   registerPassportRoutes(app);
   registerManifestRoutes(app);
+  registerEvisaRoutes(app);
+  registerInsuranceRoutes(app);
+  registerAppointmentRoutes(app);
+  registerNusukRoutes(app);
 }

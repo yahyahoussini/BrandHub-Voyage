@@ -121,6 +121,19 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 | The commissions screen also manages partners (create, edit, archive) | Partner rules need partners, and no other page made them | Say where partners should live instead | During the build |
 | A new agency has no exchange rate: the server answers "none" (404) and the screen says "no rate" | The agency enters its own rates; the system does not supply one | Say so | During the build |
 
+## Visa papers
+
+| Decision | Why | To overrule | When |
+|---|---|---|---|
+| The group's e-visas are printed from one page (the list, then each picture e-visa on its own page) and downloaded as one zip in list order, not merged into one PDF | Merging PDFs needs a PDF library, a new dependency that needs the owner's yes; a browser cannot print PDFs inside a page | Say yes to a PDF library | 2026-12-15 |
+| A dropped e-visa is filed only by a passport number of the group, found in its file name, then in the PDF's text; none or several, and it comes back with the reason; a bulk drop never replaces a file a case already has | A visa filed on the wrong pilgrim is worse than one filed by hand | Say so | 2026-12-15 |
+| An e-visa is kept only on a submitted or approved case | Before the request there is no visa; on a refused or cancelled case a file would mislead | Say so | 2026-12-15 |
+| The board warns of a granted visa without its file for Umrah only, until the pilgrim entered or the departure left | Saudi e-visas always come as a file; other visas are often in the passport | Say which kinds | 2026-12-15 |
+| For Saudi Arabia any vaccination document is read as the meningitis certificate: at least 10 days before the arrival day (the departure day) and valid that day; without its own end date it lasts 3 years by default | The rule in the brief; the length depends on the vaccine, which the certificate rarely names, so the default is the shorter one | Setting (1 to 10 years), or say so | 2026-12-15 |
+| One travel insurance per traveller, kept by the visa desk (`visa.write`), with its certificate; the 30 000 euro Schengen minimum is checked only for an amount in euros | No exchange rate is kept; a wrong conversion would pass or refuse the wrong policy | Say so | 2026-12-15 |
+| One booked visa centre appointment per case at a time, for every visa but Umrah; attended or missed only once the day has come; the history stays | Centres book one appointment at a time; Umrah has no visa centre | Say so | 2026-12-15 |
+| The Nusuk file is one line per traveller who travels, in our column order, as CSV (semicolon, UTF-8) | Nusuk's import format is not public | Send a real Nusuk export or template | 2026-12-15 |
+
 ## The quick lock
 
 | Decision | Why | To overrule | When |

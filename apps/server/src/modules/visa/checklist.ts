@@ -2,9 +2,9 @@
 // The list is always computed from the requirements that apply today (the departure's own list when it has one,
 // else the agency defaults for the kind of booking), so an answer never depends on a sync having run:
 // a requirement with no document_check row yet simply reads "missing" with a null id.
-import type { AgencySettings, DocumentCheckStatus } from '@voyage/shared';
+import { type AgencySettings, type DocumentCheckStatus, MENINGITIS_MIN_DAYS_BEFORE_ARRIVAL } from '@voyage/shared';
 import type { Db } from '../../core/db';
-import { LIVE_TRAVELLER_SQL, newestDocumentSql, TRAVELLER_FROM } from './shared';
+import { addDays, LIVE_TRAVELLER_SQL, newestDocumentSql, TRAVELLER_FROM } from './shared';
 
 /** A condition on the aliases bt (booking_traveller), b (booking), p (person), d (departure, may be null), with its parameters. */
 export interface TravellerFilter {
@@ -28,6 +28,8 @@ function travellersCte(where: string, liveOnly: boolean): string {
     SELECT bt.id AS traveller_id, bt.person_id, bt.booking_id, b.kind AS booking_kind, b.departure_id, p.sex,
            ${IS_ADULT_SQL} AS is_adult,
            coalesce(d.returns_on, b.travel_end, d.departs_on, b.travel_start, ${AGENCY_TODAY_SQL}) AS return_on,
+           coalesce(d.departs_on, b.travel_start, ${AGENCY_TODAY_SQL}) AS start_on,
+           (b.kind IN ('umrah','umrah_service') OR coalesce(d.kind = 'umrah', false) OR coalesce(d.destination_country = 'SA', false)) AS to_saudi,
            EXISTS (SELECT 1 FROM document_requirement own WHERE own.departure_id = b.departure_id) AS has_own_list
     ${TRAVELLER_FROM}
     WHERE ${where}${liveOnly ? ` AND ${LIVE_TRAVELLER_SQL}` : ''}
@@ -51,10 +53,26 @@ export interface AutoHint {
   person_document_id: string | null;
   number: string | null;
   expires_on: string | null;
-  /** The day the document must still be valid on: the return date, plus the months the requirement asks for. */
+  /** The day the document must still be valid on: the return date, plus the months the requirement asks for.
+   *  For the meningitis vaccine of a trip to Saudi Arabia: the day of arrival. */
   required_until: string | null;
   valid: boolean;
-  reason: 'not_on_file' | 'no_expiry_date' | 'expires_too_soon' | null;
+  reason: AutoReason | null;
+  /** The day the document was issued (for a vaccination: the day of the injection). */
+  issued_on: string | null;
+  /** `meningitis`: a vaccination for a trip to Saudi Arabia, read with the Saudi rule. null: the plain validity rule. */
+  rule: 'meningitis' | null;
+  /** Meningitis rule only: the last day the injection may be given (10 days before arrival). */
+  vaccinate_by: string | null;
+}
+
+export type AutoReason = 'not_on_file' | 'no_expiry_date' | 'expires_too_soon' | 'no_vaccination_date' | 'vaccinated_too_late' | 'vaccination_expired';
+
+/** 'YYYY-MM-DD' plus whole years; the 29th of February becomes the 28th in a year without one, as PostgreSQL does. */
+function addYears(date: string, years: number): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const last = new Date(Date.UTC(y + years, m, 0)).getUTCDate();
+  return `${y + years}-${String(m).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
 }
 
 export interface ChecklistItem {
@@ -83,11 +101,27 @@ export interface ChecklistItem {
   auto: AutoHint | null;
 }
 
-function autoHint(row: Record<string, any>): AutoHint | null {
+/**
+ * The Saudi rule for meningitis ACWY: the injection at least 10 days before arrival, and the certificate still valid
+ * on arrival (its own end date when the document has one, else the agency's number of years after the injection).
+ * Every vaccination asked for a trip to Saudi Arabia is read this way: meningitis is the one vaccine the Kingdom requires.
+ */
+function meningitisReason(row: Record<string, any>, years: number): AutoReason | null {
+  if (row.doc_id === null) return 'not_on_file';
+  if (!row.doc_issued_on) return 'no_vaccination_date';
+  if (row.doc_issued_on > addDays(row.start_on, -MENINGITIS_MIN_DAYS_BEFORE_ARRIVAL)) return 'vaccinated_too_late';
+  const validUntil: string = row.doc_expires_on ?? addYears(row.doc_issued_on, years);
+  if (validUntil < row.start_on) return 'vaccination_expired';
+  return null;
+}
+
+function autoHint(row: Record<string, any>, settings: AgencySettings): AutoHint | null {
   if (!row.document_kind) return null;
   const present = row.doc_id !== null;
-  let reason: AutoHint['reason'] = null;
-  if (!present) reason = 'not_on_file';
+  const meningitis = row.document_kind === 'vaccination' && row.to_saudi === true;
+  let reason: AutoReason | null = null;
+  if (meningitis) reason = meningitisReason(row, settings.meningitis_validity_years);
+  else if (!present) reason = 'not_on_file';
   else if (row.document_kind === 'passport' && !row.doc_expires_on) reason = 'no_expiry_date';
   else if (row.doc_expires_on && row.required_until && row.doc_expires_on < row.required_until) reason = 'expires_too_soon';
   return {
@@ -96,9 +130,12 @@ function autoHint(row: Record<string, any>): AutoHint | null {
     person_document_id: row.doc_id,
     number: row.doc_number,
     expires_on: row.doc_expires_on,
-    required_until: row.required_until,
+    required_until: meningitis ? row.start_on : row.required_until,
     valid: reason === null,
     reason,
+    issued_on: row.doc_issued_on ?? null,
+    rule: meningitis ? 'meningitis' : null,
+    vaccinate_by: meningitis ? addDays(row.start_on, -MENINGITIS_MIN_DAYS_BEFORE_ARRIVAL) : null,
   };
 }
 
@@ -117,7 +154,8 @@ export async function loadChecklist(db: Db, settings: AgencySettings, filter: Tr
             r.id AS requirement_id, r.code, r.label, r.label_ar, r.document_kind, r.applies_to, r.is_mandatory, r.min_validity_months, r.sort_order,
             dc.id AS check_id, coalesce(dc.status, 'missing') AS status, dc.person_document_id, dc.note, dc.checked_by, dc.checked_at,
             dc.created_at AS check_created_at, dc.updated_at AS check_updated_at,
-            doc.id AS doc_id, doc.number AS doc_number, doc.expires_on AS doc_expires_on,
+            doc.id AS doc_id, doc.number AS doc_number, doc.expires_on AS doc_expires_on, doc.issued_on AS doc_issued_on,
+            t.start_on, t.to_saudi,
             ${requiredUntilSql(months)} AS required_until
      FROM trav t
      ${REQUIREMENT_JOIN}
@@ -148,7 +186,7 @@ export async function loadChecklist(db: Db, settings: AgencySettings, filter: Tr
       min_validity_months: row.min_validity_months,
       sort_order: row.sort_order,
     },
-    auto: autoHint(row),
+    auto: autoHint(row, settings),
   }));
 }
 

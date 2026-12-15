@@ -22,7 +22,7 @@ describe('checklist of a traveller', () => {
     expect(before.items.map((i: any) => [i.requirement.code, i.id, i.status])).toEqual([['passport', null, 'missing'], ['photo', null, 'missing'], ['cin', null, 'missing'], ['vaccination', null, 'missing']]);
     expect(before.completeness).toMatchObject({ mandatory_total: 4, mandatory_done: 0, complete: false });
     expect(before.completeness.blocking.map((b: any) => b.code)).toEqual(['passport', 'photo', 'cin', 'vaccination']);
-    expect(check(before.items, 'passport').auto).toEqual({ document_kind: 'passport', present: false, person_document_id: null, number: null, expires_on: null, required_until: needed, valid: false, reason: 'not_on_file' });
+    expect(check(before.items, 'passport').auto).toEqual({ document_kind: 'passport', present: false, person_document_id: null, number: null, expires_on: null, required_until: needed, valid: false, reason: 'not_on_file', issued_on: null, rule: null, vaccinate_by: null });
 
     // A passport that runs out five months after the return: on file, but not good enough.
     const short = await addPassport(a, g.man.person.id, await plusMonths(a, returns, 5));

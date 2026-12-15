@@ -41,6 +41,7 @@ What the upload does with the file:
 | `agency` | the caller's agency | `settings.manage` | `settings.manage` | no |
 | `person_import` | `person_import` | `crm.read` | written by the program only | no |
 
+- Two record types are not served here: `visa_case` (the e-visa) and `travel_insurance` (the certificate). The visa module writes those rows itself, through `domain/file-store`, and serves them under its own rights (see apps/server/src/modules/visa/README.md, "Visa papers"). Through this module they answer `validation` (unknown `entity_type`) or 404.
 - The record must exist in the caller's agency, otherwise 404. "Follows the branch": a user limited to some branches gets 404 for a record of another branch (records without a branch are open to all).
 - The logo: the attachment currently set as `agency.logo_attachment_id` (through `PATCH /agency`) can be listed and downloaded by every signed-in user.
   For a user without `settings.manage`, `GET /attachments?entity_type=agency` answers that one row (or none).

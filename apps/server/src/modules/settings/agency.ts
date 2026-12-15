@@ -77,6 +77,7 @@ const settingsShape = {
   document_footer: z.string().trim().max(1000),
   mahram_required_under_age: z.number().int().min(1).max(120).nullable(),
   passport_min_validity_months: z.number().int().min(0).max(24),
+  meningitis_validity_years: z.number().int().min(1).max(10),
   passport_storage_places: z
     .array(z.string().trim().min(1).max(60))
     .max(60)

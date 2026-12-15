@@ -13,7 +13,7 @@ import { VISA_DICTIONARY } from './i18n';
 import { useSay } from './lib';
 import './visa.css';
 
-function letterhead(agency: AgencyIdentity): PrintAgency {
+export function letterhead(agency: AgencyIdentity): PrintAgency {
   return {
     name: agency.trade_name,
     legal_name: agency.legal_name,
@@ -34,7 +34,7 @@ function letterhead(agency: AgencyIdentity): PrintAgency {
 }
 
 /** A text of this module, or a label of the kit, in one given language. */
-function wordIn(lang: Lang, key: string, vars: Record<string, string | number> = {}): string {
+export function wordIn(lang: Lang, key: string, vars: Record<string, string | number> = {}): string {
   const text = VISA_DICTIONARY[lang][key] ?? COMMON_DICTIONARY[lang]?.[key] ?? VISA_DICTIONARY.fr[key] ?? COMMON_DICTIONARY.fr?.[key] ?? key;
   return text.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match));
 }

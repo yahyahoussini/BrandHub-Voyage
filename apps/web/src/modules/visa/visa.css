@@ -212,3 +212,90 @@
   font-weight: var(--bv-weight-regular, 400);
   color: var(--bv-muted);
 }
+
+/* Visa papers: kept files, the bulk drop of e-visas, appointments, the Nusuk file, the printed e-visas. */
+.visa-file {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+  align-items: center;
+  margin: 0;
+}
+.visa-file__name {
+  font-weight: var(--bv-weight-medium);
+  overflow-wrap: anywhere;
+}
+.visa-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--bv-space-2);
+  padding: var(--bv-space-5);
+  border: 2px dashed var(--bv-line);
+  border-radius: var(--bv-radius-card);
+  text-align: center;
+}
+.visa-drop--over {
+  border-color: var(--bv-blue);
+  background: var(--bv-blue-soft);
+}
+.visa-drop p {
+  margin: 0;
+}
+.visa-outcomes,
+.visa-appointments,
+.visa-missing {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-2);
+}
+.visa-outcomes__item,
+.visa-appointments__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bv-space-2);
+  align-items: flex-start;
+  padding-block: var(--bv-space-2);
+  border-block-end: 1px solid var(--bv-line);
+}
+.visa-appointments__when {
+  font-weight: var(--bv-weight-medium);
+}
+.visa-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bv-blue-dark);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+.visa-kpis--pad,
+.visa-nusuk {
+  padding: var(--bv-space-4);
+}
+.visa-nusuk__intro {
+  margin: 0;
+}
+.visa-print__evisa {
+  break-before: page;
+  margin: 0;
+  text-align: center;
+}
+.visa-print__evisa figcaption {
+  margin-block-end: var(--bv-space-2);
+  font-weight: var(--bv-weight-medium);
+}
+.visa-print__evisa img {
+  max-inline-size: 100%;
+  max-block-size: 170mm;
+  object-fit: contain;
+}
+@media print {
+  .visa-screen-only {
+    display: none;
+  }
+}

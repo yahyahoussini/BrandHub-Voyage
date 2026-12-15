@@ -72,6 +72,8 @@ export interface AgencySettings {
   mahram_required_under_age: number | null;
   /** Passport must stay valid this many months after the return date. */
   passport_min_validity_months: number;
+  /** Saudi Arabia: how many years a meningitis ACWY certificate stays valid for the agency (3 for the older vaccine, 5 for the conjugate one). */
+  meningitis_validity_years: number;
   /** Where the agency keeps the passports it holds (safe, cupboard, box 1…): the list offered when a passport is received or put away. */
   passport_storage_places: string[];
   /** The agency's own wording of the WhatsApp messages it sends by hand, per kind and language. Empty: the product's wording. */
@@ -97,6 +99,7 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   document_footer: '',
   mahram_required_under_age: null,
   passport_min_validity_months: 6,
+  meningitis_validity_years: 3,
   passport_storage_places: [],
   whatsapp_templates: {},
   idle_lock_minutes: 10,
@@ -109,3 +112,6 @@ export function resolveSettings(stored: Partial<AgencySettings> | null | undefin
   const pack = { ...DEFAULT_PILGRIM_PACK, ...(stored?.pilgrim_pack ?? {}) };
   return { ...merged, pilgrim_pack: { ...pack, badge_shows: { ...DEFAULT_PILGRIM_PACK.badge_shows, ...(stored?.pilgrim_pack?.badge_shows ?? {}) } } };
 }
+
+/** Saudi Arabia: the meningitis vaccine must be given at least this many days before arrival. */
+export const MENINGITIS_MIN_DAYS_BEFORE_ARRIVAL = 10;

@@ -15,12 +15,12 @@ export const ALERT_KINDS = ['enter_by_before_departure', 'stay_exceeds_visa'] as
 type AlertKind = (typeof ALERT_KINDS)[number];
 
 export interface CaseWarning {
-  code: AlertKind | 'visa_deadline_near';
+  code: AlertKind | 'visa_deadline_near' | 'evisa_missing';
   message: string;
 }
 
 /** The columns `caseWarnings` reads, for a query on the aliases vc, bt, b, p and d (the case's departure, may be null). */
-export const ALERT_COLUMNS = `vc.id, vc.kind, vc.status, vc.visa_no, vc.enter_by, vc.max_stay_days, vc.entered_on, vc.exited_on,
+export const ALERT_COLUMNS = `vc.id, vc.kind, vc.status, vc.visa_no, vc.enter_by, vc.max_stay_days, vc.entered_on, vc.exited_on, vc.evisa_attachment_id,
        bt.status AS traveller_status, b.status AS booking_status, b.ref AS booking_ref, b.branch_id,
        p.first_name, p.last_name,
        coalesce(d.departs_on, b.travel_start) AS travel_start, coalesce(d.returns_on, b.travel_end) AS travel_end,
@@ -65,6 +65,11 @@ export function caseWarnings(c: Row, today: string): CaseWarning[] {
   ) {
     const days = daysBetween(today, c.visa_deadline);
     warnings.push({ code: 'visa_deadline_near', message: days < 0 ? `The visa deadline (${c.visa_deadline}) has passed and this request is not submitted.` : `The visa deadline (${c.visa_deadline}) is in ${days} day(s) and this request is not submitted.` });
+  }
+  // An Umrah visa is an electronic paper: the pilgrim travels with its print, so the file must be on the case before
+  // the group leaves. Once the traveller has crossed the border, or the trip is over, nobody needs it any more.
+  if (c.kind === 'umrah' && c.status === 'approved' && !c.evisa_attachment_id && !c.entered_on && !['departed', 'completed', 'cancelled'].includes(c.departure_status)) {
+    warnings.push({ code: 'evisa_missing', message: 'The visa is approved but its e-visa file is not on the case yet.' });
   }
   return warnings;
 }

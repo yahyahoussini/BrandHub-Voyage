@@ -1,5 +1,6 @@
 // One visa case in a side panel: where it stands and why, the moves the server allows from there, the traveller's
-// documents, the entry and exit of the trip, and the corrections of what was typed. Opened from both visa pages.
+// documents, its papers (e-visa, insurance, visa centre appointments), the entry and exit of the trip, and the corrections
+// of what was typed. Opened from both visa pages.
 import { useState, type FormEvent } from 'react';
 import type { DocumentCheckStatus, VisaStatus } from '@voyage/shared';
 import {
@@ -32,7 +33,8 @@ import { ApiError } from '../../core/api';
 import { useAuth } from '../../core/auth';
 import { useCheckStatus, usePatchCase, useRecordTravel, useTravellerChecklist, useVisaCase, type CasePatch, type ChecklistItem, type VisaCase } from './data';
 import { MoveDialog } from './MoveDialog';
-import { MOVE_ICON, STATUS_ICON, STATUS_TONE, allowedMoves, passportState, travellerName, travellerNameAr, useSay } from './lib';
+import { MOVE_ICON, STATUS_ICON, STATUS_TONE, allowedMoves, hintState, passportState, travellerName, travellerNameAr, useSay } from './lib';
+import { AppointmentsSection, EvisaSection, InsuranceSection } from './Papers';
 import { PassportPill, WarningList } from './parts';
 
 export function CaseDrawer({ caseId, onClose }: { caseId: string | null; onClose: () => void }) {
@@ -121,6 +123,9 @@ function CaseBody({ visaCase: c }: { visaCase: VisaCase }) {
       {move !== null ? <MoveDialog to={move} cases={[c]} onClose={() => setMove(null)} /> : null}
 
       <Documents travellerId={c.booking_traveller_id} live={c.traveller.is_live} />
+      <EvisaSection visaCase={c} />
+      {c.kind !== 'umrah' ? <AppointmentsSection visaCase={c} /> : null}
+      <InsuranceSection travellerId={c.booking_traveller_id} live={c.traveller.is_live} />
       {mayWrite && c.status === 'approved' ? <Travel visaCase={c} /> : null}
       {mayWrite ? <Corrections visaCase={c} /> : null}
     </div>
@@ -203,7 +208,7 @@ function Documents({ travellerId, live }: { travellerId: string; live: boolean }
                       {item.note ? <span className="bv-muted visa-checklist__note">{item.note}</span> : null}
                       {item.auto && !item.auto.valid ? (
                         <span className="visa-checklist__note">
-                          <PassportPill state={{ tone: 'danger', key: item.auto.reason ?? 'not_on_file', required_until: item.auto.required_until }} expiresOn={item.auto.expires_on} />
+                          <PassportPill state={hintState(item.auto)} expiresOn={item.auto.expires_on} />
                         </span>
                       ) : null}
                     </span>

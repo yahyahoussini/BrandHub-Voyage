@@ -3,7 +3,7 @@
 <!-- Written by `npm run schema-doc` from the database itself. Do not edit by hand: change a migration, or the
      descriptions in apps/server/src/tools/schema-doc.ts, then run the command again. -->
 
-PostgreSQL 16. 80 tables in 10 areas, 4 views, 31 migration files (the last one: `0240_pilgrim_pack.sql`).
+PostgreSQL 16. 82 tables in 10 areas, 4 views, 32 migration files (the last one: `0250_visa_papers.sql`).
 This file is written by a command from the database itself, so it says what the schema is, not what it was meant to be.
 Why the schema has this shape (how agencies work in Morocco, what was left out on purpose) is in
 [build/SCHEMA-AND-DECISIONS.md](build/SCHEMA-AND-DECISIONS.md); the decisions are in [DECISIONS.md](DECISIONS.md).
@@ -44,7 +44,7 @@ Then run `npm run schema-doc` and commit this file with the migration: a test fa
 | [Catalogue](#catalogue) (4) | supplier, supplier\_contract, hotel, service\_catalog | Who the agency buys from, including the Saudi Umrah company. |
 | [Departures](#departures) (12) | departure, departure\_tier, departure\_stay, departure\_flight, departure\_price, departure\_extra, departure\_room\_inventory, departure\_cost, departure\_staff, departure\_group, departure\_day, pack\_document | The product: dates, hotels, flights, price grid, rooms held, costs. |
 | [Bookings](#bookings) (6) | partner, booking, booking\_traveller, booking\_line, ticket, contract\_document | The file of a sale, its travellers, its lines, its frozen documents. |
-| [Documents and visa](#documents-and-visa) (4) | document\_requirement, document\_check, visa\_case, passport\_custody | What each traveller must hand over, the visa, where the passport is. |
+| [Documents and visa](#documents-and-visa) (6) | document\_requirement, document\_check, visa\_case, visa\_appointment, travel\_insurance, passport\_custody | What each traveller must hand over, the visa, where the passport is. |
 | [Rooming](#rooming) (4) | rooming\_plan, room, room\_assignment, room\_share\_request | Who sleeps with whom, per hotel stay, in versions. |
 | [Money](#money) (15) | payment\_schedule, cash\_desk, cash\_session, bank\_account, payment, payment\_allocation, refund, invoice, bank\_deposit, bank\_deposit\_item, expense, cash\_movement, fx\_rate, supplier\_invoice, supplier\_payment | Customer money in, supplier money out, the drawer and the bank. |
 | [Commissions](#commissions) (3) | commission\_rule, commission\_entry, commission\_settlement | What partners and sales staff earn, what suppliers owe the agency, and when. |
@@ -1478,7 +1478,7 @@ Also enforced by the database:
 
 ### visa_case
 
-The visa of one traveller: application reference, status, visa number, issue and enter-by dates, entry and exit.
+The visa of one traveller: application reference, status, visa number, issue and enter-by dates, entry and exit, and the e-visa file once it arrives.
 
 Agency wall: yes. The agency side may read, add, change and delete rows.
 
@@ -1511,6 +1511,7 @@ Agency wall: yes. The agency side may read, add, change and delete rows.
 | `cancelled_by` | uuid |  |  | → `app_user` |
 | `cancel_reason` | text |  |  |  |
 | `cancel_source` | text |  |  |  |
+| `evisa_attachment_id` | uuid |  |  | → `attachment` |
 
 Also enforced by the database:
 
@@ -1518,6 +1519,72 @@ Also enforced by the database:
 - rule: `((fee_minor IS NULL) OR (fee_minor >= 0))`
 - rule: `((max_stay_days IS NULL) OR (max_stay_days > 0))`
 - unique: (`booking_traveller_id`, `kind`)
+
+### visa_appointment
+
+An appointment at a visa centre for one visa case: centre, day and hour, papers to bring, and what happened (attended, missed, cancelled).
+
+Agency wall: yes. The agency side may read, add, change and delete rows.
+
+| Column | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `id` | uuid | yes | `gen_random_uuid()` | primary key |
+| `agency_id` | uuid | yes |  | → `agency` |
+| `visa_case_id` | uuid | yes |  | → `visa_case`, removed with it |
+| `centre` | text | yes |  |  |
+| `city` | text |  |  |  |
+| `on_date` | date | yes |  |  |
+| `at_time` | time without time zone | yes |  |  |
+| `documents` | text[] | yes | `'{}'[]` |  |
+| `outcome` | text | yes | `'booked'` | one of: booked, attended, missed, cancelled |
+| `outcome_note` | text |  |  |  |
+| `outcome_at` | timestamp with time zone |  |  |  |
+| `outcome_by` | uuid |  |  | → `app_user` |
+| `notes` | text |  |  |  |
+| `created_by` | uuid |  |  | → `app_user` |
+| `created_at` | timestamp with time zone | yes | `now()` |  |
+| `updated_at` | timestamp with time zone | yes | `now()` |  |
+
+Also enforced by the database:
+
+- rule: `((city IS NULL) OR ((length(city) >= 1) AND (length(city) <= 80)))`
+- rule: `((length(centre) >= 1) AND (length(centre) <= 120))`
+- rule: `((notes IS NULL) OR (length(notes) <= 2000))`
+- rule: `((outcome_note IS NULL) OR (length(outcome_note) <= 1000))`
+- rule: `(cardinality(documents) <= 30)`
+
+### travel_insurance
+
+The travel insurance of one traveller: insurer, policy number, days covered, medical cover abroad and the scanned certificate.
+
+Agency wall: yes. The agency side may read, add, change and delete rows.
+
+| Column | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `id` | uuid | yes | `gen_random_uuid()` | primary key |
+| `agency_id` | uuid | yes |  | → `agency` |
+| `booking_traveller_id` | uuid | yes |  | → `booking_traveller`, removed with it; unique |
+| `insurer` | text | yes |  |  |
+| `policy_no` | text | yes |  |  |
+| `starts_on` | date | yes |  |  |
+| `ends_on` | date | yes |  |  |
+| `cover_minor` | bigint |  |  |  |
+| `cover_currency` | character(3) |  |  |  |
+| `certificate_attachment_id` | uuid |  |  | → `attachment` |
+| `notes` | text |  |  |  |
+| `created_by` | uuid |  |  | → `app_user` |
+| `updated_by` | uuid |  |  | → `app_user` |
+| `created_at` | timestamp with time zone | yes | `now()` |  |
+| `updated_at` | timestamp with time zone | yes | `now()` |  |
+
+Also enforced by the database:
+
+- rule: `((cover_minor IS NULL) = (cover_currency IS NULL))`
+- rule: `((cover_minor IS NULL) OR (cover_minor >= 0))`
+- rule: `((length(insurer) >= 1) AND (length(insurer) <= 120))`
+- rule: `((length(policy_no) >= 1) AND (length(policy_no) <= 80))`
+- rule: `((notes IS NULL) OR (length(notes) <= 2000))`
+- rule: `(ends_on >= starts_on)`
 
 ### passport_custody
 

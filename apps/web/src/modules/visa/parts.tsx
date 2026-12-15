@@ -23,9 +23,12 @@ export function CaseStatus({ visaCase: c }: { visaCase: VisaCase }) {
 
 export function PassportPill({ state, expiresOn }: { state: PassportState; expiresOn: string | null }) {
   const { t, lang } = useI18n();
+  const day = (value: string | null | undefined) => (value ? formatDate(value, lang) : '');
+  // The meningitis vaccine of a trip to Saudi Arabia is read with its own rule, and said in its own words.
+  const prefix = state.rule === 'meningitis' ? 'visa.vaccine' : 'visa.passport';
   return (
     <StatusPill tone={state.tone} icon={state.tone === 'ok' ? 'check' : 'warning'}>
-      {t(`visa.passport.${state.key}`, { date: expiresOn ? formatDate(expiresOn, lang) : '', until: state.required_until ? formatDate(state.required_until, lang) : '' })}
+      {t(`${prefix}.${state.key}`, { date: day(expiresOn), until: day(state.required_until), issued: day(state.issued_on), by: day(state.vaccinate_by) })}
     </StatusPill>
   );
 }
@@ -34,6 +37,7 @@ export function PassportPill({ state, expiresOn }: { state: PassportState; expir
 export function warningText(code: string, c: VisaCase, t: (key: string, vars?: Record<string, string | number>) => string, lang: 'fr' | 'ar' | 'en'): string {
   const day = (value: string | null | undefined) => (value ? formatDate(value, lang) : '—');
   if (code === 'enter_by_before_departure') return t('visa.warning.enter_by_before_departure', { enter_by: day(c.enter_by), departs_on: day(c.travel_start) });
+  if (code === 'evisa_missing') return t('visa.warning.evisa_missing');
   if (code === 'stay_exceeds_visa') return t('visa.warning.stay_exceeds_visa', { days: c.max_stay_days ?? 0, returns_on: day(c.travel_end) });
   return t('visa.warning.visa_deadline_near', { deadline: day(c.departure?.visa_deadline) });
 }
