@@ -83,6 +83,23 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 | The meeting's day, time and place are typed on the message page and not stored | They belong to the departure-day feature (next step 13), which gives them a place on the departure | None needed: step 13 stores them | 2026-12-14 |
 | The opening control is a link the person presses, and the opening is recorded beside it; when the record fails the page says WhatsApp opened but the opening could not be noted | A browser blocks a window opened by the program after an answer from the server, and never a link pressed by the person | None needed | 2026-12-14 |
 
+## The pilgrim's pack
+
+| Decision | Why | To overrule | When |
+|---|---|---|---|
+| Groups are their own table on the departure, each with a guide chosen among the people assigned to that departure; a traveller is in one group at most | Agencies split an Umrah departure into groups with their own mourchid; the phone printed on a badge must be the guide's own, so it comes only from the staff assignment | Say so | 2026-12-15 |
+| A badge names the traveller's group guide, or without one the departure's first leader (group leader, then mourchid, then guide) | Every badge must carry someone to call | Say so | 2026-12-15 |
+| A pack is a numbered, frozen copy (PK-…) of everything its badges, tags and booklet print; it is never deleted, even by the agency's own database role, and a change to the departure needs a new pack | What was handed to travellers must stay readable as printed, and two printings of the same pack must match | Say so | 2026-12-15 |
+| No pack, group or day can be changed once the departure is completed or cancelled | The same rule as the rest of the departure | Say so | 2026-12-15 |
+| The QR code opens a public page by a random key of the departure: emergency number, agency, guides, hotels, useful numbers; never a traveller's name, file or document; only the agency 30 days after the return or once cancelled | A lost badge is read by strangers: the page must help whoever finds a lost pilgrim without saying who the pilgrim is | Say so | 2026-12-15 |
+| Badge photos are served only through the pack, and only the photos its copy names | The print page must not open the general file download | None needed | 2026-12-15 |
+| One booklet per departure lists every hotel stay; each badge lists only the stays of the traveller's package | The booklet is read by the family too; a badge must be right for its wearer | Ask for one booklet per package | 2026-12-15 |
+| The pack has its own page reached from the departure, not a tab of the departure page | A screen module edits only its own folder (docs/ENGINEERING.md) | Say so | 2026-12-15 |
+| Printed parts carry French and Arabic whatever the screen's language; English is added when the screen is in English | Pilgrims read one or the other, and Saudi hotel staff read Arabic | Say so | 2026-12-15 |
+| The QR code is drawn by the `qrcode` package the back office already used; nothing was downloaded | No new library, and nothing leaves the browser | None needed | 2026-12-15 |
+| The pack module repeats the few departure helpers it needs instead of importing the departures module | docs/ENGINEERING.md forbids a module to import another module's files | None needed | 2026-12-15 |
+| The pack settings (emergency number, tags per traveller, what a badge shows, advice, up to 12 useful numbers) are sent whole when one changes | They are one group; sending a piece of a list would let two people's changes mix | Setting; none needed for the sending | 2026-12-15 |
+
 ## Rooming
 
 | Decision | Why | To overrule | When |

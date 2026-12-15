@@ -57,6 +57,7 @@ const TEXTS: Record<string, Tri> = {
   'departures.link.visas': ['Visas', 'التأشيرات', 'Visas'],
   'departures.link.messages': ['Messages WhatsApp', 'رسائل واتساب', 'WhatsApp messages'],
   'departures.link.import': ['Importer des voyageurs', 'استيراد المسافرين', 'Import travellers'],
+  'departures.link.pack': ['Pack du pèlerin', 'حقيبة المعتمر', 'Pilgrim’s pack'],
   'departures.tabs_label': ['Parties du départ', 'أقسام الرحلة', 'Parts of the departure'],
   'departures.tab.overview': ["Vue d'ensemble", 'نظرة عامة', 'Overview'],
   'departures.tab.tiers': ['Formules', 'الباقات', 'Tiers'],

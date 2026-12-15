@@ -1,12 +1,13 @@
 // /settings: who the agency is (the legal mentions printed on its documents), its logo, and the rules its owner may change.
 // One form, one "Enregistrer": only what changed is sent, so a rule left alone keeps following the product's default.
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import type { AgencySettings, Locale } from '@voyage/shared';
+import { PACK_ADVICE_MAX, PACK_USEFUL_PHONES_MAX, type AgencySettings, type Locale, type PackBadgeShows, type PilgrimPackSettings } from '@voyage/shared';
 import {
   Alert,
   Badge,
   Button,
   Card,
+  Checkbox,
   DateText,
   DescriptionList,
   Field,
@@ -90,6 +91,50 @@ interface Values {
   idle_lock_minutes: string;
   /** One place per line. */
   passport_storage_places: string;
+  /** What the badges, luggage tags and booklet of the pilgrim's pack print. */
+  pack: PackValues;
+}
+
+interface PackPhoneValues {
+  label: string;
+  label_ar: string;
+  phone: string;
+}
+
+interface PackValues {
+  emergency_phone: string;
+  tags_per_traveller: string;
+  advice: string;
+  advice_ar: string;
+  useful_phones: PackPhoneValues[];
+  badge_shows: PackBadgeShows;
+}
+
+const BADGE_SHOWS: readonly (keyof PackBadgeShows)[] = ['photo', 'name_ar', 'hotels', 'guide', 'agency_phone', 'emergency_phone', 'qr'];
+const PACK_PATH = 'settings.pilgrim_pack';
+const PACK_LABEL_MAX = 80;
+const PACK_PHONE_MAX = 40;
+
+function packValuesOf(pack: PilgrimPackSettings): PackValues {
+  return {
+    emergency_phone: pack.emergency_phone ?? '',
+    tags_per_traveller: String(pack.tags_per_traveller),
+    advice: pack.advice,
+    advice_ar: pack.advice_ar,
+    useful_phones: pack.useful_phones.map((row) => ({ label: row.label, label_ar: row.label_ar ?? '', phone: row.phone })),
+    badge_shows: { ...pack.badge_shows },
+  };
+}
+
+/** Two stored values hold the same thing, whatever the order of their keys. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((key) => sameValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
 
 const MAX_PLACES = 60;
@@ -138,6 +183,7 @@ function valuesOf(agency: Agency, lang: Lang): Values {
     mahram_required_under_age: rules.mahram_required_under_age === null ? '' : String(rules.mahram_required_under_age),
     idle_lock_minutes: String(rules.idle_lock_minutes),
     passport_storage_places: rules.passport_storage_places.join('\n'),
+    pack: packValuesOf(rules.pilgrim_pack),
   };
 }
 
@@ -154,6 +200,13 @@ function problemText(path: string, t: Translate): string | null {
   if (name === 'email') return t('common.field.invalid_email');
   if (name === 'website') return t('settings.error.website');
   if (name.startsWith('passport_storage_places')) return t('settings.error.places', { max: MAX_PLACES, length: MAX_PLACE_LENGTH });
+  if (name.startsWith('pilgrim_pack.')) {
+    const last = name.split('.').pop();
+    if (last === 'emergency_phone' || last === 'phone') return t('settings.pack.error.phone');
+    if (last === 'tags_per_traveller') return t('settings.pack.error.tags');
+    if (last === 'label' || last === 'label_ar') return t('settings.pack.error.label');
+    if (last === 'advice' || last === 'advice_ar') return t('settings.pack.error.advice', { max: PACK_ADVICE_MAX });
+  }
   return null;
 }
 
@@ -200,6 +253,35 @@ function read(values: Values, t: Translate): { errors: Errors; profile: AgencyPr
     flag('settings.passport_storage_places');
   }
 
+  const pack = values.pack;
+  const packPhone = (path: string, text: string): string => {
+    const value = text.trim();
+    if (!isPhone(value) || value.length > PACK_PHONE_MAX) flag(path);
+    return value;
+  };
+  const tags = wholeNumber(pack.tags_per_traveller);
+  if (tags === null || tags < 1 || tags > 6) flag(`${PACK_PATH}.tags_per_traveller`);
+  for (const name of ['advice', 'advice_ar'] as const) if (pack[name].trim().length > PACK_ADVICE_MAX) flag(`${PACK_PATH}.${name}`);
+  const usefulPhones = pack.useful_phones
+    .filter((row) => row.label.trim() !== '' || row.label_ar.trim() !== '' || row.phone.trim() !== '')
+    .map((row, index) => {
+      const at = `${PACK_PATH}.useful_phones.${index}`;
+      const label = row.label.trim();
+      const labelAr = row.label_ar.trim();
+      if (label === '') errors[`${at}.label`] = t('common.field.required');
+      else if (label.length > PACK_LABEL_MAX) flag(`${at}.label`);
+      if (labelAr.length > PACK_LABEL_MAX) flag(`${at}.label_ar`);
+      return { label, label_ar: labelAr === '' ? null : labelAr, phone: packPhone(`${at}.phone`, row.phone) };
+    });
+  const pilgrimPack: PilgrimPackSettings = {
+    emergency_phone: pack.emergency_phone.trim() === '' ? null : packPhone(`${PACK_PATH}.emergency_phone`, pack.emergency_phone),
+    advice: pack.advice.trim(),
+    advice_ar: pack.advice_ar.trim(),
+    useful_phones: usefulPhones.slice(0, PACK_USEFUL_PHONES_MAX),
+    badge_shows: { ...pack.badge_shows },
+    tags_per_traveller: tags ?? 1,
+  };
+
   const rules: Rules = {
     deposit_percent: whole('deposit_percent'),
     balance_due_days_before: whole('balance_due_days_before'),
@@ -217,6 +299,7 @@ function read(values: Values, t: Translate): { errors: Errors; profile: AgencyPr
     passport_min_validity_months: whole('passport_min_validity_months'),
     passport_storage_places: places,
     idle_lock_minutes: whole('idle_lock_minutes'),
+    pilgrim_pack: pilgrimPack,
   };
 
   const profile: AgencyProfileInput = {
@@ -246,9 +329,8 @@ function changesOf(agency: Agency, profile: AgencyProfileInput, rules: Rules): A
   const changed: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(rules)) {
     const held = agency.settings[name as keyof AgencySettings];
-    // A list is compared by what it holds.
-    const same = Array.isArray(value) ? JSON.stringify(value) === JSON.stringify(held) : value === held;
-    if (!same) changed[name] = value;
+    // A list or a group of rules is compared by what it holds; a group is sent whole.
+    if (!sameValue(value, held)) changed[name] = value;
   }
   if (Object.keys(changed).length > 0) patch.settings = changed;
   return patch as AgencyPatch;
@@ -349,6 +431,19 @@ function AgencyEditor({ agency }: { agency: Agency }) {
       return next;
     });
   };
+
+  /** Changes the pack section, and forgets the problem found on the field that changed. */
+  const setPack = (path: string, change: (pack: PackValues) => PackValues) => {
+    setValues((before) => ({ ...before, pack: change(before.pack) }));
+    setErrors((before) => {
+      const next = { ...before };
+      delete next[`${PACK_PATH}.${path}`];
+      return next;
+    });
+  };
+  const packText = (name: 'emergency_phone' | 'tags_per_traveller', value: string) => setPack(name, (pack) => ({ ...pack, [name]: value }));
+  const phoneRow = (index: number, name: keyof PackPhoneValues, value: string) =>
+    setPack(`useful_phones.${index}.${name}`, (pack) => ({ ...pack, useful_phones: pack.useful_phones.map((row, at) => (at === index ? { ...row, [name]: value } : row)) }));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -513,6 +608,72 @@ function AgencyEditor({ agency }: { agency: Agency }) {
               <Textarea name="passport_storage_places" value={values.passport_storage_places} onValueChange={(value) => set('passport_storage_places', value)} rows={4} />
             </Field>
           </FormGrid>
+        </Card>
+
+        <Card title={t('settings.pack.title')} subtitle={t('settings.pack.intro')}>
+          <FormGrid columns={2}>
+            <Field label={t('settings.pack.emergency_phone')} error={errors[`${PACK_PATH}.emergency_phone`]}>
+              <Input name="pack_emergency_phone" type="tel" dir="ltr" value={values.pack.emergency_phone} onValueChange={(value) => packText('emergency_phone', value)} maxLength={PACK_PHONE_MAX} autoComplete="off" />
+            </Field>
+            <Field label={t('settings.pack.tags_per_traveller')} error={errors[`${PACK_PATH}.tags_per_traveller`]} required>
+              <Input name="pack_tags_per_traveller" dir="ltr" inputMode="numeric" value={values.pack.tags_per_traveller} onValueChange={(value) => packText('tags_per_traveller', value)} maxLength={1} autoComplete="off" />
+            </Field>
+            <Field label={t('settings.pack.badge_shows')} group span="full">
+              <div className="settings-checks">
+                {BADGE_SHOWS.map((key) => (
+                  <Checkbox
+                    key={key}
+                    name={`pack_show_${key}`}
+                    checked={values.pack.badge_shows[key]}
+                    onChange={(checked) => setPack(`badge_shows.${key}`, (pack) => ({ ...pack, badge_shows: { ...pack.badge_shows, [key]: checked } }))}
+                    label={t(`settings.pack.show.${key}`)}
+                  />
+                ))}
+              </div>
+            </Field>
+            {(['advice', 'advice_ar'] as const).map((name) => (
+              <Field key={name} label={t(`settings.pack.${name}`)} error={errors[`${PACK_PATH}.${name}`]} span="full">
+                <Textarea name={`pack_${name}`} dir={name === 'advice_ar' ? 'rtl' : undefined} value={values.pack[name]} onValueChange={(value) => setPack(name, (pack) => ({ ...pack, [name]: value }))} maxLength={PACK_ADVICE_MAX} rows={4} />
+              </Field>
+            ))}
+          </FormGrid>
+          <fieldset className="settings-phones">
+            <legend>{t('settings.pack.phones')}</legend>
+            <p className="bv-muted">{t('settings.pack.phones_hint', { max: PACK_USEFUL_PHONES_MAX })}</p>
+            {values.pack.useful_phones.map((row, index) => {
+              const at = `${PACK_PATH}.useful_phones.${index}`;
+              const n = index + 1;
+              return (
+                <div key={index} className="settings-phones__row" role="group" aria-label={t('settings.pack.phone_row', { n })}>
+                  <FormGrid columns={3}>
+                    <Field label={t('settings.pack.phone_label')} error={errors[`${at}.label`]} required>
+                      <Input name={`pack_phone_${n}_label`} value={row.label} onValueChange={(value) => phoneRow(index, 'label', value)} maxLength={PACK_LABEL_MAX} autoComplete="off" />
+                    </Field>
+                    <Field label={t('settings.pack.phone_label_ar')} error={errors[`${at}.label_ar`]}>
+                      <Input name={`pack_phone_${n}_label_ar`} dir="rtl" value={row.label_ar} onValueChange={(value) => phoneRow(index, 'label_ar', value)} maxLength={PACK_LABEL_MAX} autoComplete="off" />
+                    </Field>
+                    <Field label={t('settings.pack.phone_number')} error={errors[`${at}.phone`]} required>
+                      <Input name={`pack_phone_${n}_phone`} type="tel" dir="ltr" value={row.phone} onValueChange={(value) => phoneRow(index, 'phone', value)} maxLength={PACK_PHONE_MAX} autoComplete="off" />
+                    </Field>
+                  </FormGrid>
+                  <Button
+                    variant="ghost"
+                    icon="delete"
+                    onClick={() =>
+                      setValues((before) => ({ ...before, pack: { ...before.pack, useful_phones: before.pack.useful_phones.filter((_, at2) => at2 !== index) } }))
+                    }
+                  >
+                    {t('settings.pack.phone_remove', { n })}
+                  </Button>
+                </div>
+              );
+            })}
+            {values.pack.useful_phones.length < PACK_USEFUL_PHONES_MAX ? (
+              <Button icon="add" onClick={() => setValues((before) => ({ ...before, pack: { ...before.pack, useful_phones: [...before.pack.useful_phones, { label: '', label_ar: '', phone: '' }] } }))}>
+                {t('settings.pack.phone_add')}
+              </Button>
+            ) : null}
+          </fieldset>
         </Card>
 
         <div className="settings-savebar">

@@ -227,6 +227,65 @@ describe('/settings', () => {
     expect(sent(calls, 'PATCH', '/agency')[0]?.body).toEqual({ settings: { idle_lock_minutes: 0 } });
   });
 
+  it('sets what the pilgrim’s pack prints: checks the phones, then sends the whole section', async () => {
+    const calls = serve({
+      'GET /agency': AGENCY,
+      'PATCH /agency': (call: Call) => ({ ...AGENCY, settings: { ...AGENCY.settings, ...(call.body as { settings: object }).settings } }),
+    });
+    const { user } = open('/settings', OWNER);
+
+    const emergency = (await screen.findByLabelText(/^Numéro d’urgence \(jour et nuit\)/)) as HTMLInputElement;
+    expect(emergency.value).toBe('');
+    expect((screen.getByLabelText(/^Étiquettes bagages par voyageur/) as HTMLInputElement).value).toBe('2');
+    expect((screen.getByRole('checkbox', { name: 'La photo' }) as HTMLInputElement).checked).toBe(true);
+
+    await user.type(emergency, 'appelez-nous');
+    await user.click(screen.getByRole('button', { name: 'Ajouter un numéro' }));
+    const row = screen.getByRole('group', { name: 'Numéro utile 1' });
+    const [label, labelAr, phone] = within(row).getAllByRole('textbox') as HTMLInputElement[];
+    await user.type(phone!, '+966 12 000 0000');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(await screen.findByText(/Écrivez un numéro de téléphone valide/)).toBeTruthy();
+    expect(within(row).getByText('Ce champ est obligatoire')).toBeTruthy();
+    expect(sent(calls, 'PATCH', '/agency')).toHaveLength(0);
+
+    await user.clear(emergency);
+    await user.type(emergency, '+212 6 61 00 00 00');
+    await user.type(label!, 'Consulat du Maroc à Djeddah');
+    await user.type(labelAr!, 'القنصلية المغربية بجدة');
+    await user.click(screen.getByRole('checkbox', { name: 'La photo' }));
+    const tags = screen.getByLabelText(/^Étiquettes bagages par voyageur/);
+    await user.clear(tags);
+    await user.type(tags, '3');
+    await user.type(screen.getByLabelText('Conseils aux voyageurs (français)'), 'Gardez votre badge sur vous.');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => expect(sent(calls, 'PATCH', '/agency')).toHaveLength(1));
+    expect(sent(calls, 'PATCH', '/agency')[0]?.body).toEqual({
+      settings: {
+        pilgrim_pack: {
+          emergency_phone: '+212 6 61 00 00 00',
+          advice: 'Gardez votre badge sur vous.',
+          advice_ar: '',
+          useful_phones: [{ label: 'Consulat du Maroc à Djeddah', label_ar: 'القنصلية المغربية بجدة', phone: '+966 12 000 0000' }],
+          badge_shows: { photo: false, name_ar: true, hotels: true, guide: true, agency_phone: true, emergency_phone: true, qr: true },
+          tags_per_traveller: 3,
+        },
+      },
+    });
+  });
+
+  it('sends nothing for the pilgrim’s pack when the server holds the same section in another key order', async () => {
+    const pack = AGENCY.settings.pilgrim_pack;
+    const reordered = { tags_per_traveller: pack.tags_per_traveller, badge_shows: { ...pack.badge_shows }, useful_phones: [], advice_ar: '', advice: '', emergency_phone: null };
+    const calls = serve({ 'GET /agency': { ...AGENCY, settings: { ...AGENCY.settings, pilgrim_pack: reordered } } });
+    const { user } = open('/settings', OWNER);
+    await screen.findByLabelText(/^Numéro d’urgence \(jour et nuit\)/);
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(await screen.findByText('Aucune modification à enregistrer.')).toBeTruthy();
+    expect(sent(calls, 'PATCH', '/agency')).toHaveLength(0);
+  });
+
   it('turns the mahram rule on with an age and words a field the server refuses', async () => {
     const calls = serve({
       'GET /agency': AGENCY,

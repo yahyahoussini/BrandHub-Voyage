@@ -1,0 +1,312 @@
+/* The pilgrim's pack: the preparation screen, the printed cards and booklet, the public contact page.
+   Logical properties only, so everything mirrors in Arabic. Printed sizes are in millimetres. */
+
+.pack-two-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pack-row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--bv-space-1);
+}
+
+.pack-warnings {
+  margin: 0 0 var(--bv-space-2);
+  padding-inline-start: var(--bv-space-5);
+}
+
+.pack-assign {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-3);
+  padding: var(--bv-space-3) var(--bv-space-4);
+  border-block-end: 1px solid var(--bv-line);
+}
+
+.pack-assign__move {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-2);
+  margin-inline-start: auto;
+}
+
+.pack-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bv-space-4);
+}
+
+.pack-contact__url {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--bv-text-sm);
+}
+
+.pack-qr {
+  flex: none;
+  border: 1px solid var(--bv-line);
+}
+
+/* ── Printed cards: badges and luggage tags, two per row, cut along the dotted border ── */
+
+.pack-print__hint {
+  margin: 0 0 3mm;
+  font-size: 8pt;
+  color: #555;
+}
+
+.pack-cards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4mm;
+}
+
+.pack-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1mm;
+  min-block-size: 58mm;
+  padding: 3mm;
+  border: 1px dashed #777;
+  font-size: 8pt;
+  line-height: 1.25;
+}
+
+.pack-card__band {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2mm;
+  margin: -3mm -3mm 1mm;
+  padding: 1.5mm 3mm;
+  background: #0b3a6e;
+  color: #fff;
+  font-weight: 700;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.pack-card__line {
+  margin: 0;
+}
+
+.pack-card__label {
+  color: #444;
+  font-size: 7pt;
+}
+
+.pack-card__value {
+  font-weight: 600;
+}
+
+.pack-card__foot {
+  margin-block-start: auto;
+  padding-block-start: 1mm;
+  border-block-start: 1px solid #ccc;
+}
+
+.pack-badge__body {
+  display: flex;
+  align-items: flex-start;
+  gap: 2.5mm;
+}
+
+.pack-badge__photo {
+  flex: none;
+  inline-size: 22mm;
+  block-size: 28mm;
+  object-fit: cover;
+  border: 1px solid #999;
+}
+
+.pack-badge__photo--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #888;
+  font-size: 7pt;
+  text-align: center;
+}
+
+.pack-badge__who {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8mm;
+}
+
+.pack-badge__name {
+  margin: 0;
+  font-size: 10.5pt;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.pack-badge__name--ar {
+  font-size: 11pt;
+}
+
+.pack-badge__qr {
+  flex: none;
+}
+
+.pack-tag__phones {
+  margin: 0;
+  font-size: 10pt;
+  font-weight: 700;
+}
+
+/* ── The booklet ── */
+
+.pack-booklet {
+  display: flex;
+  flex-direction: column;
+  gap: 5mm;
+}
+
+.pack-booklet section {
+  display: flex;
+  flex-direction: column;
+  gap: 2mm;
+}
+
+.pack-booklet__heading {
+  margin: 0;
+  padding-block-end: 1mm;
+  border-block-end: 1px solid #0b3a6e;
+  font-size: 11pt;
+}
+
+.pack-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.pack-table th,
+.pack-table td {
+  padding: 1.2mm 2mm;
+  border-block-end: 1px solid #ddd;
+  text-align: start;
+  vertical-align: top;
+}
+
+.pack-table th {
+  inline-size: 28%;
+  font-weight: 600;
+}
+
+.pack-table__sub {
+  display: block;
+  color: #555;
+  font-size: 8.5pt;
+}
+
+.pack-day {
+  display: flex;
+  flex-direction: column;
+  gap: 1mm;
+  padding-block: 1.5mm;
+  border-block-end: 1px dotted #bbb;
+}
+
+.pack-day__title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3mm;
+  margin: 0;
+  font-size: 10pt;
+}
+
+.pack-day__date,
+.pack-day__city {
+  font-weight: 400;
+  color: #444;
+}
+
+.pack-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4mm;
+}
+
+.pack-pair__text {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.pack-booklet__qr {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 4mm;
+}
+
+.pack-booklet__qr p {
+  margin: 0;
+}
+
+.pack-booklet__url {
+  font-size: 8pt;
+  overflow-wrap: anywhere;
+}
+
+.pack-print__issued {
+  margin: 0;
+  color: #555;
+  font-size: 8pt;
+}
+
+/* ── The public contact page ── */
+
+.pack-public__wait {
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+}
+
+.pack-public__trip {
+  margin: var(--bv-space-1) 0 0;
+  color: var(--bv-ink-2);
+}
+
+.pack-public__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pack-public__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bv-space-2);
+}
+
+.pack-public__phone {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--bv-touch);
+  font-size: var(--bv-text-lg);
+  font-weight: var(--bv-weight-bold);
+}
+
+.pack-public__note {
+  font-size: var(--bv-text-sm);
+}
+
+@media print {
+  .pack-print .bv-print__header {
+    margin-block-end: 3mm;
+  }
+}

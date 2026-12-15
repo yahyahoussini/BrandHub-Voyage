@@ -3,7 +3,7 @@
 <!-- Written by `npm run schema-doc` from the database itself. Do not edit by hand: change a migration, or the
      descriptions in apps/server/src/tools/schema-doc.ts, then run the command again. -->
 
-PostgreSQL 16. 77 tables in 10 areas, 4 views, 30 migration files (the last one: `0230_session_lock.sql`).
+PostgreSQL 16. 80 tables in 10 areas, 4 views, 31 migration files (the last one: `0240_pilgrim_pack.sql`).
 This file is written by a command from the database itself, so it says what the schema is, not what it was meant to be.
 Why the schema has this shape (how agencies work in Morocco, what was left out on purpose) is in
 [build/SCHEMA-AND-DECISIONS.md](build/SCHEMA-AND-DECISIONS.md); the decisions are in [DECISIONS.md](DECISIONS.md).
@@ -42,7 +42,7 @@ Then run `npm run schema-doc` and commit this file with the migration: a test fa
 | [Platform and identity](#platform-and-identity) (19) | plan, agency, agency\_subscription, platform\_admin, platform\_session, platform\_audit\_log, login\_attempt, branch, app\_user, role, user\_role, user\_session, audit\_log, idempotency\_key, outbox\_event, sequence\_counter, attachment, message\_log, work\_item | Who is who, who may do what, what happened, numbering without gaps. |
 | [Customers](#customers) (8) | person, person\_document, person\_relation, organisation, person\_import, import\_mapping, lead, lead\_activity | One record per person, with documents and family. |
 | [Catalogue](#catalogue) (4) | supplier, supplier\_contract, hotel, service\_catalog | Who the agency buys from, including the Saudi Umrah company. |
-| [Departures](#departures) (9) | departure, departure\_tier, departure\_stay, departure\_flight, departure\_price, departure\_extra, departure\_room\_inventory, departure\_cost, departure\_staff | The product: dates, hotels, flights, price grid, rooms held, costs. |
+| [Departures](#departures) (12) | departure, departure\_tier, departure\_stay, departure\_flight, departure\_price, departure\_extra, departure\_room\_inventory, departure\_cost, departure\_staff, departure\_group, departure\_day, pack\_document | The product: dates, hotels, flights, price grid, rooms held, costs. |
 | [Bookings](#bookings) (6) | partner, booking, booking\_traveller, booking\_line, ticket, contract\_document | The file of a sale, its travellers, its lines, its frozen documents. |
 | [Documents and visa](#documents-and-visa) (4) | document\_requirement, document\_check, visa\_case, passport\_custody | What each traveller must hand over, the visa, where the passport is. |
 | [Rooming](#rooming) (4) | rooming\_plan, room, room\_assignment, room\_share\_request | Who sleeps with whom, per hotel stay, in versions. |
@@ -901,10 +901,12 @@ Agency wall: yes. The agency side may read, add, change and delete rows.
 | `cancelled_at` | timestamp with time zone |  |  |  |
 | `cancelled_by` | uuid |  |  | → `app_user` |
 | `cancel_reason` | text |  |  |  |
+| `contact_key` | text |  |  | unique |
 
 Also enforced by the database:
 
 - rule: `((capacity IS NULL) OR (capacity >= 0))`
+- rule: `((contact_key IS NULL) OR (contact_key ~ '^[A-Za-z0-9_-]{16,64}$'))`
 - rule: `((deposit_percent >= 0) AND (deposit_percent <= 100))`
 - rule: `((min_pax IS NULL) OR (min_pax >= 0))`
 - rule: `(balance_due_days_before >= 0)`
@@ -1125,6 +1127,84 @@ Agency wall: yes. The agency side may read, add, change and delete rows.
 | `notes` | text |  |  |  |
 | `created_at` | timestamp with time zone | yes | `now()` |  |
 
+### departure_group
+
+A group inside a departure (Groupe A, Groupe B), with its guide; each traveller belongs to one or none. Printed on badges and tags.
+
+Agency wall: yes. The agency side may read, add, change and delete rows.
+
+| Column | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `id` | uuid | yes | `gen_random_uuid()` | primary key |
+| `agency_id` | uuid | yes |  | → `agency` |
+| `departure_id` | uuid | yes |  | → `departure`, removed with it |
+| `name` | text | yes |  |  |
+| `name_ar` | text |  |  |  |
+| `guide_staff_id` | uuid |  |  | → `departure_staff`, emptied when it is removed |
+| `sort_order` | integer | yes | `0` |  |
+| `created_at` | timestamp with time zone | yes | `now()` |  |
+| `updated_at` | timestamp with time zone | yes | `now()` |  |
+
+Also enforced by the database:
+
+- rule: `((length(name) >= 1) AND (length(name) <= 60))`
+- rule: `((name_ar IS NULL) OR ((length(name_ar) >= 1) AND (length(name_ar) <= 60)))`
+- rule: `((sort_order >= 0) AND (sort_order <= 10000))`
+- unique: (`departure_id, lower(name)`)
+
+### departure_day
+
+One day of the departure's programme (day 1 = the departure day): city, title and text in French and Arabic. Printed in the booklet.
+
+Agency wall: yes. The agency side may read, add, change and delete rows.
+
+| Column | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `id` | uuid | yes | `gen_random_uuid()` | primary key |
+| `agency_id` | uuid | yes |  | → `agency` |
+| `departure_id` | uuid | yes |  | → `departure`, removed with it |
+| `day_no` | smallint | yes |  |  |
+| `city` | text |  |  |  |
+| `title` | text | yes |  |  |
+| `title_ar` | text |  |  |  |
+| `body` | text |  |  |  |
+| `body_ar` | text |  |  |  |
+| `created_at` | timestamp with time zone | yes | `now()` |  |
+| `updated_at` | timestamp with time zone | yes | `now()` |  |
+
+Also enforced by the database:
+
+- rule: `((body IS NULL) OR (length(body) <= 4000))`
+- rule: `((body_ar IS NULL) OR (length(body_ar) <= 4000))`
+- rule: `((city IS NULL) OR ((length(city) >= 1) AND (length(city) <= 100)))`
+- rule: `((day_no >= 1) AND (day_no <= 120))`
+- rule: `((length(title) >= 1) AND (length(title) <= 200))`
+- rule: `((title_ar IS NULL) OR ((length(title_ar) >= 1) AND (length(title_ar) <= 200)))`
+- unique: (`departure_id`, `day_no`)
+
+### pack_document
+
+The pilgrim's pack of a departure (badges, luggage tags, booklet), numbered and kept exactly as it was printed. Never deleted.
+
+Agency wall: yes. The agency side may read, add and change rows, never delete them.
+
+| Column | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `id` | uuid | yes | `gen_random_uuid()` | primary key |
+| `agency_id` | uuid | yes |  | → `agency` |
+| `departure_id` | uuid | yes |  | → `departure` |
+| `number` | text | yes |  |  |
+| `issued_at` | timestamp with time zone | yes | `now()` |  |
+| `issued_by` | uuid |  |  | → `app_user` |
+| `traveller_count` | integer | yes |  |  |
+| `snapshot` | jsonb | yes |  |  |
+| `created_at` | timestamp with time zone | yes | `now()` |  |
+
+Also enforced by the database:
+
+- rule: `(traveller_count >= 0)`
+- unique: (`agency_id`, `number`)
+
 ## Bookings
 
 The file of a sale, its travellers, its lines, its frozen documents.
@@ -1234,6 +1314,7 @@ Agency wall: yes. The agency side may read, add, change and delete rows.
 | `notes` | text |  |  |  |
 | `created_at` | timestamp with time zone | yes | `now()` |  |
 | `updated_at` | timestamp with time zone | yes | `now()` |  |
+| `departure_group_id` | uuid |  |  | → `departure_group`, emptied when it is removed |
 
 Also enforced by the database:
 

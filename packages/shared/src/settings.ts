@@ -1,5 +1,48 @@
 import type { WhatsappTemplates } from './messages';
 
+/** What the badges of the pilgrim's pack show: each piece can be left out until the agency has settled its badge. */
+export interface PackBadgeShows {
+  photo: boolean;
+  name_ar: boolean;
+  hotels: boolean;
+  guide: boolean;
+  agency_phone: boolean;
+  emergency_phone: boolean;
+  qr: boolean;
+}
+
+/** A phone number printed in the pilgrim's booklet: the consulate, the Saudi partner, the emergency services. */
+export interface PackUsefulPhone {
+  label: string;
+  label_ar: string | null;
+  phone: string;
+}
+
+/** The pilgrim's pack: badges, luggage tags and the day-by-day booklet of a departure. */
+export interface PilgrimPackSettings {
+  /** The number a traveller calls when something goes wrong, day and night. Printed on badges and in the booklet. */
+  emergency_phone: string | null;
+  /** The agency's advice to its travellers, printed in the booklet, in French and in Arabic. */
+  advice: string;
+  advice_ar: string;
+  useful_phones: PackUsefulPhone[];
+  badge_shows: PackBadgeShows;
+  /** How many luggage tags are printed for each traveller. */
+  tags_per_traveller: number;
+}
+
+export const PACK_USEFUL_PHONES_MAX = 12;
+export const PACK_ADVICE_MAX = 3000;
+
+export const DEFAULT_PILGRIM_PACK: PilgrimPackSettings = {
+  emergency_phone: null,
+  advice: '',
+  advice_ar: '',
+  useful_phones: [],
+  badge_shows: { photo: true, name_ar: true, hotels: true, guide: true, agency_phone: true, emergency_phone: true, qr: true },
+  tags_per_traveller: 2,
+};
+
 // Rules an agency owner can change. Stored in agency.settings (jsonb); anything missing falls back to these defaults.
 
 export interface AgencySettings {
@@ -35,6 +78,8 @@ export interface AgencySettings {
   whatsapp_templates: WhatsappTemplates;
   /** The application locks by itself after this many minutes without a key or a click; the password opens it again. 0: never. */
   idle_lock_minutes: number;
+  /** What the pilgrim's pack prints. */
+  pilgrim_pack: PilgrimPackSettings;
 }
 
 export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
@@ -55,8 +100,12 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   passport_storage_places: [],
   whatsapp_templates: {},
   idle_lock_minutes: 10,
+  pilgrim_pack: DEFAULT_PILGRIM_PACK,
 };
 
 export function resolveSettings(stored: Partial<AgencySettings> | null | undefined): AgencySettings {
-  return { ...DEFAULT_AGENCY_SETTINGS, ...(stored ?? {}) };
+  const merged = { ...DEFAULT_AGENCY_SETTINGS, ...(stored ?? {}) };
+  // A pack stored before a piece was added keeps the default for that piece.
+  const pack = { ...DEFAULT_PILGRIM_PACK, ...(stored?.pilgrim_pack ?? {}) };
+  return { ...merged, pilgrim_pack: { ...pack, badge_shows: { ...DEFAULT_PILGRIM_PACK.badge_shows, ...(stored?.pilgrim_pack?.badge_shows ?? {}) } } };
 }

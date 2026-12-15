@@ -77,6 +77,9 @@ export const AREAS: ReadonlyArray<Area> = [
       ['departure_room_inventory', 'Rooms the agency holds at a hotel for one stay, by size. Rooming may not use more.'],
       ['departure_cost', 'What the departure costs the agency: budget lines first, actual lines as supplier invoices arrive.'],
       ['departure_staff', 'The people who accompany the group (guide, group leader), from the agency or from outside.'],
+      ['departure_group', 'A group inside a departure (Groupe A, Groupe B), with its guide; each traveller belongs to one or none. Printed on badges and tags.'],
+      ['departure_day', 'One day of the departure\'s programme (day 1 = the departure day): city, title and text in French and Arabic. Printed in the booklet.'],
+      ['pack_document', 'The pilgrim\'s pack of a departure (badges, luggage tags, booklet), numbered and kept exactly as it was printed. Never deleted.'],
     ],
   },
   {

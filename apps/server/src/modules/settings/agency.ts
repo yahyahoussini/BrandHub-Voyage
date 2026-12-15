@@ -5,6 +5,9 @@ import {
   type AgencySettings,
   DEFAULT_AGENCY_SETTINGS,
   LOCALES,
+  PACK_ADVICE_MAX,
+  PACK_USEFUL_PHONES_MAX,
+  type PilgrimPackSettings,
   WHATSAPP_MESSAGE_KINDS,
   WHATSAPP_TEMPLATE_MAX,
   type WhatsappMessageKind,
@@ -38,6 +41,26 @@ const zWhatsappTemplates = z
   )
   .partial();
 
+const zPackPhone = z.string().trim().min(6).max(40).regex(/^\+?[\d\s().\-/]{6,}$/, 'Invalid phone number');
+const zPilgrimPack = z.strictObject({
+  emergency_phone: zPackPhone.nullable(),
+  advice: z.string().trim().max(PACK_ADVICE_MAX),
+  advice_ar: z.string().trim().max(PACK_ADVICE_MAX),
+  useful_phones: z
+    .array(z.strictObject({ label: z.string().trim().min(1).max(80), label_ar: z.string().trim().min(1).max(80).nullable(), phone: zPackPhone }))
+    .max(PACK_USEFUL_PHONES_MAX),
+  badge_shows: z.strictObject({
+    photo: z.boolean(),
+    name_ar: z.boolean(),
+    hotels: z.boolean(),
+    guide: z.boolean(),
+    agency_phone: z.boolean(),
+    emergency_phone: z.boolean(),
+    qr: z.boolean(),
+  }),
+  tags_per_traveller: z.number().int().min(1).max(6),
+}) satisfies z.ZodType<PilgrimPackSettings>;
+
 // One entry per rule in AgencySettings: `satisfies` makes the compiler refuse a rule added to the shared type and forgotten here.
 const settingsShape = {
   deposit_percent: z.number().int().min(0).max(100),
@@ -60,6 +83,7 @@ const settingsShape = {
     .refine((places) => new Set(places.map((place) => place.toLowerCase())).size === places.length, 'The same place is listed twice'),
   whatsapp_templates: zWhatsappTemplates,
   idle_lock_minutes: z.number().int().min(0).max(240),
+  pilgrim_pack: zPilgrimPack,
 } satisfies Record<keyof AgencySettings, z.ZodTypeAny>;
 
 const settingsPatch = z.strictObject(settingsShape).partial();
