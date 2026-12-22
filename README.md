@@ -95,6 +95,8 @@ After a database migration, run `npm run schema-doc` (with `DATABASE_URL` set to
 ## Hosting it
 
 [docs/HOSTING.md](docs/HOSTING.md) gives the steps for your own server (Ubuntu, PostgreSQL, nginx or Caddy, systemd, backups, updates), and begins with two tables: what was tried and what was not.
+
+To look at the screens first, [deploy/test-address](deploy/test-address/README.md) puts a test copy with the demonstration agency on a fresh server at one https address, in one command, and takes it off again. It has its own two tables: it was rehearsed, never run on a real server.
 `npm run release` makes the zip those steps install.
 
 Hosting, DNS, certificates and every outside account (payment provider, WhatsApp or SMS provider, Nusuk, GDS) are the owner's to set up. This repository prepares the files and the written steps; nothing in it signs up, pays or sends a message for you.
