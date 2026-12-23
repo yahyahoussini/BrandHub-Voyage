@@ -740,7 +740,8 @@ receives their customers, bookings or money, and it can neither close an agency 
 
 Everything done through this door is in the platform journal under the name "BrandHub OS". To shut it, empty
 `OS_BRIDGE_KEY` and restart. As of 2026-12-23 the released other side lists, suspends and lets back in; opening
-and billing are written for its repository as a change that is not merged or tested yet. The contract is in `apps/server/src/modules/os-bridge/README.md`.
+and billing are written and tested for its repository, as a change that is not merged yet. Billing needs at least one plan: make it
+first in Voyage's own back office (Plans). The contract is in `apps/server/src/modules/os-bridge/README.md`.
 
 ## Hosting with Docker instead (alternative to steps 4 to 9)
 
