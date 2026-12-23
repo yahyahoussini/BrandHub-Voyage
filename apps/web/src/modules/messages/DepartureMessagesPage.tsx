@@ -28,6 +28,7 @@ import {
 import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { useDepartureMessages, type DepartureMessages, type Meeting, type Prepared } from './data';
 import { Ltr, MeetingFields, MessageText, OpenWhatsapp, cleanMeeting, isKind, isLocale, lastOpenedText, missingNames, useAllowedKinds } from './parts';
 import './messages.css';
@@ -35,6 +36,7 @@ import './messages.css';
 export function DepartureMessagesPage() {
   const { departureId } = useParams();
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const { can } = useAuth();
   const kinds = useAllowedKinds();
   const [params, setParams] = useSearchParams();
@@ -48,7 +50,7 @@ export function DepartureMessagesPage() {
   const [onlyConcerned, setOnlyConcerned] = useState(true);
 
   const list = useDepartureMessages(departureId, { kind, locale, ...(kind === 'meeting_invitation' ? cleanMeeting(settledMeeting) : {}) });
-  usePageTitle(list.data ? t('messages.departure.title_of', { title: list.data.departure.title }) : t('messages.departure.title'));
+  usePageTitle(list.data ? t('messages.departure.title_of', { title: tripTitle(list.data.departure) }) : t('messages.departure.title'));
 
   const back = can('departures.read') && departureId ? { to: `/departures/${departureId}`, label: t('messages.departure.back') } : undefined;
 
@@ -76,7 +78,7 @@ export function DepartureMessagesPage() {
       {(data) => (
         <div className="messages-page">
           <PageHeader
-            title={t('messages.departure.title_of', { title: data.departure.title })}
+            title={t('messages.departure.title_of', { title: tripTitle(data.departure) })}
             subtitle={
               <>
                 <Ltr>{data.departure.code}</Ltr> · <DateText value={data.departure.departs_on} /> → <DateText value={data.departure.returns_on} />

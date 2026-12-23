@@ -137,7 +137,7 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 | A payment taken offline gets a provisional number from the device's own series (`ABCDE-1`…) and the agency's legal, gapless number when it reaches the server; both are kept and printed | The legal series cannot have gaps or duplicates; the customer still leaves with a numbered receipt | Say so | 2026-12-15 |
 | The provisional number travels as a header, not in the payment's body | The money rules are checked once, the same way online and offline | Say so | 2026-12-15 |
 | A device is one sign-in on one browser, revoked at sign-out; at most 10 live per user; unseen for 45 days, revoked | A lost or shared computer stops working by itself | Say so | 2026-12-15 |
-| What the device keeps is sealed with a key held only in the window's session storage; reopening another window or a restarted browser needs one sign-in with the connection | Someone who takes the laptop reads nothing; the cost is that a browser closed during a cut waits for the internet | Say so | 2026-12-15 |
+| What the device keeps is sealed with a key held only by the open window (since 2026-12-23 its session-storage copy is itself sealed with a secret kept in memory); reopening another window or a restarted browser needs one sign-in with the connection | Someone who takes the laptop reads nothing; the cost is that a browser closed during a cut waits for the internet | Say so | 2026-12-15 |
 | An edit made offline is kept only for a record read on the device, with its version; a clash shows both values and the user chooses | Two people editing the same customer during a cut must not overwrite each other in silence | Say so | 2026-12-15 |
 | Another user's store on the same browser is deleted at sign-in unless their changes still wait | No colleague's data kept longer than needed, no money taken lost | Say so | 2026-12-15 |
 | Work done offline more than 30 days ago or more than 5 minutes in the future is refused | A payment that late belongs to a closed cash session; a clock ahead dates work wrongly | Say so | 2026-12-15 |
@@ -197,6 +197,25 @@ Many of these are settings, not code: where "To overrule" says "setting", an age
 | Every tab of the same browser locks and unlocks together, and a page opened while the session is locked starts on the lock screen | One forgotten tab would show what the lock hides | None needed | 2026-12-14 |
 | After the password the user is back on the same page; after a reload while locked, on the home page | The address of the page is hidden while locked, so a reload no longer knows it | None needed | 2026-12-14 |
 | The lock does not close the tab or send it to an empty page, and it does not clear the browser's history or downloaded files | A page cannot do the second, and the first could not be tested on the build machine; the limits are written in docs/build/PROGRESS.md (step 15) and the laptop's own lock covers them | None: use the laptop's lock as well (Windows key + L) | 2026-12-14 |
+
+## Encryption, sign-in at every launch, and the shared back office
+
+Taken on 2026-12-23, after the owner asked for the whole build to be finished without questions.
+
+| Decision | Why | To overrule | When |
+|---|---|---|---|
+| Nothing hides the application from an expert who examines the device; the data is encrypted and the password is asked at every launch | Hiding does not stop an expert; encryption leaves nothing to read | Not offered | 2026-12-23 |
+| Uploaded files, stored secrets and backups are encrypted by the program with one `DATA_KEY`; a server does not start in production without it | A copied folder or backup must be useless alone | None: only the owner holds the key | 2026-12-23 |
+| The database's rows are protected by an encrypted volume the owner creates (`voyage-volume`), not column by column | Encrypted columns could no longer be searched, sorted or added up | Say which fields; searching on them is lost | 2026-12-23 |
+| The passphrase of the volume is typed after each restart and stored nowhere | Stored on the server, it would be taken with the disk | Say so; the site then starts alone and a stolen disk opens | 2026-12-23 |
+| Closing the application ends its access: the cookie alone opens nothing, a second key lives in the page's memory only | A browser may bring a cookie back after a restart | Say so | 2026-12-23 |
+| Reloading keeps the agencies' application open; reloading the back office asks for the password | The back office has no service worker to hand the key over, and it sees every agency | Say so | 2026-12-23 |
+| `voyage` opens the installed browser with a profile of its own, and is not a separate program | No installer to sign, nothing else to update, same code everywhere | Say so for a packaged desktop program | 2026-12-23 |
+| Alt + Space and Cmd + Space also lock, beside Ctrl + Shift + L | The owner asked for them; Windows and macOS usually keep them for themselves, so the first shortcut stays | Say so | 2026-12-23 |
+| The shared back office's door is off until its key is set, answers on the back office name only, and cannot close an agency or reset a password | A stolen key must do as little harm as possible | Say so | 2026-12-23 |
+| What the shared back office does follows the same rules as Voyage's own and is journalled as "BrandHub OS" | One set of rules, one history | None needed | 2026-12-23 |
+| A receipt's amount is checked by the database as well as by the program | A mistake in a later version must not write a wrong receipt | None needed | 2026-12-23 |
+| Pages load when opened, and all of them are stored in the background for offline use | The first opening is lighter and offline work still reaches every page | Say so | 2026-12-23 |
 
 ## Who may see and do what
 

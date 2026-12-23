@@ -22,8 +22,8 @@ export function RouterLink({ to, ...rest }: AppLinkProps) {
   return <Link to={to} {...rest} />;
 }
 
-/** Print pages carry their own layout (the kit's PrintPage): no header, no navigation. */
-function PrintFrame() {
+/** Print pages and public pages carry their own layout: no header, no navigation. */
+function BareFrame() {
   return (
     <Suspense fallback={<StartingPage />}>
       <Outlet />
@@ -42,6 +42,7 @@ const shellPages: RouteObject[] = [
 /** The pages anyone opens without a session: no guard, no shell. Each brings its own layout. */
 const publicPages: RouteObject[] = publicRoutes.map(({ path, ...page }) => ({
   path: `/${path.replace(/^\/+/, '')}`,
+  element: <BareFrame />,
   errorElement: <BareRouteErrorPage />,
   children: [{ index: true, ...page }],
 }));
@@ -53,7 +54,7 @@ export const appRoutes: RouteObject[] = [
     path: '/print',
     element: (
       <RequireAuth>
-        <PrintFrame />
+        <BareFrame />
       </RequireAuth>
     ),
     errorElement: <BareRouteErrorPage />,

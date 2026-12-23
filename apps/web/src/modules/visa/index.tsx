@@ -2,14 +2,16 @@
 // passports the agency keeps: where each one is, the hand-overs, their slips; and the visa papers (e-visas, insurance,
 // visa centre appointments, the Nusuk file).
 // Server module: apps/server/src/modules/visa.
-import { defineModule } from '../../core/module';
+import { defineModule, lazyPage } from '../../core/module';
 import { VISA_DICTIONARY } from './i18n';
-import { PassportSlipPage } from './PassportSlipPage';
-import { VisaDeparturePage } from './VisaDeparturePage';
-import { VisaOverviewPage } from './VisaOverviewPage';
-import { VisaPapersPage } from './VisaPapersPage';
-import { VisaPassportsPage } from './VisaPassportsPage';
-import { VisaPrintPage } from './VisaPrintPage';
+
+// Each page is a file of its own, fetched when it is first opened.
+const PassportSlipPage = lazyPage(() => import('./PassportSlipPage'), 'PassportSlipPage');
+const VisaDeparturePage = lazyPage(() => import('./VisaDeparturePage'), 'VisaDeparturePage');
+const VisaOverviewPage = lazyPage(() => import('./VisaOverviewPage'), 'VisaOverviewPage');
+const VisaPapersPage = lazyPage(() => import('./VisaPapersPage'), 'VisaPapersPage');
+const VisaPassportsPage = lazyPage(() => import('./VisaPassportsPage'), 'VisaPassportsPage');
+const VisaPrintPage = lazyPage(() => import('./VisaPrintPage'), 'VisaPrintPage');
 
 export default defineModule({
   id: 'visa',

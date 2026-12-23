@@ -95,7 +95,7 @@ export function registerSupplierReviewRoutes(app: FastifyInstance): void {
         [supplier.id],
       );
       const items = await ctx.db.query(
-        `SELECT sr.*, u.full_name AS user_name, d.code AS departure_code, d.title AS departure_title
+        `SELECT sr.*, u.full_name AS user_name, d.code AS departure_code, d.title AS departure_title, d.title_ar AS departure_title_ar
          FROM supplier_review sr
          LEFT JOIN app_user u ON u.id = sr.user_id
          LEFT JOIN departure d ON d.id = sr.departure_id

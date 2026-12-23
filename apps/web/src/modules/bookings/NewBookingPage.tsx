@@ -38,6 +38,7 @@ import {
 import { isApiError, newIdempotencyKey } from '../../core/api';
 import { useAuth } from '../../core/auth';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import './bookings.css';
 import { searchDepartures, useCreateBooking, useDeparture, useLead, usePerson, usePricePreview } from './data';
 import { fieldErrorsOf, personName, sayError } from './lib';
@@ -75,6 +76,7 @@ const nextLineKey = () => `line-${++lineSeq}`;
 
 export default function NewBookingPage() {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const { can, agency, settings } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
@@ -382,11 +384,11 @@ export default function NewBookingPage() {
                           onChange={chooseDeparture}
                           load={(q, signal) => searchDepartures(q, sale.kind && isDepartureSale(sale.kind) ? sale.kind : undefined, signal)}
                           getKey={(d) => d.id}
-                          getLabel={(d) => `${d.code} — ${lang === 'ar' && d.title_ar ? d.title_ar : d.title}`}
+                          getLabel={(d) => `${d.code} — ${tripTitle(d)}`}
                           renderOption={(d) => (
                             <span className="bookings-option">
                               <span className="bookings-option__title">
-                                <span dir="ltr">{d.code}</span> — {lang === 'ar' && d.title_ar ? d.title_ar : d.title}
+                                <span dir="ltr">{d.code}</span> — {tripTitle(d)}
                               </span>
                               <span className="bookings-option__facts bv-muted">
                                 {[
@@ -620,7 +622,7 @@ export default function NewBookingPage() {
                   columns={2}
                   items={[
                     { label: t('bookings.field.kind'), value: sale.kind ? t(enumKey('booking_kind', sale.kind)) : '—' },
-                    { label: t('bookings.field.departure'), value: departure ? `${departure.code} — ${departure.title}` : '—', hidden: !onDeparture },
+                    { label: t('bookings.field.departure'), value: departure ? `${departure.code} — ${tripTitle(departure)}` : '—', hidden: !onDeparture },
                     { label: t('bookings.field.tier'), value: chosenTier?.name ?? '—', hidden: !onDeparture },
                     { label: t('bookings.field.travel_start'), value: sale.travelStart ? <DateText value={sale.travelStart} /> : '—', hidden: onDeparture },
                     { label: t('bookings.field.travel_end'), value: sale.travelEnd ? <DateText value={sale.travelEnd} /> : '—', hidden: onDeparture },

@@ -147,7 +147,7 @@ export default async function messagesModule(app: FastifyInstance): Promise<void
       await ctx.db.get('person', query.person_id, 'Person');
       const rows = await ctx.db.query(
         `SELECT m.id, m.template AS kind, m.locale, m.to_address, m.body, m.status, m.created_at, m.created_by, u.full_name AS user_name,
-                m.booking_id, b.ref AS booking_ref, m.departure_id, d.title AS departure_title, d.code AS departure_code,
+                m.booking_id, b.ref AS booking_ref, m.departure_id, d.title AS departure_title, d.title_ar AS departure_title_ar, d.code AS departure_code,
                 count(*) OVER ()::int AS total
          FROM message_log m
          LEFT JOIN app_user u ON u.id = m.created_by

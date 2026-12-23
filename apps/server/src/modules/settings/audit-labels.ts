@@ -9,6 +9,7 @@ const ACTION_LABELS: Record<string, Label> = {
   'auth.password_changed': { fr: 'Mot de passe personnel modifié', ar: 'تغيير كلمة المرور الشخصية', en: 'Own password changed' },
   'auth.locked': { fr: 'Session verrouillée', ar: 'قفل الجلسة', en: 'Session locked' },
   'auth.unlocked': { fr: 'Session déverrouillée', ar: 'فتح قفل الجلسة', en: 'Session unlocked' },
+  'auth.reopened': { fr: 'Application rouverte avec le mot de passe', ar: 'إعادة فتح التطبيق بكلمة المرور', en: 'Application opened again with the password' },
   'auth.unlock_failed': { fr: 'Mot de passe erroné au verrou', ar: 'كلمة مرور خاطئة عند القفل', en: 'Wrong password at the lock' },
   'auth.lock_ended': { fr: 'Session fermée après des mots de passe erronés au verrou', ar: 'إنهاء الجلسة بعد كلمات مرور خاطئة عند القفل', en: 'Session ended after wrong passwords at the lock' },
 

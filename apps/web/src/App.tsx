@@ -67,7 +67,7 @@ function AuthGate() {
   // concerns one: it only talks to its own public endpoint.
   if (isPublicAddress(window.location.pathname)) return <RouterProvider router={router} />;
   // Locked: no page, no menu, no name. The pages are not hidden behind the lock, they are not drawn at all.
-  if (state.status === 'locked') return <LockScreen onUnlock={lockActions ? lockActions.unlock : async () => undefined} onSignOut={() => void signOut()} />;
+  if (state.status === 'locked') return <LockScreen launched={state.launched} onUnlock={lockActions ? lockActions.unlock : async () => undefined} onSignOut={() => void signOut()} />;
   if (state.status === 'loading') return <StartingPage />;
   if (state.status === 'unreachable') return <UnreachablePage onRetry={refresh} />;
   if (state.status === 'blocked') return <AgencyBlockedPage code={state.code} onBack={signOut} />;

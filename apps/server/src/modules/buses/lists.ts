@@ -55,18 +55,17 @@ export function registerListRoutes(app: FastifyInstance): void {
     method: 'POST', url: '/departures/:id/bus-lists', permission: 'departures.write', params: zIdParams, body: z.strictObject({}).optional(),
     handler: async (ctx, { params }) => {
       const departure = await editableDeparture(ctx, params.id);
-      const [stays, buses, seats, travellers, staff] = await Promise.all([
-        listStays(ctx.db, departure.id),
-        listBuses(ctx.db, departure.id),
-        listSeats(ctx.db, departure.id),
-        listTravellers(ctx.db, departure.id),
-        ctx.db.query(
-          `SELECT st.id, st.role, st.phone, coalesce(st.full_name, u.full_name, nullif(concat_ws(' ', p.first_name, p.last_name), '')) AS name
-           FROM departure_staff st LEFT JOIN app_user u ON u.id = st.user_id LEFT JOIN person p ON p.id = st.person_id
-           WHERE st.departure_id = $1`,
-          [departure.id],
-        ),
-      ]);
+      // One after the other: they share the transaction's one connection, which answers one query at a time.
+      const stays = await listStays(ctx.db, departure.id);
+      const buses = await listBuses(ctx.db, departure.id);
+      const seats = await listSeats(ctx.db, departure.id);
+      const travellers = await listTravellers(ctx.db, departure.id);
+      const staff = await ctx.db.query(
+        `SELECT st.id, st.role, st.phone, coalesce(st.full_name, u.full_name, nullif(concat_ws(' ', p.first_name, p.last_name), '')) AS name
+         FROM departure_staff st LEFT JOIN app_user u ON u.id = st.user_id LEFT JOIN person p ON p.id = st.person_id
+         WHERE st.departure_id = $1`,
+        [departure.id],
+      );
       if (buses.length === 0) throw ruleViolation('no_buses', 'This departure has no bus yet: there is no list to print.');
 
       const byTraveller = new Map(travellers.map((t) => [t.id, t]));

@@ -3,7 +3,9 @@
 // moves entries and a rule changes what the lists say.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BookingKind, BookingStatus, CommissionBasis, PartnerKind } from '@voyage/shared';
+import type { Lang } from '@voyage/ui';
 import { api, type ListResult } from '../../core/api';
+import { tripTitleIn } from '../../core/tripTitle';
 
 export type Direction = 'payable' | 'receivable';
 export type EntryStatus = 'pending' | 'earned' | 'settled' | 'cancelled';
@@ -146,9 +148,10 @@ export interface Rule {
   supplier_name: string | null;
   departure_code: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
 }
 
-export type RuleInput = Omit<Rule, 'id' | 'partner_name' | 'user_name' | 'supplier_name' | 'departure_code' | 'departure_title'>;
+export type RuleInput = Omit<Rule, 'id' | 'partner_name' | 'user_name' | 'supplier_name' | 'departure_code' | 'departure_title' | 'departure_title_ar'>;
 
 export interface RuleFilters {
   q: string;
@@ -329,10 +332,10 @@ export function loadSuppliers(q: string, signal: AbortSignal): Promise<Choice[]>
     .then((list) => list.items.map((s) => ({ id: s.id, name: s.name, detail: s.city })));
 }
 
-export function loadDepartures(q: string, signal: AbortSignal): Promise<Choice[]> {
+export function loadDepartures(q: string, signal: AbortSignal, lang: Lang): Promise<Choice[]> {
   return api
-    .get<ListResult<{ id: string; code: string; title: string }>>('/departures', { query: { q, limit: 20 }, signal })
-    .then((list) => list.items.map((d) => ({ id: d.id, name: d.title, detail: d.code })));
+    .get<ListResult<{ id: string; code: string; title: string; title_ar?: string | null }>>('/departures', { query: { q, limit: 20 }, signal })
+    .then((list) => list.items.map((d) => ({ id: d.id, name: tripTitleIn(lang, d), detail: d.code })));
 }
 
 // ── Partners: who brings customers, with their default commission ──

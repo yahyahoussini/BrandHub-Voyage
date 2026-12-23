@@ -21,7 +21,7 @@ export function registerHistoryRoutes(app: FastifyInstance): void {
           `SELECT b.id, b.ref, b.kind, b.status, b.branch_id, b.total_minor, b.currency, b.travel_start, b.travel_end, b.created_at,
                   (b.customer_person_id = $1) AS is_customer,
                   (t.id IS NOT NULL) AS is_traveller, t.status AS traveller_status, t.pax_type,
-                  b.departure_id, d.code AS departure_code, d.title AS departure_title, d.departs_on, d.returns_on
+                  b.departure_id, d.code AS departure_code, d.title AS departure_title, d.title_ar AS departure_title_ar, d.departs_on, d.returns_on
            FROM booking b
            LEFT JOIN booking_traveller t ON t.booking_id = b.id AND t.person_id = $1
            LEFT JOIN departure d ON d.id = b.departure_id

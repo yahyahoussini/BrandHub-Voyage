@@ -6,6 +6,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { MealPlan } from '@voyage/shared';
 import { Alert, Button, EmptyState, I18nProvider, Money, PrintPage, PrintSignatures, QueryState, Skeleton, enumKey, formatDate, useI18n } from '@voyage/ui';
 import { api, isApiError } from '../../core/api';
+import { useTripTitle } from '../../core/tripTitle';
 import './bookings.css';
 import { useIssuedDocument } from './data';
 import { dictionaries } from './i18n';
@@ -88,6 +89,7 @@ function DocumentLanguage({ lang, outerLang, outerDir, children }: { lang: 'fr' 
 
 function Sheet({ document, bookingId }: { document: IssuedDocument; bookingId: string }) {
   const { t, lang } = useI18n();
+  const nameOfTrip = useTripTitle();
   const navigate = useNavigate();
   const snap: DocumentSnapshot = document.snapshot;
   const { booking, departure, customer, organisation } = snap;
@@ -96,7 +98,7 @@ function Sheet({ document, bookingId }: { document: IssuedDocument; bookingId: s
   const withIdentity = snap.kind === 'contract' || snap.kind === 'voucher';
   const day = (value: string | null | undefined, format: 'date' | 'long' | 'datetime' = 'date') => (value ? formatDate(value, lang, format) : '—');
   const title = t(`bookings.document.kind.${snap.kind}`);
-  const tripTitle = departure ? (lang === 'ar' && departure.title_ar ? departure.title_ar : departure.title) : null;
+  const tripTitle = departure ? nameOfTrip(departure) : null;
   const start = departure?.departs_on ?? booking.travel_start;
   const end = departure?.returns_on ?? booking.travel_end;
   const destination = departure?.destination_label ?? booking.destination_label;

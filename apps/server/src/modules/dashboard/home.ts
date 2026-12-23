@@ -142,7 +142,7 @@ async function expiringOptions(ctx: Ctx) {
   const params: unknown[] = [LIST_LIMIT];
   const rows = await ctx.db.query(
     `SELECT b.id, b.ref, b.kind, b.branch_id, b.option_expires_at, b.total_minor, b.currency, ${CUSTOMER_NAME} AS customer_name,
-            b.departure_id, d.code AS departure_code, d.title AS departure_title, b.sales_user_id, u.full_name AS sales_user_name,
+            b.departure_id, d.code AS departure_code, d.title AS departure_title, d.title_ar AS departure_title_ar, b.sales_user_id, u.full_name AS sales_user_name,
             (SELECT count(*)::int FROM booking_traveller bt WHERE bt.booking_id = b.id AND bt.status = 'active') AS travellers,
             (SELECT count(*)::int FROM booking_traveller bt WHERE bt.booking_id = b.id AND bt.status = 'active' AND bt.occupancy > 0) AS seats_held,
             (count(*) OVER ())::int AS full_count
@@ -162,7 +162,7 @@ async function expiringOptions(ctx: Ctx) {
 async function comingDepartures(ctx: Ctx, env: Env) {
   const params: unknown[] = [env.today, addDays(env.today, 60)];
   const rows = await ctx.db.query(
-    `SELECT d.id, d.code, d.title, d.kind, d.status, d.branch_id, d.departs_on, d.returns_on, d.capacity,
+    `SELECT d.id, d.code, d.title, d.title_ar, d.kind, d.status, d.branch_id, d.departs_on, d.returns_on, d.capacity,
             v.pax_confirmed, v.pax_option, v.beds_confirmed, coalesce(h.beds, 0)::int AS beds_option_held
      FROM departure d
      JOIN v_departure_summary v ON v.departure_id = d.id
@@ -196,7 +196,7 @@ async function missingPapers(ctx: Ctx, env: Env) {
   const fileScope = branchClause(ctx, 'b.branch_id', params);
   const travelling = `FROM booking b JOIN booking_traveller bt ON bt.booking_id = b.id AND bt.status = 'active'`;
   const rows = await ctx.db.query(
-    `SELECT d.id AS departure_id, d.code, d.title, d.departs_on, d.documents_deadline, d.visa_deadline,
+    `SELECT d.id AS departure_id, d.code, d.title, d.title_ar, d.departs_on, d.documents_deadline, d.visa_deadline,
             coalesce(t.travellers, 0)::int AS travellers,
             coalesce(dc.documents_missing, 0)::int AS documents_missing,
             coalesce(dc.travellers, 0)::int AS travellers_missing_documents,
@@ -466,7 +466,7 @@ async function todoVisaDeadlines(ctx: Ctx, env: Env): Promise<Found> {
   const departureScope = branchClause(ctx, 'd.branch_id', params);
   const fileScope = branchClause(ctx, 'b.branch_id', params);
   const rows = await ctx.db.query(
-    `SELECT d.id, d.code, d.title, d.branch_id, d.visa_deadline, vc.visas::int AS visas,
+    `SELECT d.id, d.code, d.title, d.title_ar, d.branch_id, d.visa_deadline, vc.visas::int AS visas,
             (d.visa_deadline::timestamp AT TIME ZONE $2) AS due_at, (count(*) OVER ())::int AS full_count
      FROM departure d
      JOIN LATERAL (

@@ -37,6 +37,13 @@ function list(name: string): string[] {
     .filter(Boolean);
 }
 
+/** A short key could be guessed: the server says so when it starts instead of opening the door with it. */
+function bridgeKey(raw: string | undefined): string {
+  const key = (raw ?? '').trim();
+  if (key !== '' && key.length < 32) throw new Error('OS_BRIDGE_KEY must be at least 32 characters (openssl rand -hex 32), or empty to keep the shared back office out');
+  return key;
+}
+
 /** The explicit environment variable, else the first candidate folder that exists (release layout first, then the repository). */
 function dir(name: string, candidates: string[]): string {
   const explicit = process.env[name];
@@ -59,6 +66,10 @@ export interface Config {
   consoleAllowedIps: string[];
   /** One-time code that allows creating the first back-office administrator from the browser. Empty = disabled. */
   consoleSetupCode: string;
+  /** Key of the one back office for every BrandHub product (modules/os-bridge). Empty = that door does not exist. */
+  osBridgeKey: string;
+  /** The only addresses that door answers. Empty = any address holding the key. */
+  osBridgeAllowedIps: string[];
   /**
    * Which proxies may set X-Forwarded-For / -Host / -Proto. false: none (the server faces the internet).
    * A number: that many proxies in front (1 = nginx or Caddy on the same machine). A list: only those addresses.
@@ -90,6 +101,8 @@ export function loadConfig(): Config {
     consoleHost: (process.env.CONSOLE_HOST ?? '').toLowerCase(),
     consoleAllowedIps: list('CONSOLE_ALLOWED_IPS'),
     consoleSetupCode: process.env.CONSOLE_SETUP_CODE ?? '',
+    osBridgeKey: bridgeKey(process.env.OS_BRIDGE_KEY),
+    osBridgeAllowedIps: list('OS_BRIDGE_ALLOWED_IPS'),
     trustProxy: proxyTrust(process.env.TRUST_PROXY, nodeEnv === 'production'),
     cookieSecure: bool('COOKIE_SECURE', nodeEnv === 'production'),
     sessionTtlHours: Number(env('SESSION_TTL_HOURS', '12')),

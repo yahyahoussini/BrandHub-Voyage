@@ -25,6 +25,11 @@ export function agencyOf(line: JournalLine): string | null {
   return typeof id === 'string' ? id : null;
 }
 
+/** What came through the shared back office's door has no administrator here: the line carries that door's name. */
+function doorOf(line: JournalLine): string | null {
+  return line.admin_id === null && typeof line.detail?.by === 'string' ? line.detail.by : null;
+}
+
 function useDetailWords(line: JournalLine) {
   const { t, lang, has } = useI18n();
   const ofSubscription = line.action.startsWith('subscription.');
@@ -62,7 +67,7 @@ export function JournalDetail({ line }: { line: JournalLine }) {
   const items: ReactNode[] = [];
 
   for (const [key, value] of Object.entries(detail)) {
-    if (key.endsWith('_id') || key.endsWith('_ids') || key === 'changes') continue;
+    if (key.endsWith('_id') || key.endsWith('_ids') || key === 'changes' || (key === 'by' && doorOf(line) !== null)) continue;
     // The currency is written with the price it belongs to.
     if (key === 'currency' && 'price_minor' in detail) continue;
     items.push(<li key={key}>{t('journal.pair', { key: keyWord(key), value: valueWord(key, value, currency) })}</li>);
@@ -92,7 +97,7 @@ export function JournalTable({ lines, loading, empty, showAgencyLink = true }: {
     {
       key: 'admin',
       header: t('journal.col.admin'),
-      render: (line) => line.admin_full_name ?? (line.admin_email ? <span dir="ltr">{line.admin_email}</span> : <span className="bv-muted">{t('journal.no_admin')}</span>),
+      render: (line) => line.admin_full_name ?? doorOf(line) ?? (line.admin_email ? <span dir="ltr">{line.admin_email}</span> : <span className="bv-muted">{t('journal.no_admin')}</span>),
     },
     { key: 'action', header: t('journal.col.action'), primary: true, render: (line) => actionLabel(line.action, t, has) },
     {

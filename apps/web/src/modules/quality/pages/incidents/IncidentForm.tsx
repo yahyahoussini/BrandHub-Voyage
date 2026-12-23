@@ -32,7 +32,7 @@ export function IncidentForm({ incident, onClose, onSaved }: { incident: Inciden
   const [day, setDay] = useState(started.day);
   const [time, setTime] = useState(started.time);
   const [departure, setDeparture] = useState<DepartureChoice | null>(
-    incident?.departure_id ? { id: incident.departure_id, code: incident.departure_code ?? '…', title: incident.departure_title ?? '', status: 'open', departs_on: '', returns_on: null } : null,
+    incident?.departure_id ? { id: incident.departure_id, code: incident.departure_code ?? '…', title: incident.departure_title ?? '', title_ar: incident.departure_title_ar, status: 'open', departs_on: '', returns_on: null } : null,
   );
   const [booking, setBooking] = useState<BookingChoice | null>(
     incident?.booking_id ? { id: incident.booking_id, ref: incident.booking_ref ?? '…', kind: 'umrah', status: 'confirmed', customer_name: null, departure_code: null } : null,

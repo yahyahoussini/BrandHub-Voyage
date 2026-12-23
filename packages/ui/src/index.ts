@@ -17,6 +17,8 @@ export {
   type SessionLockState,
 } from './lib/sessionLock';
 
+export { createLaunch, LAUNCH_ASK_MS, LAUNCH_HEADER, LAUNCH_NEW, type Launch, type LaunchSecret } from './lib/launch';
+
 // API client
 export {
   ApiError,

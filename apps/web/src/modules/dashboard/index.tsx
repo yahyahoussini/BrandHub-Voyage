@@ -1,10 +1,12 @@
 // Dashboard: the first page of the day (/), the to-do list (/todo) and what customers still owe (/balances).
 // Server module: apps/server/src/modules/dashboard.
-import { defineModule } from '../../core/module';
-import { BalancesPage } from './BalancesPage';
-import { HomePage } from './HomePage';
+import { defineModule, lazyPage } from '../../core/module';
 import { DASHBOARD_DICTIONARY } from './i18n';
-import { TodoPage } from './TodoPage';
+
+// Each page is a file of its own, fetched when it is first opened.
+const BalancesPage = lazyPage(() => import('./BalancesPage'), 'BalancesPage');
+const HomePage = lazyPage(() => import('./HomePage'), 'HomePage');
+const TodoPage = lazyPage(() => import('./TodoPage'), 'TodoPage');
 
 export default defineModule({
   id: 'dashboard',

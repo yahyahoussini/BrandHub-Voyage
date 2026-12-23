@@ -66,6 +66,7 @@ export const JOURNAL_TEXTS: Record<string, Tri> = {
   'journal.action.admin.password_reset': ['Mot de passe réinitialisé', 'إعادة تعيين كلمة المرور', 'Password reset'],
   'journal.action.admin.locked': ['Écran verrouillé', 'قفل الشاشة', 'Screen locked'],
   'journal.action.admin.unlocked': ['Écran déverrouillé', 'فتح قفل الشاشة', 'Screen unlocked'],
+  'journal.action.admin.reopened': ['Back office rouvert avec le mot de passe', 'إعادة فتح لوحة الإدارة بكلمة المرور', 'Back office opened again with the password'],
   'journal.action.admin.unlock_failed': ['Déverrouillage refusé (mot de passe faux)', 'رفض فتح القفل (كلمة مرور خاطئة)', 'Unlock refused (wrong password)'],
   'journal.action.admin.lock_ended': ['Session fermée après trop de mots de passe faux', 'إغلاق الجلسة بعد محاولات خاطئة كثيرة', 'Session closed after too many wrong passwords'],
 

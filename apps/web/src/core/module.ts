@@ -1,8 +1,10 @@
 // The contract between the shell and a screen module (docs/ENGINEERING.md, section 5).
 // A module is apps/web/src/modules/<name>/index.tsx whose default export is defineModule({...}).
+import { Suspense, createElement, lazy, type ComponentType } from 'react';
 import type { IndexRouteObject, NonIndexRouteObject } from 'react-router-dom';
 import type { Permission } from '@voyage/shared';
 import type { Dictionaries, IconName } from '@voyage/ui';
+import { PageLoading } from './PageLoading';
 
 /** The sections of the navigation, in the order they are drawn. */
 export const NAV_GROUPS = ['home', 'sales', 'operations', 'money', 'catalogue', 'quality', 'admin'] as const;
@@ -55,6 +57,18 @@ export interface ModuleDefinition {
   home?: boolean;
   /** The module's texts: { fr: {...}, ar: {...}, en: {...} }. Keys start with the module id. */
   i18n?: Dictionaries;
+}
+
+/**
+ * A page kept in a file of its own, fetched the first time it is opened: the application starts with the shell only.
+ * `name` is the page's export in that file. The waiting state belongs to the page itself, not to the frame around it: the
+ * router would otherwise keep the page being left on screen until the file is there, as if the click had done nothing.
+ */
+export function lazyPage<K extends string>(load: () => Promise<{ [name in K]: ComponentType }>, name: K): ComponentType {
+  const Page = lazy(async () => ({ default: (await load())[name] }));
+  return function LazyPage() {
+    return createElement(Suspense, { fallback: createElement(PageLoading) }, createElement(Page));
+  };
 }
 
 /** Declares a screen module. The shell finds it by itself: nothing else to register. */

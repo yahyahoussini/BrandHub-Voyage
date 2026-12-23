@@ -47,6 +47,7 @@ export interface ExpiringOption {
   departure_id: string | null;
   departure_code: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
   sales_user_id: string | null;
   sales_user_name: string | null;
   travellers: number;
@@ -57,6 +58,7 @@ export interface ComingDeparture {
   id: string;
   code: string;
   title: string;
+  title_ar?: string | null;
   kind: DepartureKind;
   status: DepartureStatus;
   branch_id: string | null;
@@ -80,6 +82,7 @@ export interface Papers {
     departure_id: string;
     code: string;
     title: string;
+    title_ar?: string | null;
     departs_on: string;
     documents_deadline: string | null;
     visa_deadline: string | null;

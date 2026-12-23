@@ -9,6 +9,7 @@ import { usePageTitle } from '../../../../core/title';
 import { PUBLIC_REVIEWS_PAGE, usePublicReviews, type PublicReview } from '../../data/public';
 import { useSay } from '../../lib';
 import { Rating } from '../../parts/rating';
+import '../../quality.css';
 
 export function AgencyReviewsPage() {
   const { t, lang } = useI18n();

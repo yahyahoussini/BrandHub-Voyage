@@ -148,7 +148,7 @@ export function registerManifestRoutes(app: FastifyInstance): void {
         );
       }
       return {
-        departure: { id: departure.id, code: departure.code, title: departure.title, kind: departure.kind, status: departure.status, departs_on: departure.departs_on, returns_on: departure.returns_on },
+        departure: { id: departure.id, code: departure.code, title: departure.title, title_ar: departure.title_ar, kind: departure.kind, status: departure.status, departs_on: departure.departs_on, returns_on: departure.returns_on },
         stay,
         // The published rooming plan the rooms are read from; null when the stay has none (or no stay was asked for).
         rooming_plan: plan,
@@ -208,7 +208,7 @@ export function registerManifestRoutes(app: FastifyInstance): void {
         );
       }
       return {
-        departure: { id: departure.id, code: departure.code, title: departure.title, departs_on: departure.departs_on, returns_on: departure.returns_on },
+        departure: { id: departure.id, code: departure.code, title: departure.title, title_ar: departure.title_ar, departs_on: departure.departs_on, returns_on: departure.returns_on },
         items,
         total: items.length,
         incomplete: items.filter((i) => i.missing.length > 0).length,

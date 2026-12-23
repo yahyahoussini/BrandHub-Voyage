@@ -46,6 +46,7 @@ export const departureDesk: DepartureDesk = {
         id: departure.id,
         code: departure.code,
         title: departure.title,
+        title_ar: departure.title_ar,
         kind: departure.kind,
         status: departure.status,
         departs_on: departure.departs_on,

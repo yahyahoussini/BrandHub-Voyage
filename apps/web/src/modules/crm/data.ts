@@ -394,6 +394,7 @@ export interface HistoryBooking {
   departure_id: string | null;
   departure_code: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
   departs_on: string | null;
   returns_on: string | null;
 }

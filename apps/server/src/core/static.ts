@@ -53,7 +53,7 @@ export function installStatic(app: FastifyInstance): void {
   const config = loadConfig();
   app.setNotFoundHandler(async (req, reply) => {
     const urlPath = (req.raw.url ?? '/').split('?')[0] ?? '/';
-    if (urlPath.startsWith('/api/') || urlPath.startsWith('/console-api/') || (req.method !== 'GET' && req.method !== 'HEAD')) {
+    if (urlPath.startsWith('/api/') || urlPath.startsWith('/console-api/') || urlPath.startsWith('/os-api/') || (req.method !== 'GET' && req.method !== 'HEAD')) {
       return reply.status(404).send({ error: { code: 'not_found', message: 'Not found' } });
     }
     const isConsoleHost = config.consoleHost !== '' && requestHost(req) === config.consoleHost;

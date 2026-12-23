@@ -26,6 +26,7 @@ import {
 } from '@voyage/ui';
 import { useI18n } from '../../../core/i18n';
 import { usePageTitle } from '../../../core/title';
+import { useTripTitle } from '../../../core/tripTitle';
 import type { BookingChoice, DepartureChoice } from '../data/common';
 import { useDeleteCost, useDepartureCosts, useRecomputeCosts, type CostKindTotals, type CostLine } from '../data/costs';
 import { useBookingMargin, type MarginLine } from '../data/profit';
@@ -90,6 +91,7 @@ export function CostsPage() {
 
 function DepartureCostsView({ departureId }: { departureId: string }) {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const toast = useToast();
   const confirm = useConfirm();
   const costs = useDepartureCosts(departureId);
@@ -188,7 +190,7 @@ function DepartureCostsView({ departureId }: { departureId: string }) {
         return (
           <div className="bv-stack">
             <Card
-              title={`${data.departure.code} · ${data.departure.title}`}
+              title={`${data.departure.code} · ${tripTitle(data.departure)}`}
               subtitle={`${t(enumKey('departure_status', data.departure.status))} · ${t('finance.pnl.pax_count', { count: data.pax_confirmed })}`}
               actions={
                 <div className="bv-row">

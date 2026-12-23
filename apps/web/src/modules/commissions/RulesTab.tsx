@@ -29,6 +29,7 @@ import {
   type Column,
 } from '@voyage/ui';
 import { useAuth } from '../../core/auth';
+import { useTripTitle } from '../../core/tripTitle';
 import {
   loadDepartures,
   loadPartners,
@@ -84,7 +85,7 @@ export function RulesTab() {
       ),
     },
     { key: 'value', header: t('commissions.col.value'), render: (rule) => ruleValue(rule, t, lang) },
-    { key: 'scope', header: t('commissions.col.scope'), hideOnNarrow: true, render: (rule) => ruleScope(rule, t) },
+    { key: 'scope', header: t('commissions.col.scope'), hideOnNarrow: true, render: (rule) => ruleScope(rule, t, lang) },
     {
       key: 'validity',
       header: t('commissions.col.validity'),
@@ -233,7 +234,8 @@ function earnerChoiceOf(rule: Rule | null): Choice | null {
 const RULE_FIELD: Record<string, string> = { rule_earner: 'earner', rule_validity: 'valid_to', rule_scope: 'booking_kind', duplicate_partner: 'earner' };
 
 function RuleDialog({ rule, onClose }: { rule: Rule | null; onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const toast = useToast();
   const say = useSay();
   const save = useSaveRule(rule?.id);
@@ -246,7 +248,7 @@ function RuleDialog({ rule, onClose }: { rule: Rule | null; onClose: () => void 
   const [fixedInvalid, setFixedInvalid] = useState(false);
   const [bookingKind, setBookingKind] = useState<BookingKind | ''>(rule?.booking_kind ?? '');
   const [departure, setDeparture] = useState<Choice | null>(
-    rule?.departure_id ? { id: rule.departure_id, name: rule.departure_title ?? rule.departure_code ?? '', detail: rule.departure_code } : null,
+    rule?.departure_id ? { id: rule.departure_id, name: tripTitle(rule) || (rule.departure_code ?? ''), detail: rule.departure_code } : null,
   );
   const [lineKind, setLineKind] = useState<string>(rule?.line_kind ?? '');
   const [priority, setPriority] = useState(String(rule?.priority ?? 0));
@@ -414,7 +416,7 @@ function RuleDialog({ rule, onClose }: { rule: Rule | null; onClose: () => void 
             <AsyncSelect<Choice>
               value={departure}
               onChange={setDeparture}
-              load={loadDepartures}
+              load={(q, signal) => loadDepartures(q, signal, lang)}
               getKey={(choice) => choice.id}
               getLabel={(choice) => (choice.detail ? `${choice.detail} · ${choice.name}` : choice.name)}
               placeholder={t('commissions.form.every_departure')}

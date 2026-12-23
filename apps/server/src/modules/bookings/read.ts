@@ -300,7 +300,7 @@ export async function listFiles(ctx: Ctx, query: z.infer<typeof listQuery>): Pro
     `SELECT b.*,
             coalesce(nullif(trim(coalesce(c.first_name, '') || ' ' || coalesce(c.last_name, '')), ''), o.name) AS customer_name,
             c.phone AS customer_phone,
-            d.code AS departure_code, d.title AS departure_title,
+            d.code AS departure_code, d.title AS departure_title, d.title_ar AS departure_title_ar,
             u.full_name AS sales_user_name, pr.name AS partner_name,
             (SELECT count(*)::int FROM booking_traveller bt WHERE bt.booking_id = b.id AND bt.status = 'active') AS pax_count,
             vb.paid_minor, vb.refunded_minor, vb.balance_minor

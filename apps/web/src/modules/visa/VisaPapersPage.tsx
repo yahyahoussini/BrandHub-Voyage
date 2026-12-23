@@ -25,6 +25,7 @@ import {
 } from '@voyage/ui';
 import { useAuth } from '../../core/auth';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { CaseDrawer } from './CaseDrawer';
 import {
   MAX_VISA_FILE_BYTES,
@@ -48,8 +49,9 @@ import './visa.css';
 export function VisaPapersPage() {
   const { departureId } = useParams();
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const board = useDepartureVisas(departureId);
-  usePageTitle(board.data ? `${t('visa.papers.title')} · ${board.data.departure.title}` : t('visa.papers.title'));
+  usePageTitle(board.data ? `${t('visa.papers.title')} · ${tripTitle(board.data.departure)}` : t('visa.papers.title'));
   return (
     <QueryState
       query={board}
@@ -78,6 +80,7 @@ export function goesToSaudi(data: DepartureVisas): boolean {
 
 function Papers({ data }: { data: DepartureVisas }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const departure = data.departure;
   const [opened, setOpened] = useState<string | null>(null);
   return (
@@ -86,7 +89,7 @@ function Papers({ data }: { data: DepartureVisas }) {
         title={t('visa.papers.title')}
         subtitle={
           <>
-            {departure.title} · <span dir="ltr">{departure.code}</span> · <DateText value={departure.departs_on} /> → <DateText value={departure.returns_on} />
+            {tripTitle(departure)} · <span dir="ltr">{departure.code}</span> · <DateText value={departure.departs_on} /> → <DateText value={departure.returns_on} />
           </>
         }
         back={{ to: `/visa/${departure.id}`, label: t('visa.papers.back') }}

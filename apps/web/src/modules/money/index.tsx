@@ -1,17 +1,19 @@
 // The money module: taking payments, the cash desk, receipts, cheques and LCN, bank deposits, refunds,
 // expenses, invoices, and the two printed documents (receipt, invoice).
-import { defineModule } from '../../core/module';
+import { defineModule, lazyPage } from '../../core/module';
 import { ar, en, fr } from './i18n';
-import { CashDeskPage } from './pages/CashDeskPage';
-import { ChequesPage } from './pages/ChequesPage';
-import { DepositsPage } from './pages/DepositsPage';
-import { ExpensesPage } from './pages/ExpensesPage';
-import { InvoicePrintPage } from './pages/InvoicePrintPage';
-import { InvoicesPage } from './pages/InvoicesPage';
-import { PaymentNewPage } from './pages/PaymentNewPage';
-import { ReceiptPrintPage } from './pages/ReceiptPrintPage';
-import { ReceiptsPage } from './pages/ReceiptsPage';
-import { RefundsPage } from './pages/RefundsPage';
+
+// Each page is a file of its own, fetched when it is first opened.
+const CashDeskPage = lazyPage(() => import('./pages/CashDeskPage'), 'CashDeskPage');
+const ChequesPage = lazyPage(() => import('./pages/ChequesPage'), 'ChequesPage');
+const DepositsPage = lazyPage(() => import('./pages/DepositsPage'), 'DepositsPage');
+const ExpensesPage = lazyPage(() => import('./pages/ExpensesPage'), 'ExpensesPage');
+const InvoicePrintPage = lazyPage(() => import('./pages/InvoicePrintPage'), 'InvoicePrintPage');
+const InvoicesPage = lazyPage(() => import('./pages/InvoicesPage'), 'InvoicesPage');
+const PaymentNewPage = lazyPage(() => import('./pages/PaymentNewPage'), 'PaymentNewPage');
+const ReceiptPrintPage = lazyPage(() => import('./pages/ReceiptPrintPage'), 'ReceiptPrintPage');
+const ReceiptsPage = lazyPage(() => import('./pages/ReceiptsPage'), 'ReceiptsPage');
+const RefundsPage = lazyPage(() => import('./pages/RefundsPage'), 'RefundsPage');
 
 export default defineModule({
   id: 'money',

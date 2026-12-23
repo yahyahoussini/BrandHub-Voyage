@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Alert, Button, EmptyState, PrintPage, QueryState, enumKey, formatDate, isApiError, saveBlob, useI18n, useToast } from '@voyage/ui';
 import { api } from '../../core/api';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { downloadEvisaZip, useAgencyIdentity, useDepartureVisas, type AgencyIdentity, type DepartureVisas } from './data';
 import { useSay } from './lib';
 import { letterhead } from './PassportSlipPage';
@@ -41,6 +42,7 @@ export function VisaPrintPage() {
 
 function VisaSheets({ data, agency }: { data: DepartureVisas; agency: AgencyIdentity }) {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const toast = useToast();
   const say = useSay();
   // The same order as the zip: by family name, then first name (the server sorts the board the same way).
@@ -63,7 +65,7 @@ function VisaSheets({ data, agency }: { data: DepartureVisas; agency: AgencyIden
       reference={<span dir="ltr">{data.departure.code}</span>}
       meta={
         <>
-          <p>{data.departure.title}</p>
+          <p>{tripTitle(data.departure)}</p>
           <p>
             {formatDate(data.departure.departs_on, lang)} → {formatDate(data.departure.returns_on, lang)}
           </p>

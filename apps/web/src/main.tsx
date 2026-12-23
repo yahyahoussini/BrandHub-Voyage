@@ -17,11 +17,16 @@ createRoot(root).render(
   </StrictMode>,
 );
 
-// Installable, and the hashed build files open instantly on the next visit. Data is never cached (public/sw.js).
+// Installable, and the build's files are kept so that every page opens without the connection, the ones never opened
+// before included. Data is never cached (public/sw.js).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((error: unknown) => {
-      console.warn('[sw] registration failed', error);
-    });
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .then((registration) => registration.active?.postMessage({ type: 'store-build' }))
+      .catch((error: unknown) => {
+        console.warn('[sw] registration failed', error);
+      });
   });
 }

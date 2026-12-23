@@ -134,7 +134,7 @@ async function departurePnl(ctx: Ctx, departureId: string) {
 
   return {
     departure: {
-      id: departure.id, code: departure.code, title: departure.title, kind: departure.kind, status: departure.status,
+      id: departure.id, code: departure.code, title: departure.title, title_ar: departure.title_ar, kind: departure.kind, status: departure.status,
       departs_on: departure.departs_on, returns_on: departure.returns_on, currency: departure.currency, capacity: departure.capacity, min_pax: departure.min_pax,
     },
     as_of: today,
@@ -229,7 +229,7 @@ async function profitUnits(ctx: Ctx, from: string, to: string, tz: string, today
 
   const depParams: unknown[] = [from, to];
   const departures = await ctx.db.query(
-    `SELECT d.id, d.code, d.title, d.kind, d.departs_on, d.currency,
+    `SELECT d.id, d.code, d.title, d.title_ar, d.kind, d.departs_on, d.currency,
             coalesce(r.sales_minor, 0)::bigint AS sales_minor, coalesce(r.fees_minor, 0)::bigint AS fees_minor, coalesce(r.bookings, 0)::int AS bookings,
             coalesce(r.payable_minor, 0)::bigint AS payable_minor, coalesce(r.receivable_minor, 0)::bigint AS receivable_minor,
             (SELECT count(*)::int FROM booking pb JOIN booking_traveller t ON t.booking_id = pb.id AND t.status = 'active'

@@ -59,7 +59,7 @@ export interface VisaCase {
   updated_at: string;
   travel_start: string | null;
   travel_end: string | null;
-  departure: { id: string; code: string; title: string; kind: DepartureKind; status: DepartureStatus; visa_deadline: string | null } | null;
+  departure: { id: string; code: string; title: string; title_ar?: string | null; kind: DepartureKind; status: DepartureStatus; visa_deadline: string | null } | null;
   traveller: {
     id: string;
     person_id: string;
@@ -106,6 +106,7 @@ export interface DepartureVisas {
     id: string;
     code: string;
     title: string;
+    title_ar?: string | null;
     kind: DepartureKind;
     status: DepartureStatus;
     departs_on: string;
@@ -714,7 +715,7 @@ export interface InsuranceInput {
 
 /** GET /departures/:id/insurances */
 export interface DepartureInsurances {
-  departure: { id: string; code: string; title: string; kind: DepartureKind; status: DepartureStatus; departs_on: string; returns_on: string };
+  departure: { id: string; code: string; title: string; title_ar?: string | null; kind: DepartureKind; status: DepartureStatus; departs_on: string; returns_on: string };
   items: InsuranceLine[];
   totals: { travellers: number; insured: number; without: number; with_warnings: number };
 }
@@ -866,7 +867,7 @@ export interface NusukLine {
 }
 
 export interface NusukFile {
-  departure: { id: string; code: string; title: string; kind: DepartureKind; departs_on: string; returns_on: string };
+  departure: { id: string; code: string; title: string; title_ar?: string | null; kind: DepartureKind; departs_on: string; returns_on: string };
   items: NusukLine[];
   totals: { travellers: number; complete: number; incomplete: number };
 }

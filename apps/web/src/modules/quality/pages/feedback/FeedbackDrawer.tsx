@@ -2,12 +2,14 @@
 // agreed to publication.
 import { AppLink, Button, DateText, DescriptionList, Drawer } from '@voyage/ui';
 import { useI18n } from '../../../../core/i18n';
+import { useTripTitle } from '../../../../core/tripTitle';
 import type { Feedback } from '../../data/feedback';
 import { RecommendPill, ReviewStatusPill } from '../../parts/pills';
 import { Rating } from '../../parts/rating';
 
 export function FeedbackDrawer({ feedback, onClose, onReview }: { feedback: Feedback | null; onClose: () => void; onReview: (reviewId: string) => void }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const name = feedback ? [feedback.first_name, feedback.last_name].filter(Boolean).join(' ') || t('quality.feedback.unnamed') : '';
   return (
     <Drawer open={feedback !== null} onClose={onClose} title={feedback ? t('quality.feedback.answer_of', { name }) : t('quality.feedback.tab_answers')} size="md">
@@ -31,7 +33,7 @@ export function FeedbackDrawer({ feedback, onClose, onReview }: { feedback: Feed
                 value: feedback.departure_id ? (
                   <AppLink to={`/departures/${feedback.departure_id}`}>
                     <span dir="ltr">{feedback.departure_code}</span>
-                    {feedback.departure_title ? ` · ${feedback.departure_title}` : ''}
+                    {feedback.departure_title ? ` · ${tripTitle(feedback)}` : ''}
                   </AppLink>
                 ) : null,
                 hidden: !feedback.departure_id,

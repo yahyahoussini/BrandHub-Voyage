@@ -83,7 +83,7 @@ describe('search', () => {
 
     const byCode = await search(a.api, dep.departure.code.toLowerCase());
     expect(byCode.departures).toEqual([
-      { id: dep.departure.id, code: dep.departure.code, title: 'Omra Ramadan Été', kind: 'umrah', status: 'open', branch_id: null, departs_on: agencyDay(25), returns_on: agencyDay(39) },
+      { id: dep.departure.id, code: dep.departure.code, title: 'Omra Ramadan Été', title_ar: null, kind: 'umrah', status: 'open', branch_id: null, departs_on: agencyDay(25), returns_on: agencyDay(39) },
     ]);
     expect((await search(a.api, 'ramadan ete')).departures.map((d: any) => d.id)).toEqual([dep.departure.id]);
     expect((await search(a.api, 'ramadan hiver')).departures).toEqual([]);

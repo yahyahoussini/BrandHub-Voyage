@@ -125,12 +125,12 @@ async function customerOf(ctx: Ctx, booking: Row): Promise<Row | null> {
 }
 
 async function bookingFacts(ctx: Ctx, booking: Row): Promise<Row> {
-  const departure = booking.departure_id ? await ctx.db.maybeOne('SELECT code, title, departs_on, returns_on FROM departure WHERE id = $1', [booking.departure_id]) : null;
+  const departure = booking.departure_id ? await ctx.db.maybeOne('SELECT code, title, title_ar, departs_on, returns_on FROM departure WHERE id = $1', [booking.departure_id]) : null;
   const travellers = await ctx.db.scalar<number>(`SELECT count(*)::int FROM booking_traveller WHERE booking_id = $1`, [booking.id]);
   return {
     id: booking.id, ref: booking.ref, kind: booking.kind, status: booking.status, destination_label: booking.destination_label,
     travel_start: booking.travel_start, travel_end: booking.travel_end,
-    departure_code: departure?.code ?? null, departure_title: departure?.title ?? null, traveller_count: travellers ?? 0,
+    departure_code: departure?.code ?? null, departure_title: departure?.title ?? null, departure_title_ar: departure?.title_ar ?? null, traveller_count: travellers ?? 0,
   };
 }
 

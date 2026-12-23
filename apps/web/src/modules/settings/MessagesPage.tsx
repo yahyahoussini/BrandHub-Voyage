@@ -24,6 +24,7 @@ import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
 import { useAgency, useSaveAgency, type Agency } from './data';
 import { Ltr, SettingsNav } from './parts';
+import './settings.css';
 
 type Draft = Record<WhatsappMessageKind, Record<Locale, string>>;
 

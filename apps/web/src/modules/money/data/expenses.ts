@@ -31,6 +31,7 @@ export interface Expense {
   supplier_name: string | null;
   departure_code: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
   bank_account_label: string | null;
   cash_desk_name: string | null;
   cash_session_status: 'open' | 'closed' | null;

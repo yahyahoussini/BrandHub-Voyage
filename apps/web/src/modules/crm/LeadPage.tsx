@@ -34,6 +34,7 @@ import {
 import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import type { DuplicateCandidate, Person } from './data';
 import { toInstant } from './format';
 import { LeadForm } from './LeadForm';
@@ -75,6 +76,7 @@ type Dialog = 'edit' | 'lost' | 'convert' | 'attach' | null;
 
 function LeadFile({ lead }: { lead: LeadDetail }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const { can, agency, branches } = useAuth();
   const toast = useToast();
   const confirm = useConfirm();
@@ -122,7 +124,7 @@ function LeadFile({ lead }: { lead: LeadDetail }) {
     <>
       <PageHeader
         title={lead.full_name}
-        subtitle={lead.departure_title ?? (lead.interest_kind ? t(`crm.interest.${lead.interest_kind}`) : undefined)}
+        subtitle={tripTitle(lead) || (lead.interest_kind ? t(`crm.interest.${lead.interest_kind}`) : undefined)}
         meta={<LeadStatusPill status={lead.status} />}
         back={{ to: '/leads', label: t('crm.leads.title') }}
         actions={
@@ -158,7 +160,7 @@ function LeadFile({ lead }: { lead: LeadDetail }) {
               label: t('crm.lead.departure'),
               value: lead.departure_id ? (
                 <span className="crm-cell-stack">
-                  {can('departures.read') ? <AppLink to={`/departures/${lead.departure_id}`}>{lead.departure_title}</AppLink> : <span>{lead.departure_title}</span>}
+                  {can('departures.read') ? <AppLink to={`/departures/${lead.departure_id}`}>{tripTitle(lead)}</AppLink> : <span>{tripTitle(lead)}</span>}
                   <span className="bv-muted crm-inline">
                     <Ltr>{lead.departure_code}</Ltr>
                     {lead.departure_departs_on ? <DateText value={lead.departure_departs_on} format="short" /> : null}

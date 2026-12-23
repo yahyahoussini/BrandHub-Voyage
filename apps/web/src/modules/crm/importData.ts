@@ -58,6 +58,7 @@ export interface ImportDeparture {
   id: string;
   code: string;
   title: string;
+  title_ar?: string | null;
   kind: string;
   status: string;
   departs_on: string;
@@ -135,6 +136,7 @@ export interface ImportListItem {
   departure_id: string | null;
   departure_code: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
   file_name: string;
   file_kind: 'xlsx' | 'csv';
   attachment_id: string;

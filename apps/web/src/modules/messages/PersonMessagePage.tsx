@@ -27,6 +27,7 @@ import {
 import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { usePersonMessage, usePersonMessages, type HistoryRow, type Meeting, type PersonMessage, type Prepared } from './data';
 import { Ltr, MeetingFields, MessageText, OpenWhatsapp, bodyProblem, cleanMeeting, isKind, isLocale, lastOpenedText, missingNames, useAllowedKinds } from './parts';
 import './messages.css';
@@ -217,6 +218,7 @@ function MessageCard({ data, message, personId }: { data: PersonMessage; message
 /** What was already opened for this person, newest first. */
 function History({ personId }: { personId: string }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const history = usePersonMessages(personId, true);
 
   const columns: Column<HistoryRow>[] = [
@@ -229,7 +231,7 @@ function History({ personId }: { personId: string }) {
       render: (row) => (
         <span className="messages-stack">
           {row.booking_ref ? <Ltr>{row.booking_ref}</Ltr> : null}
-          {row.departure_title ? <span className="bv-muted">{row.departure_title}</span> : null}
+          {row.departure_title ? <span className="bv-muted">{tripTitle(row)}</span> : null}
         </span>
       ),
     },

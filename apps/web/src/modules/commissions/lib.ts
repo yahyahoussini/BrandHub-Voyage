@@ -2,6 +2,7 @@
 // whose a commission is, and how a refusal is put into words.
 import { useCallback } from 'react';
 import { amountText, enumKey, errorText, formatPercent, isApiError, useI18n, type IconName, type Lang, type Tone, type Translate } from '@voyage/ui';
+import { tripTitleIn } from '../../core/tripTitle';
 import type { Direction, Entry, EntryStatus, Rule, SettlementStatus } from './data';
 
 export const ENTRY_TONE: Record<EntryStatus, Tone> = { pending: 'warn', earned: 'info', settled: 'ok', cancelled: 'neutral' };
@@ -34,9 +35,9 @@ export function ruleEarner(rule: Rule, t: Translate): string {
 }
 
 /** The files a rule looks at, in words. */
-export function ruleScope(rule: Rule, t: Translate): string {
+export function ruleScope(rule: Rule, t: Translate, lang: Lang): string {
   const parts: string[] = [];
-  if (rule.departure_code) parts.push(`${rule.departure_code}${rule.departure_title ? ` · ${rule.departure_title}` : ''}`);
+  if (rule.departure_code) parts.push(`${rule.departure_code}${rule.departure_title ? ` · ${tripTitleIn(lang, rule)}` : ''}`);
   if (rule.booking_kind) parts.push(t(enumKey('booking_kind', rule.booking_kind)));
   if (rule.line_kind) parts.push(t('commissions.rule.line_only', { kind: t(enumKey('booking_line_kind', rule.line_kind)) }));
   return parts.length > 0 ? parts.join(' · ') : t('commissions.rule.every_file');

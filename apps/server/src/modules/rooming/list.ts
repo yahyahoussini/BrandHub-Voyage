@@ -112,7 +112,7 @@ export function registerListRoutes(app: FastifyInstance): void {
       const sizes = [...new Set(rooms.map((r) => r.capacity))].sort((x, y) => x - y);
       return {
         plan: { id: plan.id, version: plan.version, status: plan.status, published_at: plan.published_at, sent_at: plan.sent_at, notes: plan.notes },
-        departure: { id: departure.id, code: departure.code, title: departure.title, departs_on: departure.departs_on, returns_on: departure.returns_on },
+        departure: { id: departure.id, code: departure.code, title: departure.title, title_ar: departure.title_ar, departs_on: departure.departs_on, returns_on: departure.returns_on },
         stay: { id: stay.id, seq: stay.seq, city: stay.city, hotel_id: stay.hotel_id, hotel_name: stay.hotel_name, check_in: stay.check_in, check_out: stay.check_out, nights: stay.nights, meal_plan: stay.meal_plan },
         rooms,
         totals: {

@@ -1,11 +1,12 @@
 // The devices a user works on while the internet is down. A device is one browser on one computer or phone, for one
 // user: it gets a short code that starts every provisional receipt number printed on it, and a random key the browser
 // needs to read what it keeps on the disk. Signing out revokes it, and the browser forgets everything it kept.
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Row } from '../../core/db';
 import { AppError, notFound, ruleViolation } from '../../core/errors';
+import { deviceKey } from '../../core/vault';
 import { type Ctx, route, zDateTime, zIdParams, zQueryBool } from '../../core/http';
 
 /** No 0/O, 1/I/L: a code is read off a paper receipt and typed into a search box. */
@@ -79,18 +80,20 @@ export function registerDeviceRoutes(app: FastifyInstance): void {
         await ctx.audit('offline_device.revoked', 'offline_device', old.id, `Appareil ${old.code} retiré (inutilisé)`, { code: old.code, automatic: true });
       }
 
+      // On the server's disk the key is itself sealed, with the server's data key.
+      const id = randomUUID();
+      const key = randomBytes(32);
       let device: Row | null = null;
       for (let attempt = 0; attempt < 20 && !device; attempt += 1) {
         device = await ctx.db.maybeOne(
-          `INSERT INTO offline_device (agency_id, user_id, code, label, data_key) VALUES ($1, $2, $3, $4, $5)
+          `INSERT INTO offline_device (id, agency_id, user_id, code, label, data_key) VALUES ($1, $2, $3, $4, $5, $6)
            ON CONFLICT (agency_id, code) DO NOTHING RETURNING id, code`,
-          [ctx.agencyId, ctx.userId, newCode(), body.label, randomBytes(32)],
+          [id, ctx.agencyId, ctx.userId, newCode(), body.label, deviceKey.seal(id, key)],
         );
       }
       if (!device) throw new AppError(503, 'no_device_code', 'No free device code was found. Try again.');
       await ctx.audit('offline_device.registered', 'offline_device', device.id, `Appareil ${device.code} — ${body.label}`, { code: device.code, label: body.label });
-      const key = await ctx.db.scalar<Buffer>('SELECT data_key FROM offline_device WHERE id = $1', [device.id]);
-      return { ...(await readDevice(ctx, device.id)), data_key: (key as Buffer).toString('base64') };
+      return { ...(await readDevice(ctx, device.id)), data_key: key.toString('base64') };
     },
   });
 
@@ -107,7 +110,7 @@ export function registerDeviceRoutes(app: FastifyInstance): void {
       if (!row || row.user_id !== ctx.userId) throw notFound('Device');
       if (row.revoked_at) throw new AppError(403, 'device_revoked', 'This device was revoked');
       await ctx.db.exec('UPDATE offline_device SET last_seen_at = $2 WHERE id = $1', [row.id, ctx.now]);
-      return { id: row.id, code: row.code, data_key: row.data_key.toString('base64') };
+      return { id: row.id, code: row.code, data_key: deviceKey.open(row.id, row.data_key).toString('base64') };
     },
   });
 

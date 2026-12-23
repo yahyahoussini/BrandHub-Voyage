@@ -6,6 +6,7 @@ import { AppLink, Badge, Button, Card, DateText, EmptyState, KpiTile, Money, Pag
 import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { useDashboard, type ComingDeparture, type Dashboard, type ExpiringOption, type InstrumentDue, type Papers, type TodoLine } from './data';
 import { PRIORITY_TONE, entityPath } from './lib';
 import { WorkItemActions } from './WorkItemActions';
@@ -223,6 +224,7 @@ function daysText(t: (key: string, vars?: Record<string, string | number>) => st
 
 function Departures({ items }: { items: ComingDeparture[] }) {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const navigate = useNavigate();
   const columns: Column<ComingDeparture>[] = [
     {
@@ -231,7 +233,7 @@ function Departures({ items }: { items: ComingDeparture[] }) {
       primary: true,
       render: (d) => (
         <>
-          <span dir="ltr">{d.code}</span> · {d.title}
+          <span dir="ltr">{d.code}</span> · {tripTitle(d)}
         </>
       ),
     },
@@ -293,6 +295,7 @@ function Options({ items, count }: { items: ExpiringOption[]; count: number }) {
 
 function PapersCard({ papers }: { papers: Papers }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const navigate = useNavigate();
   type Row = Papers['departures'][number];
   const columns: Column<Row>[] = [
@@ -302,7 +305,7 @@ function PapersCard({ papers }: { papers: Papers }) {
       primary: true,
       render: (d) => (
         <>
-          <span dir="ltr">{d.code}</span> · {d.title}
+          <span dir="ltr">{d.code}</span> · {tripTitle(d)}
         </>
       ),
     },

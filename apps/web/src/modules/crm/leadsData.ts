@@ -47,6 +47,7 @@ export interface Lead {
   assigned_to_name: string | null;
   departure_code: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
   departure_departs_on: string | null;
   booking_ref: string | null;
   last_activity_at: string | null;
@@ -197,6 +198,7 @@ export interface DepartureOption {
   id: string;
   code: string;
   title: string;
+  title_ar?: string | null;
   departs_on: string | null;
 }
 
@@ -211,6 +213,7 @@ export interface BookingOption {
   status: BookingStatus;
   customer_name: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
   total_minor: number;
   currency: string;
 }

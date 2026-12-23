@@ -5,6 +5,7 @@ import { SESSION_COOKIE, authenticate, cookieOptions, lockSession, login, logout
 import { withOwner, withTenant } from './db';
 import { AppError, badRequest } from './errors';
 import { assertSameSite, clientIp, route } from './http';
+import { newLaunch } from './launch';
 import { hashPassword, passwordProblem, verifyPassword } from './security';
 
 export function registerAuthRoutes(app: FastifyInstance): void {
@@ -12,9 +13,10 @@ export function registerAuthRoutes(app: FastifyInstance): void {
     assertSameSite(req);
     const body = z.object({ email: z.string().email().max(200), password: z.string().min(1).max(200) }).safeParse(req.body);
     if (!body.success) throw badRequest('Email and password are required');
-    const token = await login(body.data.email, body.data.password, clientIp(req), req.headers['user-agent']);
+    const launch = newLaunch(req);
+    const token = await login(body.data.email, body.data.password, clientIp(req), req.headers['user-agent'], launch?.hash ?? null);
     reply.setCookie(SESSION_COOKIE, token, cookieOptions());
-    return { ok: true };
+    return launch ? { ok: true, launch_key: launch.key } : { ok: true };
   });
 
   app.post('/auth/logout', async (req, reply) => {
@@ -37,8 +39,8 @@ export function registerAuthRoutes(app: FastifyInstance): void {
     assertSameSite(req);
     const body = z.object({ password: z.string().min(1).max(200) }).safeParse(req.body);
     if (!body.success) throw badRequest('The password is required');
-    await unlockSession(req, reply, body.data.password);
-    return { ok: true };
+    const key = await unlockSession(req, reply, body.data.password);
+    return key ? { ok: true, launch_key: key } : { ok: true };
   });
 
   // The browser says, at most once a minute, that someone is at the keyboard: reading a long page is not being away.

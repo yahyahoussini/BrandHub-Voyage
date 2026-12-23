@@ -6,6 +6,7 @@ import { Button, Card, EmptyState, Field, PageHeader, Pagination, QueryState, Se
 import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { usePerson } from './data';
 import { LeadForm } from './LeadForm';
 import { ColleagueSelect, LeadStatusPill, NextAction } from './leadParts';
@@ -24,6 +25,7 @@ const isSource = (value: string): value is LeadSource => (LEAD_SOURCES as readon
 
 export function LeadsPage() {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const { can, user } = useAuth();
   const navigate = useNavigate();
   const url = useListUrl(FILTERS);
@@ -77,7 +79,7 @@ export function LeadsPage() {
       header: t('crm.lead.interest'),
       render: (lead) => (
         <span className="crm-cell-stack">
-          <span>{lead.departure_title ?? (lead.interest_kind ? t(`crm.interest.${lead.interest_kind}`) : '—')}</span>
+          <span>{tripTitle(lead) || (lead.interest_kind ? t(`crm.interest.${lead.interest_kind}`) : '—')}</span>
           {lead.interest_detail ? <span className="bv-muted">{lead.interest_detail}</span> : null}
         </span>
       ),

@@ -13,6 +13,9 @@ export { MONTH_START, OPEN_STATUSES, PLATFORM_TZ, TODAY, coversToday, effectiveS
 
 type AnySchema = z.ZodTypeAny;
 
+/** What an action on an account needs: a signed-in administrator's request has it, and so has the shared back office's (os-bridge). */
+export type Acting = Pick<ConsoleCtx, 'db' | 'audit'>;
+
 /** SQL: a period's price brought to one month (a yearly plan is divided by twelve). `p` is the plan alias. */
 export const monthlyPrice = (s: string, p: string): string => `(CASE WHEN ${p}.billing_period = 'year' THEN round(${s}.price_minor / 12.0) ELSE ${s}.price_minor END)::bigint`;
 

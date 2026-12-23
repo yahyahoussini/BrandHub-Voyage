@@ -9,6 +9,7 @@ import { usePageTitle } from '../../../../core/title';
 import { useFeedbackForm, useSendFeedback, type FeedbackForm, type FeedbackSent, type FormState } from '../../data/public';
 import { fieldProblems, textOrNull, useSay } from '../../lib';
 import { RatingInput } from '../../parts/rating';
+import '../../quality.css';
 
 const COMMENT_MAX = 2000;
 const NAME_MAX = 80;

@@ -156,23 +156,22 @@ export function registerBusRoutes(app: FastifyInstance): void {
     method: 'GET', url: '/departures/:id/buses', permission: 'departures.read', params: zIdParams,
     handler: async (ctx, { params }) => {
       const departure = await loadDeparture(ctx, params.id);
-      const [stays, buses, seats, travellers, staff, lists] = await Promise.all([
-        listStays(ctx.db, departure.id),
-        listBuses(ctx.db, departure.id),
-        listSeats(ctx.db, departure.id),
-        listTravellers(ctx.db, departure.id),
-        listStaff(ctx.db, departure.id),
-        ctx.db.query(
-          `SELECT bl.id, bl.number, bl.issued_at, bl.bus_count, bl.traveller_count, u.full_name AS issued_by_name
-           FROM bus_list_document bl LEFT JOIN app_user u ON u.id = bl.issued_by
-           WHERE bl.departure_id = $1 ORDER BY bl.issued_at DESC, bl.number DESC`,
-          [departure.id],
-        ),
-      ]);
+      // One after the other: they share the transaction's one connection, which answers one query at a time.
+      const stays = await listStays(ctx.db, departure.id);
+      const buses = await listBuses(ctx.db, departure.id);
+      const seats = await listSeats(ctx.db, departure.id);
+      const travellers = await listTravellers(ctx.db, departure.id);
+      const staff = await listStaff(ctx.db, departure.id);
+      const lists = await ctx.db.query(
+        `SELECT bl.id, bl.number, bl.issued_at, bl.bus_count, bl.traveller_count, u.full_name AS issued_by_name
+         FROM bus_list_document bl LEFT JOIN app_user u ON u.id = bl.issued_by
+         WHERE bl.departure_id = $1 ORDER BY bl.issued_at DESC, bl.number DESC`,
+        [departure.id],
+      );
       const tiers = await ctx.db.query('SELECT id, name FROM departure_tier WHERE departure_id = $1', [departure.id]);
       const tierName = new Map(tiers.map((t) => [t.id, t.name]));
       return {
-        departure: { id: departure.id, code: departure.code, title: departure.title, kind: departure.kind, status: departure.status, departs_on: departure.departs_on, returns_on: departure.returns_on },
+        departure: { id: departure.id, code: departure.code, title: departure.title, title_ar: departure.title_ar, kind: departure.kind, status: departure.status, departs_on: departure.departs_on, returns_on: departure.returns_on },
         stays,
         buses: buses.map((b) => ({ ...b, passengers: seats.filter((s) => s.bus_id === b.id).map((s) => ({ traveller_id: s.traveller_id, seat_no: s.seat_no })) })),
         travellers: travellers.map((t) => ({

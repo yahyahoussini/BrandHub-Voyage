@@ -22,7 +22,7 @@ const TRANSITIONS: Record<IncidentStatus, IncidentStatus[]> = {
 // occurred_on and occurred_time are occurred_at read on the agency's clock: what the person who was there would say.
 const INCIDENT_SELECT = `
   SELECT i.*, to_char(i.occurred_at AT TIME ZONE a.timezone, 'YYYY-MM-DD') AS occurred_on,
-         to_char(i.occurred_at AT TIME ZONE a.timezone, 'HH24:MI') AS occurred_time, d.code AS departure_code, d.title AS departure_title, b.ref AS booking_ref, s.name AS supplier_name,
+         to_char(i.occurred_at AT TIME ZONE a.timezone, 'HH24:MI') AS occurred_time, d.code AS departure_code, d.title AS departure_title, d.title_ar AS departure_title_ar, b.ref AS booking_ref, s.name AS supplier_name,
          nullif(btrim(coalesce(tp.first_name, '') || ' ' || coalesce(tp.last_name, '')), '') AS traveller_name,
          ua.full_name AS assigned_to_name, ur.full_name AS reported_by_name
   FROM incident i

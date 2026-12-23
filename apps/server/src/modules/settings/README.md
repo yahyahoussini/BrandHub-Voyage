@@ -147,7 +147,7 @@ Other answers: 400 `validation` (bad field, unknown field, same role listed twic
 
 ## Journal actions written
 
-From core, about the session itself and shown in the same journal: `auth.locked` (`detail.reason`: `manual` or `idle`), `auth.unlocked`, `auth.unlock_failed` (`detail.failures`), `auth.lock_ended` (five wrong passwords at the lock: the session is closed).
+From core, about the session itself and shown in the same journal: `auth.locked` (`detail.reason`: `manual` or `idle`), `auth.unlocked`, `auth.reopened` (the application was closed and opened again, and the password typed), `auth.unlock_failed` (`detail.failures`), `auth.lock_ended` (five wrong passwords at the lock: the session is closed).
 
 `agency.updated`, `agency.settings_updated` (`detail.changed = { key: { from, to } }`), `branch.created`, `branch.updated`, `branch.deactivated`, `branch.activated`,
 `user.created`, `user.updated`, `user.email_changed` (`detail = { from, to }`), `user.deactivated`, `user.activated`, `user.password_reset`, `user.roles_replaced`, `user.sessions_revoked`,

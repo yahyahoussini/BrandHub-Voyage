@@ -7,6 +7,7 @@ import { isApiError, saveBlob } from '../../core/api';
 import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { downloadAttachment } from './data';
 import { ImportCheck } from './ImportCheck';
 import { ImportColumns } from './ImportColumns';
@@ -60,6 +61,7 @@ export function ImportPage() {
 
 function Loaded({ imp }: { imp: PersonImport }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const { can } = useAuth();
   const toast = useToast();
   const ask = useConfirm();
@@ -97,7 +99,7 @@ function Loaded({ imp }: { imp: PersonImport }) {
     }
   };
 
-  const subtitle = imp.departure ? t('crm.import.departure_for', { code: imp.departure.code, title: imp.departure.title }) : t(`crm.import.purpose.${imp.purpose}`);
+  const subtitle = imp.departure ? t('crm.import.departure_for', { code: imp.departure.code, title: tripTitle(imp.departure) }) : t(`crm.import.purpose.${imp.purpose}`);
 
   return (
     <>

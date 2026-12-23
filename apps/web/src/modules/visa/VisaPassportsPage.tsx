@@ -4,15 +4,17 @@
 import { useParams } from 'react-router-dom';
 import { Alert, Button, DateText, EmptyState, PageHeader, QueryState, isApiError, useI18n } from '@voyage/ui';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { useDepartureVisas } from './data';
 import { PassportsBoard } from './PassportsBoard';
 
 export function VisaPassportsPage() {
   const { departureId } = useParams();
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   // The departure's own facts come with its visa board: one request the visa page has usually made already.
   const board = useDepartureVisas(departureId);
-  usePageTitle(board.data ? `${t('visa.passports.title')} · ${board.data.departure.title}` : t('visa.passports.title'));
+  usePageTitle(board.data ? `${t('visa.passports.title')} · ${tripTitle(board.data.departure)}` : t('visa.passports.title'));
 
   return (
     <QueryState
@@ -33,7 +35,7 @@ export function VisaPassportsPage() {
       {({ departure }) => (
         <>
           <PageHeader
-            title={t('visa.passports.title_of', { title: departure.title })}
+            title={t('visa.passports.title_of', { title: tripTitle(departure) })}
             subtitle={
               <>
                 <span dir="ltr">{departure.code}</span> · <DateText value={departure.departs_on} /> → <DateText value={departure.returns_on} />

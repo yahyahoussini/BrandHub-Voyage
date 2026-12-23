@@ -165,7 +165,7 @@ export interface PreviewRequest {
 }
 
 export interface PricePreview {
-  departure: { id: string; code: string; title: string; status: DepartureStatus; departs_on: string; returns_on: string; currency: string };
+  departure: { id: string; code: string; title: string; title_ar?: string | null; status: DepartureStatus; departs_on: string; returns_on: string; currency: string };
   sellable: boolean;
   travellers: { index: number; pax_type: PaxType; occupancy: number; tier_id: string; tier_code: string; tier_name: string; price_minor: number | null; not_sold: boolean }[];
   extras: { departure_extra_id: string; name: string; per: string; quantity: number; unit_price_minor: number; total_minor: number }[];
@@ -429,6 +429,7 @@ export interface BookingListItem {
   customer_phone: string | null;
   departure_code: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
   sales_user_name: string | null;
   partner_name: string | null;
   pax_count: number;

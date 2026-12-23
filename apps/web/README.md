@@ -397,4 +397,4 @@ The page renders the kit's `<PrintPage agency={…} title="…">`, which brings 
 
 ## Installable app
 
-`public/manifest.webmanifest` and `public/sw.js` make the application installable. The service worker caches only the hashed build files under `/assets/`; pages and `/api` always go to the network, so no data is ever served from a cache.
+`public/manifest.webmanifest` and `public/sw.js` make the application installable. The service worker stores the build files (listed in `/build-files.json`, so that a page never opened before still opens offline). `/api` always goes to the network and no answer of the server is ever stored by it. For a few seconds after the reload button it holds the launch key, in memory only (`packages/ui/src/lib/launch.ts`).

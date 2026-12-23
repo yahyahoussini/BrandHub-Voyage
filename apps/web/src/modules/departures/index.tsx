@@ -1,10 +1,12 @@
 // Departures: the group trips of the agency (Umrah, organised tours) with their tiers, stays, flights, price grid,
 // extras, rooms and staff. Server module: apps/server/src/modules/departures.
-import { defineModule } from '../../core/module';
-import { DeparturesPage } from './DeparturesPage';
-import { DepartureFormPage } from './DepartureFormPage';
-import { DeparturePage } from './DeparturePage';
+import { defineModule, lazyPage } from '../../core/module';
 import { DEPARTURES_DICTIONARY } from './i18n';
+
+// Each page is a file of its own, fetched when it is first opened.
+const DeparturesPage = lazyPage(() => import('./DeparturesPage'), 'DeparturesPage');
+const DepartureFormPage = lazyPage(() => import('./DepartureFormPage'), 'DepartureFormPage');
+const DeparturePage = lazyPage(() => import('./DeparturePage'), 'DeparturePage');
 
 export default defineModule({
   id: 'departures',

@@ -173,7 +173,10 @@ async function run<T>(fn: (db: Db) => Promise<T>, agencyId: string | null, userI
       await client.query(`SELECT set_config('app.agency_id', $1, true), set_config('app.user_id', $2, true)`, [agencyId, userId ?? '']);
     }
     const result = await fn(new Db(client, agencyId));
-    await client.query('COMMIT');
+    // A rule looked at when the transaction ends (the lines of a receipt) refuses here.
+    await client.query('COMMIT').catch((err: unknown) => {
+      throw translatePgError(err);
+    });
     return result;
   } catch (err) {
     try {

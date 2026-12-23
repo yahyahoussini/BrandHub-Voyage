@@ -37,7 +37,7 @@ function valuesOf(lead: Lead | null, person: Person | null, userId: string, bran
     phone: lead?.phone ?? person?.phone ?? '',
     interest_kind: lead?.interest_kind ?? '',
     interest_detail: lead?.interest_detail ?? '',
-    departure: lead?.departure_id ? { id: lead.departure_id, code: lead.departure_code ?? '', title: lead.departure_title ?? '', departs_on: lead.departure_departs_on } : null,
+    departure: lead?.departure_id ? { id: lead.departure_id, code: lead.departure_code ?? '', title: lead.departure_title ?? '', title_ar: lead.departure_title_ar, departs_on: lead.departure_departs_on } : null,
     pax_count: lead?.pax_count ? String(lead.pax_count) : '',
     budget_minor: lead?.budget_minor ?? null,
     source: lead?.source ?? 'walk_in',

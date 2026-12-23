@@ -26,6 +26,7 @@ import {
 } from '@voyage/ui';
 import { useI18n } from '../../../core/i18n';
 import { usePageTitle } from '../../../core/title';
+import { useTripTitle } from '../../../core/tripTitle';
 import type { DepartureChoice } from '../data/common';
 import { PROFIT_GROUPS, useDeparturePnl, useProfitReport, type DeparturePnl, type ProfitGroup, type ProfitItem } from '../data/profit';
 import { yearEnd, yearStart } from '../lib';
@@ -194,9 +195,10 @@ function MarginRate({ bp }: { bp: number | null }) {
 
 function DeparturePnlDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const pnl = useDeparturePnl(id);
   return (
-    <Drawer open={id !== ''} onClose={onClose} title={pnl.data ? `${pnl.data.departure.code} · ${pnl.data.departure.title}` : t('finance.pnl.departure_title')} size="lg">
+    <Drawer open={id !== ''} onClose={onClose} title={pnl.data ? `${pnl.data.departure.code} · ${tripTitle(pnl.data.departure)}` : t('finance.pnl.departure_title')} size="lg">
       {id !== '' ? <QueryState query={pnl}>{(data) => <DeparturePnlView pnl={data} />}</QueryState> : null}
     </Drawer>
   );

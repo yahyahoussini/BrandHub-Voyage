@@ -3,6 +3,7 @@ import type { BookingStatus } from '@voyage/shared';
 import { Card, Checkbox, DateText, EmptyState, Money, QueryState, SearchInput, StatusPill, Table, enumKey, type Column, type Tone } from '@voyage/ui';
 import { useAuth } from '../../../core/auth';
 import { useI18n } from '../../../core/i18n';
+import { useTripTitle } from '../../../core/tripTitle';
 import { type BookingHit, useBookingSearch } from '../data/account';
 
 const BOOKING_TONE: Record<BookingStatus, Tone> = { quote: 'neutral', option: 'warn', confirmed: 'ok', completed: 'ok', cancelled: 'danger' };
@@ -17,6 +18,7 @@ export interface BookingPickerProps {
 /** Finds a file by its reference or its customer (name, phone, CIN). Reads the bookings module's list. */
 export function BookingPicker({ onPick, hint }: BookingPickerProps) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const { can } = useAuth();
   const mayRead = can('bookings.read');
   const [q, setQ] = useState('');
@@ -41,7 +43,7 @@ export function BookingPicker({ onPick, hint }: BookingPickerProps) {
         </>
       ),
     },
-    { key: 'trip', header: t('money.account.trip'), hideOnNarrow: true, render: (hit) => hit.departure_title ?? hit.destination_label ?? '—' },
+    { key: 'trip', header: t('money.account.trip'), hideOnNarrow: true, render: (hit) => (tripTitle(hit) || hit.destination_label) ?? '—' },
     { key: 'travel_start', header: t('money.account.travel_start'), hideOnNarrow: true, render: (hit) => <DateText value={hit.travel_start} /> },
     { key: 'status', header: t('common.status'), render: (hit) => <StatusPill tone={BOOKING_TONE[hit.status]}>{t(enumKey('booking_status', hit.status))}</StatusPill> },
     {

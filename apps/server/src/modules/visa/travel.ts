@@ -94,7 +94,7 @@ export function registerTravelRoutes(app: FastifyInstance): void {
         };
       });
       return {
-        departure: { id: departure.id, code: departure.code, title: departure.title, departs_on: departure.departs_on, returns_on: departure.returns_on, status: departure.status },
+        departure: { id: departure.id, code: departure.code, title: departure.title, title_ar: departure.title_ar, departs_on: departure.departs_on, returns_on: departure.returns_on, status: departure.status },
         today,
         items,
         total: items.length,

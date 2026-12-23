@@ -6,6 +6,7 @@ import { Alert, AppLink, Button, Card, DateText, DescriptionList, EmptyState, Mo
 import { isApiError } from '../../core/api';
 import { useAuth } from '../../core/auth';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import './bookings.css';
 import { useBookingFile } from './data';
 import { DocumentsPanel } from './file/DocumentsPanel';
@@ -72,6 +73,7 @@ export default function BookingPage() {
 
 function FileView() {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const { can } = useAuth();
   const { file, conflict, reload } = useFileWriter();
   const [params, setParams] = useSearchParams();
@@ -223,11 +225,11 @@ function FileView() {
         <span className="bookings-cellstack__main">
           {can('departures.read') ? (
             <AppLink to={`/departures/${file.departure.id}`}>
-              <span dir="ltr">{file.departure.code}</span> — {lang === 'ar' && file.departure.title_ar ? file.departure.title_ar : file.departure.title}
+              <span dir="ltr">{file.departure.code}</span> — {tripTitle(file.departure)}
             </AppLink>
           ) : (
             <>
-              <span dir="ltr">{file.departure.code}</span> — {lang === 'ar' && file.departure.title_ar ? file.departure.title_ar : file.departure.title}
+              <span dir="ltr">{file.departure.code}</span> — {tripTitle(file.departure)}
             </>
           )}
         </span>

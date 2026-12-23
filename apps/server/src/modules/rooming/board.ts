@@ -191,7 +191,7 @@ export async function buildBoard(db: Db, state: PlanState): Promise<Row> {
       inventory_override_by_name: names.get(state.plan.inventory_override_by) ?? null,
     },
     stay: stayView(state.stay),
-    departure: { id: state.departure.id, code: state.departure.code, title: state.departure.title, status: state.departure.status, departs_on: state.departure.departs_on, returns_on: state.departure.returns_on },
+    departure: { id: state.departure.id, code: state.departure.code, title: state.departure.title, title_ar: state.departure.title_ar, status: state.departure.status, departs_on: state.departure.departs_on, returns_on: state.departure.returns_on },
     editable: state.plan.status === 'draft' && state.departure.status !== 'completed' && state.departure.status !== 'cancelled',
     is_live: isLive(state.plan.status),
     rooms: roomViews(state, evaluation),

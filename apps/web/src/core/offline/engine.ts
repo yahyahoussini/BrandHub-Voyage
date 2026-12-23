@@ -11,7 +11,8 @@
 // What the device keeps belongs to one user of one agency, sealed with a key that only the server gives, and only to
 // that user while the device is not revoked. Signing out revokes the device and deletes all of it.
 import type { Me } from '../auth';
-import { importKey, isSealed, seal, unseal, type Sealed } from './crypto';
+import { importKey, isSealed, keyFromText, seal, sealedFromText, sealedToText, unseal, type Sealed } from './crypto';
+import { createLaunch, type Launch } from '@voyage/ui';
 import { QUEUE_KINDS, apiPath, cacheKey, isCached, isCachedQuestion, isSessionPath, queueKind, type QueueKind } from './rules';
 import { databaseName, defaultFactory, DB_PREFIX, type KeyValueStore, type StoreFactory } from './store';
 
@@ -88,8 +89,15 @@ export interface OfflineEngineOptions {
   network?: () => typeof fetch;
   factory?: StoreFactory;
   now?: () => number;
+  /** Where the secret that seals this window's session lives: the memory of the open pages (packages/ui launch.ts). */
+  launch?: Pick<Launch, 'seal' | 'recover'>;
 }
 
+/**
+ * What a reload without the connection needs to open the device's store again: whose it is, and its key. It stays in
+ * this window's storage, which browsers write to the disk, so it is sealed there with a secret that is only ever in
+ * the memory of the open pages: a copied disk holds the box and not what opens it.
+ */
 export const SESSION_KEY = 'bv-offline-session';
 /** Sent changes stay listed this long, so the person can see what became of them. */
 export const KEEP_SENT_DAYS = 14;
@@ -224,6 +232,7 @@ export class OfflineEngine {
   private readonly network: () => typeof fetch;
   private readonly factory: StoreFactory;
   private readonly now: () => number;
+  private readonly launch: Pick<Launch, 'seal' | 'recover'>;
 
   private db: KeyValueStore | null = null;
   private dbName: string | null = null;
@@ -251,6 +260,7 @@ export class OfflineEngine {
     this.network = options.network ?? (() => globalThis.fetch);
     this.factory = options.factory ?? defaultFactory();
     this.now = options.now ?? (() => Date.now());
+    this.launch = options.launch ?? createLaunch('voyage');
     this.snapshot = this.makeSnapshot();
     // One engine per page. A second one only appears when the page's code is loaded again without the page itself
     // (development reloads, the browser tests' page loads): the earlier one stops, as it would with its page.
@@ -904,7 +914,8 @@ export class OfflineEngine {
       this.dbName = name;
       this.key = key;
       this.device = device;
-      sessionStore()?.setItem(SESSION_KEY, JSON.stringify({ agencyId: me.agency.id, userId: me.user.id, key: keyText as string } satisfies SessionScope));
+      const scope = await seal(await keyFromText(this.launch.seal()), { agencyId: me.agency.id, userId: me.user.id, key: keyText as string } satisfies SessionScope);
+      if (generation === this.generation) sessionStore()?.setItem(SESSION_KEY, sealedToText(scope));
       await db.set('me', await seal(key, { me, clockOffset: this.clockOffset }));
       await this.loadItems();
       this.setOnline(true);
@@ -926,9 +937,11 @@ export class OfflineEngine {
   async resume(): Promise<Me | null> {
     const raw = sessionStore()?.getItem(SESSION_KEY);
     if (!raw) return null;
+    const secret = await this.launch.recover();
+    if (!secret) return null;
     const generation = ++this.generation;
     try {
-      const scope = JSON.parse(raw) as SessionScope;
+      const scope = await unseal<SessionScope>(await keyFromText(secret.seal), sealedFromText(raw));
       const name = databaseName(scope.agencyId, scope.userId);
       const db = await this.factory.open(name);
       const device = await db.get<DeviceInfo>('device');

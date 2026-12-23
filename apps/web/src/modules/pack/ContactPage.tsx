@@ -7,6 +7,7 @@ import { ApiError, Button, Card, EmptyState, Spinner, formatDate } from '@voyage
 import { BareLayout } from '../../core/BareLayout';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { usePublicContact, type PublicContact } from './data';
 import { telOf, useSay } from './lib';
 import './pack.css';
@@ -65,8 +66,9 @@ export function ContactPage() {
 
 function ContactContent({ data }: { data: PublicContact }) {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const { agency, departure } = data;
-  const title = departure ? (lang === 'ar' && departure.title_ar ? departure.title_ar : departure.title) : null;
+  const title = departure ? tripTitle(departure) : null;
 
   return (
     <div className="bv-stack pack-public">

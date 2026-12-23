@@ -102,6 +102,20 @@ describe('quick lock', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Journal' })).toBeTruthy();
   });
 
+  it('asks the password at each launch, on the page that was asked for, though nobody locked it', async () => {
+    server.launchLost = true;
+    const { user } = startApp(server, '/journal');
+    await waitFor(() => expect(lockBox()).not.toBeNull());
+    expectBlank();
+    // The box is there at once: this is a launch, not somebody hiding the screen.
+    expect(lockBox()?.getAttribute('data-shown')).toBe('true');
+    expect(screen.queryByText('Atlas Évasion')).toBeNull();
+    await user.type(screen.getByLabelText('Mot de passe'), `${PASSWORD}{Enter}`);
+    await shellIsUp();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Journal' })).toBeTruthy();
+    expect(server.callsTo('POST', '/auth/lock')).toHaveLength(0);
+  });
+
   it('closes the session after five wrong passwords', async () => {
     const { user } = startApp(server);
     await shellIsUp();

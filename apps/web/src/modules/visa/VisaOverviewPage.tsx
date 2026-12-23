@@ -8,6 +8,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { DEPARTURE_KINDS, VISA_STATUSES, type DepartureKind, type VisaStatus } from '@voyage/shared';
 import { Card, DateText, EmptyState, Field, PageHeader, Pagination, QueryState, SearchInput, Select, StatusPill, TabPanel, Table, Tabs, enumKey, formatDate, useDebounced, useI18n, type Column, type Lang } from '@voyage/ui';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { CaseDrawer } from './CaseDrawer';
 import { VISA_KINDS, useVisaCases, useVisaProgress, type ProgressRow, type VisaCase, type VisaKind } from './data';
 import { deadlineTone, travellerName } from './lib';
@@ -57,6 +58,7 @@ export function VisaOverviewPage() {
 // ── By departure ──
 function DeparturesTab() {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<DepartureKind | ''>('');
@@ -71,7 +73,7 @@ function DeparturesTab() {
       primary: true,
       render: ({ departure }) => (
         <span className="visa-person">
-          <span className="visa-person__name">{lang === 'ar' && departure.title_ar ? departure.title_ar : departure.title}</span>
+          <span className="visa-person__name">{tripTitle(departure)}</span>
           <span className="bv-muted">
             <span dir="ltr">{departure.code}</span> · {t(enumKey('departure_kind', departure.kind))} · {t(enumKey('departure_status', departure.status))}
           </span>
@@ -177,6 +179,7 @@ function DepartureProgress({ row }: { row: ProgressRow }) {
 // ── Every case ──
 function CasesTab() {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<VisaStatus | ''>('');
   const [kind, setKind] = useState<VisaKind | ''>('');
@@ -205,7 +208,7 @@ function CasesTab() {
       header: t('visa.col.trip'),
       render: (c) => (
         <span className="visa-cell">
-          {c.departure ? <span>{c.departure.title}</span> : <span className="bv-muted">{t('visa.no_departure')}</span>}
+          {c.departure ? <span>{tripTitle(c.departure)}</span> : <span className="bv-muted">{t('visa.no_departure')}</span>}
           {c.travel_start ? (
             <span className="bv-muted">
               <DateText value={c.travel_start} /> → <DateText value={c.travel_end} />

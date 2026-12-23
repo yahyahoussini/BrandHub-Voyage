@@ -108,6 +108,7 @@ export interface InvoiceSnapshot {
     travel_end: string | null;
     departure_code: string | null;
     departure_title: string | null;
+    departure_title_ar?: string | null;
     traveller_count: number;
   } | null;
   lines: SnapshotLine[];

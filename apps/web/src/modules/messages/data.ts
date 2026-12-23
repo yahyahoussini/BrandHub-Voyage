@@ -122,6 +122,7 @@ export interface HistoryRow {
   booking_ref: string | null;
   departure_id: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
 }
 
 export function usePersonMessages(personId: string | undefined, enabled: boolean) {

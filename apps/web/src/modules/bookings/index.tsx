@@ -1,10 +1,12 @@
 // The sales module: the screens agents sell from (creation, the file, the list) and the printable documents.
-import { defineModule } from '../../core/module';
+import { defineModule, lazyPage } from '../../core/module';
 import { dictionaries } from './i18n';
-import BookingDocumentPrint from './BookingDocumentPrint';
-import BookingPage from './BookingPage';
-import BookingsPage from './BookingsPage';
-import NewBookingPage from './NewBookingPage';
+
+// Each page is a file of its own, fetched when it is first opened.
+const BookingDocumentPrint = lazyPage(() => import('./BookingDocumentPrint'), 'default');
+const BookingPage = lazyPage(() => import('./BookingPage'), 'default');
+const BookingsPage = lazyPage(() => import('./BookingsPage'), 'default');
+const NewBookingPage = lazyPage(() => import('./NewBookingPage'), 'default');
 
 export default defineModule({
   id: 'bookings',

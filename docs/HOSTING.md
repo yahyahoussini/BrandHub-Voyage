@@ -43,6 +43,7 @@ Nothing was deployed, registered or bought for you. The tables say exactly what 
 | `\password voyage` typed by hand (step 5.3) | Replaced in the rehearsal by `ALTER ROLE voyage PASSWORD`, which does the same thing without asking |
 | Docker with real certificates, visitors from the internet, a reboot, the cron line of the nightly backup | Caddy in Docker made test certificates, as in the rehearsal without Docker. The only visitor was the build machine itself, which the containers saw as `172.18.0.1`: that Docker passes a real visitor's address on to Caddy is how Docker's usual installation on Linux works, not something that was watched. Check 6 of step 13 is your proof |
 | `docker compose ... up -d --build` in one line | The build machine reaches the internet through a filter with its own certificate, so the image was built by `docker build` from a copy of the Dockerfile with that certificate added to its two build stages, and `up -d` then started it. The stage that makes the final image was not changed |
+| Of what was added on 2026-12-23: a real encrypted volume (step 18), the command `voyage` on Windows and macOS (step 19), the shared back office over the internet (step 20) | See each step for what was rehearsed. The encrypted backup and its restore were run on the build machine from the release folder (same customers, identical file), without `sudo` and `voyage-cli`: do the restore drill of step 14.3 on your server before you rely on a backup |
 | A server reached over IPv6 | The build machine has none. The nginx files listen on IPv4 only, on purpose (step 3 adds no AAAA record) |
 | The screens in a browser, through the web server | Only the server's answers were checked, with `curl`. The screens themselves are covered by the project's automated tests, not by a person clicking through them on this installation |
 | Ubuntu 22.04 | Everything above was on 24.04 |
@@ -255,24 +256,29 @@ Where things are from now on:
    sudo chmod 600 /etc/voyage.env
    ```
 
-2. Make the one-time setup code for step 10 and keep it on screen:
+2. Make the one-time setup code for step 10 and the data key, and keep both on screen:
 
    ```
    openssl rand -hex 16
+   node /opt/voyage/app/server.js make-data-key
    ```
 
+   **Copy the data key into your password manager now.** Uploaded files, stored secrets and backups are encrypted
+   with it. If this server is lost and you have no copy, no backup can be opened by anyone, you included.
+
 3. Open the file (`sudo nano /etc/voyage.env`; save with Ctrl+O then Enter, leave with Ctrl+X) and change
-   exactly three lines:
+   exactly four lines:
 
    | Line | Put |
    |---|---|
    | `DATABASE_URL=` | replace `PUT-THE-DATABASE-PASSWORD-HERE` with the password of step 5.2 |
    | `CONSOLE_ALLOWED_IPS=` | replace `203.0.113.10` with your own IP address (step 1.3). Several addresses: separate them with commas, no spaces |
    | `CONSOLE_SETUP_CODE=` | the code of 7.2 |
+   | `DATA_KEY=` | the 64 characters of 7.2 (without `DATA_KEY=` twice). The program refuses to start without it |
 
    Leave every other line as it is. The file explains each one. No spaces around `=`, no quotes.
 
-4. Close the terminal window that showed the password and the code, or type `clear`.
+4. Close the terminal window that showed the password, the code and the key, or type `clear`.
 
 ## Step 8. First start
 
@@ -515,8 +521,9 @@ Do all of them. Each says what you must see.
 
 ## Step 14. Backups, and a restore drill
 
-One backup is two files in `/var/backups/voyage`: `voyage-db-DATE.dump` (the whole database) and
-`voyage-files-DATE.tar.gz` (the uploaded files). The script keeps 14 days and deletes older ones only after a
+One backup is two files in `/var/backups/voyage`: `voyage-db-DATE.dump.enc` (the whole database) and
+`voyage-files-DATE.tar.gz.enc` (the uploaded files), both encrypted with the `DATA_KEY` of `/etc/voyage.env` on
+their way to the disk. They open only with that key. The script keeps 14 days and deletes older ones only after a
 good backup.
 
 1. Switch the nightly backup on (02:30, server time) and run one now:
@@ -532,19 +539,19 @@ good backup.
    ```
 
    The log must end with `[backup] done: ...`. Until an agency uploads its first file the log says
-   `no uploaded-files folder yet` and there is only the `.dump` file: that is normal.
+   `no uploaded-files folder yet` and there is only the `.dump.enc` file: that is normal.
    `systemctl list-timers voyage-backup.timer` shows the next run; `systemctl --failed` lists a backup that failed.
 
 2. **These files sit on the same server. If the server is lost, they are lost with it.** Copy the newest pair
    somewhere else regularly (your computer, or a storage service you choose and open yourself):
 
    ```
-   sudo cp /var/backups/voyage/voyage-db-DATE.dump /var/backups/voyage/voyage-files-DATE.tar.gz ~/
-   sudo chown $USER ~/voyage-db-DATE.dump ~/voyage-files-DATE.tar.gz
+   sudo cp /var/backups/voyage/voyage-db-DATE.dump.enc /var/backups/voyage/voyage-files-DATE.tar.gz.enc ~/
+   sudo chown $USER ~/voyage-db-DATE.dump.enc ~/voyage-files-DATE.tar.gz.enc
    ```
 
    then, from your own computer: `scp 'YOUR-USER@SERVER-ADDRESS:~/voyage-*' .` and delete the two copies in
-   your home folder on the server. A backup holds everything the agencies entered: keep it as carefully as the server.
+   your home folder on the server. Whoever has the copy but not the key reads nothing: never keep the two in one place.
 
 3. **Restore drill** (do it once now, and again from time to time). It restores the newest dump into a second,
    empty database and never touches the live one. `pg_restore` and `psql` ask for the database password
@@ -553,7 +560,7 @@ good backup.
    ```
    LATEST=$(sudo ls -t /var/backups/voyage | grep '^voyage-db-' | head -1); echo $LATEST
    sudo -u postgres createdb -O voyage voyage_restore_test
-   sudo cat /var/backups/voyage/$LATEST | pg_restore -h 127.0.0.1 -U voyage -d voyage_restore_test --no-owner --exit-on-error
+   sudo cat /var/backups/voyage/$LATEST | sudo voyage-cli open-file - - | pg_restore -h 127.0.0.1 -U voyage -d voyage_restore_test --no-owner --exit-on-error
    psql -h 127.0.0.1 -U voyage -d voyage_restore_test -c "select count(*) as agencies from agency" -c "select count(*) as migrations from schema_migration"
    sudo -u postgres dropdb voyage_restore_test
    ```
@@ -562,15 +569,15 @@ good backup.
    in `VERSION`.
 
 4. **A real restore** (the server was lost, or the data was damaged). On a new server do steps 1 to 7 first
-   (same `/etc/voyage.env`), do **not** start the program, then:
+   (same `/etc/voyage.env`, **the same `DATA_KEY` above all**), do **not** start the program, then:
 
    ```
    sudo systemctl stop voyage
    sudo -u postgres dropdb --if-exists voyage
    sudo -u postgres createdb -O voyage voyage
-   sudo cat voyage-db-DATE.dump | pg_restore -h 127.0.0.1 -U voyage -d voyage --no-owner --exit-on-error
+   sudo cat voyage-db-DATE.dump.enc | sudo voyage-cli open-file - - | pg_restore -h 127.0.0.1 -U voyage -d voyage --no-owner --exit-on-error
    sudo mkdir -p /var/lib/voyage/files
-   sudo tar -xzf voyage-files-DATE.tar.gz -C /var/lib/voyage/files
+   sudo cat voyage-files-DATE.tar.gz.enc | sudo voyage-cli open-file - - | sudo tar -xz -C /var/lib/voyage/files
    sudo chown -R voyage:voyage /var/lib/voyage
    sudo systemctl enable --now voyage
    ```
@@ -670,6 +677,71 @@ Checked in the program's code for this release, not assumed:
 Accounts that are yours today: the VPS, the DNS of the two domains, and (path B) the e-mail address you give
 certbot. Nothing else is needed to run this release.
 
+## Step 18. The encrypted volume (recommended, best before the first real agency)
+
+What is already encrypted without this step: uploaded files, stored secrets, backups, and what a browser keeps for
+working offline. What is not: the rows of the database, because PostgreSQL must read them to search and add up. This
+step puts the database, the files, the backups and the settings file (which holds the data key) on one encrypted
+volume. A disk that is copied, seized or thrown away then shows nothing.
+
+**What it costs:** after every restart of the server the site stays down until you type the passphrase. The
+passphrase is written nowhere on the server. If you lose it, the data is lost.
+
+**What it does not do:** while the volume is open, someone who has broken into the running server can read its data.
+
+1. Take a backup and copy it off the server first (step 14).
+2. Install and create (20 is the size in GB: at least twice what you have, with room to grow):
+
+   ```
+   sudo apt install -y cryptsetup
+   sudo install -m 755 /opt/voyage/app/server-config/voyage-volume.sh /usr/local/sbin/voyage-volume
+   sudo voyage-volume create 20
+   ```
+
+3. Open the site, sign in, open a customer and a scan. Only then delete the clear copies left behind:
+
+   ```
+   sudo voyage-volume finish
+   ```
+
+4. After each restart: `sudo voyage-volume open`. To shut everything at once: `sudo voyage-volume close`.
+
+Rehearsed on the build machine on 2026-12-23 with stand-ins for `cryptsetup` and `systemctl`: moving the data,
+undoing after a failure, refusing to delete while the program does not answer, closing and opening. **Not tried: a
+real encrypted volume**, which the build machine cannot open. With Docker the volume script does not apply: use a
+server whose disk was encrypted when it was installed.
+
+## Step 19. The command `voyage` on a computer
+
+Opens the application in a window of its own from a terminal, and asks for the password each time. It needs Node 22 or
+newer and Chrome, Edge, Brave or Chromium. The file is `launcher/voyage.mjs` in the release (`deploy/launcher` in the
+repository). On each computer, once:
+
+```
+node voyage.mjs setup https://voyage.brandhub.ma
+```
+
+Then `voyage` opens it, and `voyage remove` takes the command and its browser profile away. Ctrl + Shift + L (Cmd +
+Shift + L on a Mac) empties the screen at once. Alt + Space and Cmd + Space do the same only where the system does not
+keep them for itself: Windows and macOS usually do. The command does not hide the program from somebody who examines
+the computer. What protects the data is the password and the encryption. Run on Linux with a stand-in browser; not
+tried on Windows or macOS.
+
+## Step 20. The one back office for HRI, Voyage and Mida
+
+Another BrandHub server can see your agencies as accounts, open one, bill it, suspend it and let it back in. It never
+receives their customers, bookings or money, and it can neither close an agency for good nor reset a password.
+
+1. Make a key: `openssl rand -hex 32`.
+2. Here, in `/etc/voyage.env`: `OS_BRIDGE_KEY=` the key, and `OS_BRIDGE_ALLOWED_IPS=` the other server's address when
+   it has a fixed one. Then `sudo systemctl restart voyage`. Take the web server file of this release too (step 9): it
+   lets `/os-api/` through.
+3. On the other server: `MIDA_BRIDGE_VOYAGE_URL=https://voyage.brandhubos.cloud` and `MIDA_BRIDGE_VOYAGE_KEY=` the key.
+
+Everything done through this door is in the platform journal under the name "BrandHub OS". To shut it, empty
+`OS_BRIDGE_KEY` and restart. As of 2026-12-23 the released other side lists, suspends and lets back in; opening
+and billing are written for its repository as a change that is not merged or tested yet. The contract is in `apps/server/src/modules/os-bridge/README.md`.
+
 ## Hosting with Docker instead (alternative to steps 4 to 9)
 
 For a host who prefers containers. It needs the repository on the server, Docker and its compose plugin.
@@ -693,7 +765,8 @@ docker compose --env-file voyage.docker.env logs app --tail 60
 ```
 
 In `voyage.docker.env`: a database password (`openssl rand -hex 24`), your IP address on **both** address
-lines, a setup code. `--profile tls` adds Caddy with certificates on ports 80 and 443; without it the program is
+lines, a setup code, and a data key (`DATA_KEY=`, made with `openssl rand -hex 32`; copy it into your password
+manager: without it nobody opens the files or the backups). `--profile tls` adds Caddy with certificates on ports 80 and 443; without it the program is
 on `127.0.0.1:8080` only and you put your own web server in front (the files in `../server-config` work as they
 are). The first start downloads the three images (about 1.1 GB) and builds the program: a few minutes. `ps`
 must show `app` and `db` as `healthy`; the log shows `[migrate] ... applied`, then `Server listening`.
@@ -714,7 +787,7 @@ docker compose --env-file voyage.docker.env exec app node server.js create-agenc
 docker compose --env-file voyage.docker.env exec -e SEED_DEMO_ALLOW=1 app node server.js seed-demo
 ```
 
-Steps 2, 3, 10 to 13, 16 and 17 apply, with the differences below.
+Steps 2, 3, 10 to 13, 16, 17, 19 and 20 apply, with the differences below.
 
 ### The back office rule, and when your address changes
 
@@ -740,8 +813,8 @@ containers saw as `172.18.0.1`; a visitor from outside was not tried.
 
 ### Backups and restore
 
-`backup.sh` in this folder makes the same two files as step 14 (`voyage-db-DATE.dump` and
-`voyage-files-DATE.tar.gz`) through the running containers, keeps 14 days and deletes older ones only after a
+`backup.sh` in this folder makes the same two encrypted files as step 14 (`voyage-db-DATE.dump.enc` and
+`voyage-files-DATE.tar.gz.enc`) through the running containers, keeps 14 days and deletes older ones only after a
 good backup. Once, then every night at 02:30:
 
 ```
@@ -757,14 +830,14 @@ nothing; the two counts must be your number of agencies and the number of migrat
 
 ```
 docker compose --env-file voyage.docker.env exec -T db createdb -U voyage voyage_restore_test
-docker compose --env-file voyage.docker.env exec -T db pg_restore -U voyage -d voyage_restore_test --no-owner --exit-on-error < /var/backups/voyage/voyage-db-DATE.dump
+docker compose --env-file voyage.docker.env run --rm -T --no-deps app node server.js open-file - - < /var/backups/voyage/voyage-db-DATE.dump.enc | docker compose --env-file voyage.docker.env exec -T db pg_restore -U voyage -d voyage_restore_test --no-owner --exit-on-error
 docker compose --env-file voyage.docker.env exec -T db psql -U voyage -d voyage_restore_test -c "select count(*) as agencies from agency" -c "select count(*) as migrations from schema_migration"
 docker compose --env-file voyage.docker.env exec -T db dropdb -U voyage voyage_restore_test
 ```
 
 **A real restore** (the server was lost, or the data was damaged). On a new server do "Start" up to `nano`
-(the same settings), do **not** start the program, and begin at the third line below (the line with `tar`
-builds the program's image first there: a few minutes). On the old server the
+(the same settings, **the same `DATA_KEY` above all**), do **not** start the program, and begin at the third line
+below (the first line with `open-file` builds the program's image first there: a few minutes). On the old server the
 first two lines stop everything and erase the database and the uploaded files that are there: only when you
 have decided to go back to the backup. Everything entered after that backup is gone.
 
@@ -773,8 +846,8 @@ docker compose --env-file voyage.docker.env --profile tls down
 docker volume rm voyage_voyage-db voyage_voyage-files
 docker compose --env-file voyage.docker.env up -d db
 docker compose --env-file voyage.docker.env exec -T db psql -U voyage -d voyage -c "CREATE ROLE voyage_tenant NOLOGIN" -c "GRANT voyage_tenant TO voyage"
-docker compose --env-file voyage.docker.env exec -T db pg_restore -U voyage -d voyage --no-owner --exit-on-error < voyage-db-DATE.dump
-docker compose --env-file voyage.docker.env run --rm -T --no-deps --entrypoint tar app -xzf - -C /data < voyage-files-DATE.tar.gz
+docker compose --env-file voyage.docker.env run --rm -T --no-deps app node server.js open-file - - < voyage-db-DATE.dump.enc | docker compose --env-file voyage.docker.env exec -T db pg_restore -U voyage -d voyage --no-owner --exit-on-error
+docker compose --env-file voyage.docker.env run --rm -T --no-deps app node server.js open-file - - < voyage-files-DATE.tar.gz.enc | docker compose --env-file voyage.docker.env run --rm -T --no-deps --entrypoint tar app -xzf - -C /data
 docker compose --env-file voyage.docker.env --profile tls up -d --build
 ```
 

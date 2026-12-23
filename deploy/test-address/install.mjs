@@ -713,6 +713,9 @@ function writeSettings(options, password, databasePort) {
   const example = readIfThere(path.join(APP_DIR, 'server-config', 'voyage.env.example'));
   if (example === null) throw new Stop(`${APP_DIR}/server-config/voyage.env.example is missing from the release.`);
   let text = example;
+  // Made here once and kept by every later run: files already encrypted with it must go on opening.
+  const dataKey = (readIfThere(ENV_FILE)?.match(/^DATA_KEY=([0-9a-f]{64})$/m) ?? [])[1] ?? crypto.randomBytes(32).toString('hex');
+  text = setLine(text, 'DATA_KEY', dataKey);
   text = setLine(text, 'PORT', String(options.port));
   text = setLine(text, 'DATABASE_URL', `postgres://voyage:${password}@127.0.0.1:${databasePort}/voyage`);
   text = setLine(text, 'AGENCY_HOST', options.domain);
@@ -722,7 +725,7 @@ function writeSettings(options, password, databasePort) {
   text = setLine(text, 'CONSOLE_SETUP_CODE', '');
   const header =
     `# Written by ${MADE_BY} on ${new Date().toISOString().slice(0, 10)} for the TEST address ${options.domain}.\n` +
-    '# Running the installer again rewrites this file (it keeps the database password).\n\n';
+    '# Running the installer again rewrites this file (it keeps the database password and the data key).\n\n';
   fs.writeFileSync(ENV_FILE, header + text, { mode: 0o600 });
   fs.chownSync(ENV_FILE, 0, 0);
   fs.chmodSync(ENV_FILE, 0o600);

@@ -223,7 +223,7 @@ Actions written: `agency.created`, `agency.updated`, `agency.activated`, `agency
 (target `agency_subscription`, `detail.agency_id`) · `plan.created`, `plan.updated`, `plan.deactivated`, `plan.deleted`
 (target `plan`) · `admin.created`, `admin.deactivated`, `admin.reactivated`, `admin.totp_reset`, `admin.password_reset`
 (target `platform_admin`) · from core: `admin.setup`, `admin.login`, `admin.totp_enabled`, `admin.password_changed`, and the quick lock: `admin.locked`
-(`detail.reason`: `manual` or `idle`), `admin.unlocked`, `admin.unlock_failed`, `admin.lock_ended` (`detail.failures`).
+(`detail.reason`: `manual` or `idle`), `admin.unlocked`, `admin.reopened`, `admin.unlock_failed`, `admin.lock_ended` (`detail.failures`).
 Updates carry `detail.changes: { field: { from, to } }`.
 
 Account actions also leave a line in the agency's own journal (`platform.account_created`, `…_updated`,

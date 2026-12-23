@@ -6,8 +6,8 @@
 // whole back office is replaced by a blank lock screen, in every tab of this browser.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ApiError, lockedWhenLastSeen, tellOtherTabs, type LockReason } from '@voyage/ui';
-import { api } from './api';
+import { ApiError, LAUNCH_HEADER, LAUNCH_NEW, lockedWhenLastSeen, tellOtherTabs, type LockReason } from '@voyage/ui';
+import { api, launch } from './api';
 
 /** The administrator as GET /console-api/auth/me answers it. */
 export interface SessionAdmin {
@@ -34,8 +34,11 @@ export type SessionState =
   /** No administrator exists yet: the first one is created with the setup code, when the server allows it. */
   | { status: 'setup'; setupEnabled: boolean }
   | { status: 'anonymous'; reason: AnonymousReason }
-  /** The session is locked: nothing of the back office is drawn until the password is typed again. */
-  | { status: 'locked' }
+  /**
+   * The session is locked: nothing of the back office is drawn until the password is typed again.
+   * launched: nobody locked it; the back office was closed and opened again, and each launch asks the password.
+   */
+  | { status: 'locked'; launched?: boolean }
   /**
    * mustChangePassword: the password was handed over by a colleague and has to be replaced before any work.
    * idleLockMinutes: the server's idle time; absent when the session is given by a test.
@@ -82,6 +85,24 @@ export function useSessionLockActions(): SessionLockActions | null {
 /** The lock word left in the browser's storage is taken back, so the next page loaded does not start on the lock. */
 function forgetLock(): void {
   if (lockedWhenLastSeen(LOCK_NAME)) tellOtherTabs(LOCK_NAME, 'unlocked');
+}
+
+/** What the server answers with a password when it was asked for a launch key (LAUNCH_NEW). */
+interface OpenedAnswer {
+  launch_key?: string;
+}
+
+/** GET /console-api/auth/me */
+interface MeAnswer {
+  admin: SessionAdmin;
+  idle_lock_minutes?: number;
+}
+
+const ASK_LAUNCH_KEY = { headers: { [LAUNCH_HEADER]: LAUNCH_NEW } };
+
+/** The session is open on the server, but this page does not hold the key of the launch it was opened in. */
+function needsLaunchKey(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'session_locked' && (error.details as { launch?: unknown } | null | undefined)?.launch === true;
 }
 
 function codeOf(error: unknown): string | null {
@@ -153,7 +174,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const load = useCallback(
     async (opened = false) => {
       try {
-        const { admin, idle_lock_minutes: idleLockMinutes } = await api.get<{ admin: SessionAdmin; idle_lock_minutes?: number }>('/auth/me');
+        const { admin, idle_lock_minutes: idleLockMinutes } = await api.get<MeAnswer>('/auth/me').catch(async (error: unknown) => {
+          // A reload, or a new tab beside an open one: the page before, or the other tab, still has the key.
+          if (!needsLaunchKey(error) || !(await launch.recover())?.key) throw error;
+          return api.get<MeAnswer>('/auth/me');
+        });
         if (stateRef.current.status === 'locked' && !opened) {
           // This browser shows the lock but the server answers: the word never reached it. The lock stays and the
           // server is told again. Only the password opens it.
@@ -166,9 +191,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (error instanceof ApiError && error.status === 401) {
           const was = stateRef.current.status;
           forgetLock();
+          launch.forget();
           await loadAnonymous(was === 'signed_in' || was === 'locked' ? 'expired' : 'none');
         } else if (error instanceof ApiError && error.code === 'session_locked') {
-          setState({ status: 'locked' });
+          const shown = stateRef.current;
+          const launched = needsLaunchKey(error) && shown.status !== 'locked';
+          // This browser shows the lock but the server holds the session as open: the word never reached it.
+          if (needsLaunchKey(error) && shown.status === 'locked' && !shown.launched) void sendLock('manual');
+          launch.forget();
+          setState((current) => (current.status === 'locked' ? current : { status: 'locked', launched }));
         } else if (stateRef.current.status === 'locked') {
           // The lock is up and the server did not say "open": the lock stays up.
         } else if (error instanceof ApiError && error.status === 404) {
@@ -190,6 +221,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     api.onUnauthorized = () => {
       if (stateRef.current.status !== 'signed_in' && stateRef.current.status !== 'locked') return;
       forgetLock();
+      launch.forget();
       setState({ status: 'anonymous', reason: 'expired' });
       queryClient.clear();
     };
@@ -198,18 +230,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (current.status !== 'signed_in') return;
       // The server locked the session (the idle time passed, or another browser tab asked): nothing loaded stays.
       if (error.code === 'session_locked') {
+        launch.forget();
         stateRef.current = { status: 'locked' };
         setState({ status: 'locked' });
         queryClient.clear();
-        tellOtherTabs(LOCK_NAME, 'locked');
+        // A tab that only missed the new key of this launch does not lock the one that has it.
+        if (!needsLaunchKey(error)) tellOtherTabs(LOCK_NAME, 'locked');
         return;
       }
       // A colleague reset this account while it was open: the same forced pages as right after signing in.
       if (error.code === 'password_change_required' && !current.mustChangePassword) setState({ ...current, mustChangePassword: true });
       if (error.code === 'totp_enrolment_required' && current.admin.totp_enabled) setState({ ...current, admin: { ...current.admin, totp_enabled: false } });
     };
+    const stopServing = launch.serve();
     void load();
     return () => {
+      stopServing();
       api.onUnauthorized = null;
       api.onError = null;
     };
@@ -217,7 +253,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (email: string, password: string, totp?: string) => {
-      await api.post('/auth/login', totp === undefined ? { email, password } : { email, password, totp });
+      const opened = await api.post<OpenedAnswer | undefined>('/auth/login', totp === undefined ? { email, password } : { email, password, totp }, ASK_LAUNCH_KEY);
+      launch.set(opened?.launch_key);
       forgetLock();
       queryClient.clear();
       await load(true);
@@ -232,6 +269,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // Even when the server cannot be reached, this browser must stop showing the back office.
     }
     forgetLock();
+    launch.forget();
     setState({ status: 'anonymous', reason: 'signed_out' });
     queryClient.clear();
   }, [queryClient]);
@@ -242,6 +280,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     (reason: LockReason = 'manual') => {
       if (stateRef.current.status !== 'signed_in') return;
       // First what the eye can see: the back office leaves the screen at once, here and in the other tabs.
+      launch.forget();
       stateRef.current = { status: 'locked' };
       setState({ status: 'locked' });
       queryClient.clear();
@@ -253,7 +292,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const unlock = useCallback(
     async (password: string) => {
-      await api.post('/auth/unlock', { password });
+      const opened = await api.post<OpenedAnswer | undefined>('/auth/unlock', { password }, ASK_LAUNCH_KEY);
+      launch.set(opened?.launch_key);
       tellOtherTabs(LOCK_NAME, 'unlocked');
       await load(true);
     },
@@ -262,6 +302,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const lockedElsewhere = useCallback(() => {
     if (stateRef.current.status !== 'signed_in') return;
+    launch.forget();
     stateRef.current = { status: 'locked' };
     setState({ status: 'locked' });
     queryClient.clear();

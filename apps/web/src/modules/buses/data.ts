@@ -9,6 +9,7 @@ export interface BusDeparture {
   id: string;
   code: string;
   title: string;
+  title_ar?: string | null;
   kind: string;
   status: string;
   departs_on: string;

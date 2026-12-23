@@ -128,32 +128,31 @@ export function registerFieldRoutes(app: FastifyInstance): void {
     method: 'GET', url: '/departures/:id/field', permission: 'departures.read', params: zIdParams,
     handler: async (ctx, { params }) => {
       const departure = await loadDeparture(ctx, params.id);
-      const [stays, groups, buses, travellers, rooms, rides, meetings, attendance, handovers, rollCalls, permits] = await Promise.all([
-        ctx.db.query(
-          `SELECT st.id, st.seq, st.city, to_char(st.check_in, 'YYYY-MM-DD') AS check_in, to_char(st.check_out, 'YYYY-MM-DD') AS check_out, h.name AS hotel_name
-           FROM departure_stay st LEFT JOIN hotel h ON h.id = st.hotel_id WHERE st.departure_id = $1 ORDER BY st.seq, st.check_in, st.id`,
-          [departure.id],
-        ),
-        ctx.db.query('SELECT id, name, name_ar FROM departure_group WHERE departure_id = $1 ORDER BY sort_order, lower(name), id', [departure.id]),
-        ctx.db.query(
-          `SELECT bu.id, bu.label, bu.label_ar, bu.stay_id, bu.capacity FROM departure_bus bu LEFT JOIN departure_stay st ON st.id = bu.stay_id
-           WHERE bu.departure_id = $1 ORDER BY st.seq NULLS FIRST, bu.sort_order, lower(bu.label), bu.id`,
-          [departure.id],
-        ),
-        listTravellers(ctx.db, departure.id),
-        listRooms(ctx.db, departure.id),
-        listRides(ctx.db, departure.id),
-        ctx.db.query(`${MEETING_SQL} WHERE m.departure_id = $1 ORDER BY m.meeting_date, m.meeting_time, m.created_at`, [departure.id]),
-        ctx.db.query(
-          `SELECT a.meeting_id, a.booking_traveller_id AS traveller_id, a.status, a.marked_at, u.full_name AS marked_by_name
-           FROM meeting_attendance a JOIN departure_meeting m ON m.id = a.meeting_id LEFT JOIN app_user u ON u.id = a.marked_by
-           WHERE m.departure_id = $1`,
-          [departure.id],
-        ),
-        ctx.db.query(`${HANDOVER_SQL} WHERE h.departure_id = $1 AND h.cancelled_at IS NULL ORDER BY h.handed_at, h.id`, [departure.id]),
-        ctx.db.query(`${ROLL_CALL_SUMMARY_SQL} WHERE rc.departure_id = $1 ORDER BY rc.started_at DESC, rc.id`, [departure.id]),
-        ctx.db.query(`${PERMIT_SQL} WHERE np.departure_id = $1 ORDER BY np.slot_date, np.slot_time, np.kind, np.id`, [departure.id]),
-      ]);
+      // One after the other: they share the transaction's one connection, which answers one query at a time.
+      const stays = await ctx.db.query(
+        `SELECT st.id, st.seq, st.city, to_char(st.check_in, 'YYYY-MM-DD') AS check_in, to_char(st.check_out, 'YYYY-MM-DD') AS check_out, h.name AS hotel_name
+         FROM departure_stay st LEFT JOIN hotel h ON h.id = st.hotel_id WHERE st.departure_id = $1 ORDER BY st.seq, st.check_in, st.id`,
+        [departure.id],
+      );
+      const groups = await ctx.db.query('SELECT id, name, name_ar FROM departure_group WHERE departure_id = $1 ORDER BY sort_order, lower(name), id', [departure.id]);
+      const buses = await ctx.db.query(
+        `SELECT bu.id, bu.label, bu.label_ar, bu.stay_id, bu.capacity FROM departure_bus bu LEFT JOIN departure_stay st ON st.id = bu.stay_id
+         WHERE bu.departure_id = $1 ORDER BY st.seq NULLS FIRST, bu.sort_order, lower(bu.label), bu.id`,
+        [departure.id],
+      );
+      const travellers = await listTravellers(ctx.db, departure.id);
+      const rooms = await listRooms(ctx.db, departure.id);
+      const rides = await listRides(ctx.db, departure.id);
+      const meetings = await ctx.db.query(`${MEETING_SQL} WHERE m.departure_id = $1 ORDER BY m.meeting_date, m.meeting_time, m.created_at`, [departure.id]);
+      const attendance = await ctx.db.query(
+        `SELECT a.meeting_id, a.booking_traveller_id AS traveller_id, a.status, a.marked_at, u.full_name AS marked_by_name
+         FROM meeting_attendance a JOIN departure_meeting m ON m.id = a.meeting_id LEFT JOIN app_user u ON u.id = a.marked_by
+         WHERE m.departure_id = $1`,
+        [departure.id],
+      );
+      const handovers = await ctx.db.query(`${HANDOVER_SQL} WHERE h.departure_id = $1 AND h.cancelled_at IS NULL ORDER BY h.handed_at, h.id`, [departure.id]);
+      const rollCalls = await ctx.db.query(`${ROLL_CALL_SUMMARY_SQL} WHERE rc.departure_id = $1 ORDER BY rc.started_at DESC, rc.id`, [departure.id]);
+      const permits = await ctx.db.query(`${PERMIT_SQL} WHERE np.departure_id = $1 ORDER BY np.slot_date, np.slot_time, np.kind, np.id`, [departure.id]);
       const passports = await listPassports(ctx.db, travellers.map((t) => t.person_id));
       const passportOf = new Map(passports.map((p) => [p.person_id, { holder: p.holder, last_action: p.last_action, last_at: p.last_at }]));
       return {

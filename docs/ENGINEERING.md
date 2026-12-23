@@ -192,11 +192,14 @@ A module is done when `npx tsc -p apps/server/tsconfig.json` is clean and its te
 | field | `/departures/:id/field`, `/departures/:id/meetings` (with `/:meetingId/attendance`), `/departures/:id/handovers` (with `/:handoverId/cancel`), `/departures/:id/roll-calls`, `/roll-calls/:id` (with `/marks`, `/close`), `/departures/:id/permits` |
 | quality | `/feedback-invitations`, `/feedback`, `/reviews`, `/incidents`, `/supplier-reviews`, and the public `/public/feedback/:token`, `/public/agencies/:slug/reviews` |
 | dashboard | `/dashboard`, `/work-items`, `/search`, `/reports/…` |
+| os-bridge (under `/os-api/v1`, only with `OS_BRIDGE_KEY`) | `/agencies`, `/plans`, `/subscriptions` for the shared back office |
 | console (under `/console-api`) | `/auth/…` (core), `/agencies`, `/plans`, `/subscriptions`, `/admins`, `/audit-log`, `/stats` |
 
 Each module documents its exact endpoints in `apps/server/src/modules/<name>/README.md` (method, address, permission, body, answer in one line each) so the screens can be built from it.
 
 ### The quick lock (core, both applications)
+
+A session opened with the header `X-Voyage-Launch: new` is tied to its launch: the sign-in answers `launch_key`, every later request carries it in the same header, and the cookie alone gets 423 `session_locked` with `details.launch = true` (`core/launch.ts`, `packages/ui/src/lib/launch.ts`). `POST /auth/unlock` with the same header gives a new key.
 
 A session can be locked: by its user (`POST /auth/lock`, body `{ reason: 'manual' | 'idle' }`) or by the server when the session was last seen longer ago than the agency's `idle_lock_minutes` plus 2 minutes (the back office: `CONSOLE_IDLE_LOCK_MINUTES`, 10). While it is locked, `authenticate()` refuses every request with **423 `session_locked`**; only `/auth/lock`, `/auth/unlock` and `/auth/logout` pass (`authenticate(req, { allowLocked: true })`). A module has nothing to do: the refusal happens before its handler. `POST /auth/unlock { password }` always checks the password, locked or not; a wrong one answers 400 `bad_credentials` with `details.tries_left`, the fifth ends the session (401 `session_ended`). `POST /auth/alive` says somebody is at the keyboard (the browser sends it at most once a minute); without it only real requests keep a session from the idle lock. The back office has the same three addresses under `/console-api/auth/`.
 

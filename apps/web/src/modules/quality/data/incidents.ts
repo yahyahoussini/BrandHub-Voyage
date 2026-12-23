@@ -30,6 +30,7 @@ export interface Incident {
   departure_id: string | null;
   departure_code: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
   booking_id: string | null;
   booking_ref: string | null;
   booking_traveller_id: string | null;

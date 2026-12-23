@@ -32,6 +32,7 @@ import {
 } from '@voyage/ui';
 import { useAuth } from '../../core/auth';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { CaseDrawer } from './CaseDrawer';
 import { useAutoVerify, useDepartureVisas, useDocumentsBoard, useSyncDeparture, type AutoHint, type Completeness, type DepartureVisas, type VisaCase } from './data';
 import { MOVE_ICON, deadlineTone, passportState, sharedMoves, travellerName, travellerNameAr, useSay } from './lib';
@@ -50,8 +51,9 @@ interface Papers {
 export function VisaDeparturePage() {
   const { departureId } = useParams();
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const board = useDepartureVisas(departureId);
-  usePageTitle(board.data ? `${t('visa.title')} · ${board.data.departure.title}` : t('visa.title'));
+  usePageTitle(board.data ? `${t('visa.title')} · ${tripTitle(board.data.departure)}` : t('visa.title'));
 
   return (
     <QueryState
@@ -76,6 +78,7 @@ export function VisaDeparturePage() {
 
 function Board({ data }: { data: DepartureVisas }) {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const { can, settings } = useAuth();
   const toast = useToast();
   const say = useSay();
@@ -247,7 +250,7 @@ function Board({ data }: { data: DepartureVisas }) {
   return (
     <>
       <PageHeader
-        title={departure.title}
+        title={tripTitle(departure)}
         subtitle={
           <>
             <span dir="ltr">{departure.code}</span> · <DateText value={departure.departs_on} /> → <DateText value={departure.returns_on} />

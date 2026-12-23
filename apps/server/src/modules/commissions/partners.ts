@@ -224,7 +224,7 @@ export function registerPartnerRoutes(app: FastifyInstance): void {
         `SELECT b.id AS booking_id, b.ref, b.kind, b.status, b.currency, b.travel_start, b.travel_end,
                 to_char((b.confirmed_at AT TIME ZONE a.timezone)::date, 'YYYY-MM-DD') AS confirmed_on,
                 nullif(trim(concat_ws(' ', c.first_name, c.last_name)), '') AS customer_name, c.phone AS customer_phone,
-                d.code AS departure_code, d.title AS departure_title,
+                d.code AS departure_code, d.title AS departure_title, d.title_ar AS departure_title_ar,
                 (SELECT count(*)::int FROM booking_traveller t WHERE t.booking_id = b.id AND t.status = 'active') AS pax,
                 b.total_minor, vb.paid_minor, vb.refunded_minor, vb.balance_minor,
                 coalesce(e.pending_minor, 0)::bigint AS commission_pending_minor,

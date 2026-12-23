@@ -1,6 +1,6 @@
 import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 const fromHere = (relative: string): string => fileURLToPath(new URL(relative, import.meta.url));
 
@@ -15,8 +15,28 @@ function vendorChunk(id: string): string | undefined {
   return 'vendor';
 }
 
+/** The three languages of every module: needed at once by the menu and the titles, but apart from the program itself. */
+function appChunk(id: string): string | undefined {
+  if (/\/apps\/web\/src\/modules\/[^/]+\/(i18n|texts)(\/|\.ts)/.test(id) || id.endsWith('/core/shell-dictionary.ts')) return 'texts';
+  return vendorChunk(id);
+}
+
+/** /build-files.json: every file of the build, which the service worker stores for the days without a connection. */
+function buildFileList(): Plugin {
+  return {
+    name: 'voyage-build-file-list',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const files = Object.keys(bundle)
+        .filter((file) => file.startsWith('assets/') && !file.endsWith('.map'))
+        .sort();
+      this.emitFile({ type: 'asset', fileName: 'build-files.json', source: JSON.stringify(files.map((file) => `/${file}`)) });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), buildFileList()],
   resolve: {
     // The two workspace packages are used from their sources: one build, one type system, no pre-build step.
     alias: [
@@ -40,6 +60,6 @@ export default defineConfig({
     assetsDir: 'assets',
     emptyOutDir: true,
     target: 'es2022',
-    rollupOptions: { output: { manualChunks: vendorChunk } },
+    rollupOptions: { output: { manualChunks: appChunk } },
   },
 });

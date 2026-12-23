@@ -3,7 +3,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { AGENCY_STATUSES } from '@voyage/shared';
-import type { ConsoleCtx } from '../../core/console';
 import type { Db, Row } from '../../core/db';
 import { badRequest, conflict, notFound, ruleViolation } from '../../core/errors';
 import { zId, zIdParams, zListQuery, zOptText } from '../../core/http';
@@ -12,6 +11,7 @@ import { hashPassword, temporaryPassword } from '../../core/security';
 import { createdThisMonth } from '../../domain/plan-limits';
 import { provisionAgency } from '../../domain/provision';
 import {
+  type Acting,
   AGENCY_COLUMNS,
   AGENCY_SUMMARY_COLUMNS,
   AUDIT_SELECT,
@@ -39,7 +39,7 @@ const DEFAULT_TRIAL_DAYS = 14;
 const zName = z.string().trim().min(1).max(200);
 const zLicence = z.enum(['ODV', 'DV']);
 
-const createBody = z.strictObject({
+export const agencyCreateBody = z.strictObject({
   slug: zSlug,
   legal_name: zName,
   trade_name: zName,
@@ -99,7 +99,7 @@ async function activeOwners(db: Db, agencyId: string): Promise<Row[]> {
   );
 }
 
-async function createAgency(ctx: ConsoleCtx, body: z.infer<typeof createBody>): Promise<Row> {
+export async function createAgency(ctx: Acting, body: z.infer<typeof agencyCreateBody>): Promise<Row> {
   if (await ctx.db.maybeOne('SELECT 1 FROM agency WHERE slug = $1', [body.slug])) throw conflict('This agency address is already taken', { field: 'slug' });
   if (await ctx.db.maybeOne('SELECT 1 FROM app_user WHERE email = $1', [body.owner_email])) throw conflict('This email already signs in to an agency', { field: 'owner_email' });
 
@@ -198,6 +198,37 @@ function usageLine(used: number, limit: number | null): { used: number; limit: n
   return { used, limit, over: limit !== null && used > limit };
 }
 
+export async function activateAgency(ctx: Acting, id: string): Promise<Row> {
+  const agency = await lockAgency(ctx.db, id);
+  if (agency.status !== 'trial') throw ruleViolation('bad_status', 'Only an agency on trial can be made active', { status: agency.status });
+  await ctx.db.exec(`UPDATE agency SET status = 'active' WHERE id = $1`, [id]);
+  await ctx.audit('agency.activated', 'agency', id, { previous_status: 'trial' });
+  await agencyJournal(ctx.db, id, 'platform.account_activated', 'Trial ended: account made active by BrandHub');
+  return agencySummary(ctx.db, id);
+}
+
+export async function suspendAgency(ctx: Acting, id: string, reason: string): Promise<Row> {
+  const agency = await lockAgency(ctx.db, id);
+  if (agency.status !== 'trial' && agency.status !== 'active') throw ruleViolation('bad_status', 'Only a trial or active agency can be suspended', { status: agency.status });
+  await ctx.db.exec(`UPDATE agency SET status = 'suspended', suspended_reason = $2 WHERE id = $1`, [id, reason]);
+  const sessionsRevoked = await revokeAgencySessions(ctx.db, id);
+  await ctx.audit('agency.suspended', 'agency', id, { reason: reason, previous_status: agency.status, sessions_revoked: sessionsRevoked });
+  await agencyJournal(ctx.db, id, 'platform.account_suspended', 'Account suspended by BrandHub');
+  return agencySummary(ctx.db, id);
+}
+
+export async function reactivateAgency(ctx: Acting, id: string, wanted?: 'trial' | 'active'): Promise<Row> {
+  const agency = await lockAgency(ctx.db, id);
+  if (agency.status !== 'suspended') throw ruleViolation('bad_status', 'Only a suspended agency can be reactivated', { status: agency.status });
+  // Back on trial only when its current period is a running trial; the administrator may say otherwise.
+  const current = await agencySummary(ctx.db, id);
+  const status = wanted ?? (current.subscription_status === 'trial' ? 'trial' : 'active');
+  await ctx.db.exec('UPDATE agency SET status = $2, suspended_reason = NULL WHERE id = $1', [id, status]);
+  await ctx.audit('agency.reactivated', 'agency', id, { status, suspended_reason: agency.suspended_reason });
+  await agencyJournal(ctx.db, id, 'platform.account_reactivated', 'Account reactivated by BrandHub');
+  return agencySummary(ctx.db, id);
+}
+
 export function registerAgencyRoutes(app: FastifyInstance): void {
   adminRoute(app, {
     method: 'GET',
@@ -233,7 +264,7 @@ export function registerAgencyRoutes(app: FastifyInstance): void {
   adminRoute(app, {
     method: 'POST',
     url: '/agencies',
-    body: createBody,
+    body: agencyCreateBody,
     handler: async (ctx, { body }) => createAgency(ctx, body),
   });
 
@@ -274,14 +305,7 @@ export function registerAgencyRoutes(app: FastifyInstance): void {
     method: 'POST',
     url: '/agencies/:id/activate',
     params: zIdParams,
-    handler: async (ctx, { params }) => {
-      const agency = await lockAgency(ctx.db, params.id);
-      if (agency.status !== 'trial') throw ruleViolation('bad_status', 'Only an agency on trial can be made active', { status: agency.status });
-      await ctx.db.exec(`UPDATE agency SET status = 'active' WHERE id = $1`, [params.id]);
-      await ctx.audit('agency.activated', 'agency', params.id, { previous_status: 'trial' });
-      await agencyJournal(ctx.db, params.id, 'platform.account_activated', 'Trial ended: account made active by BrandHub');
-      return agencySummary(ctx.db, params.id);
-    },
+    handler: async (ctx, { params }) => activateAgency(ctx, params.id),
   });
 
   adminRoute(app, {
@@ -289,15 +313,7 @@ export function registerAgencyRoutes(app: FastifyInstance): void {
     url: '/agencies/:id/suspend',
     params: zIdParams,
     body: z.strictObject({ reason: zReason }),
-    handler: async (ctx, { params, body }) => {
-      const agency = await lockAgency(ctx.db, params.id);
-      if (agency.status !== 'trial' && agency.status !== 'active') throw ruleViolation('bad_status', 'Only a trial or active agency can be suspended', { status: agency.status });
-      await ctx.db.exec(`UPDATE agency SET status = 'suspended', suspended_reason = $2 WHERE id = $1`, [params.id, body.reason]);
-      const sessionsRevoked = await revokeAgencySessions(ctx.db, params.id);
-      await ctx.audit('agency.suspended', 'agency', params.id, { reason: body.reason, previous_status: agency.status, sessions_revoked: sessionsRevoked });
-      await agencyJournal(ctx.db, params.id, 'platform.account_suspended', 'Account suspended by BrandHub');
-      return agencySummary(ctx.db, params.id);
-    },
+    handler: async (ctx, { params, body }) => suspendAgency(ctx, params.id, body.reason),
   });
 
   adminRoute(app, {
@@ -305,17 +321,7 @@ export function registerAgencyRoutes(app: FastifyInstance): void {
     url: '/agencies/:id/reactivate',
     params: zIdParams,
     body: z.strictObject({ status: z.enum(['trial', 'active']).optional() }),
-    handler: async (ctx, { params, body }) => {
-      const agency = await lockAgency(ctx.db, params.id);
-      if (agency.status !== 'suspended') throw ruleViolation('bad_status', 'Only a suspended agency can be reactivated', { status: agency.status });
-      // Back on trial only when its current period is a running trial; the administrator may say otherwise.
-      const current = await agencySummary(ctx.db, params.id);
-      const status = body.status ?? (current.subscription_status === 'trial' ? 'trial' : 'active');
-      await ctx.db.exec('UPDATE agency SET status = $2, suspended_reason = NULL WHERE id = $1', [params.id, status]);
-      await ctx.audit('agency.reactivated', 'agency', params.id, { status, suspended_reason: agency.suspended_reason });
-      await agencyJournal(ctx.db, params.id, 'platform.account_reactivated', 'Account reactivated by BrandHub');
-      return agencySummary(ctx.db, params.id);
-    },
+    handler: async (ctx, { params, body }) => reactivateAgency(ctx, params.id, body.status),
   });
 
   adminRoute(app, {

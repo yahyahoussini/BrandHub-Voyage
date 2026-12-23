@@ -2,6 +2,7 @@
 // and the share who would recommend the agency.
 import { AppLink, Card, KpiTile, QueryState, formatNumber, formatPercent } from '@voyage/ui';
 import { useI18n } from '../../../../core/i18n';
+import { useTripTitle } from '../../../../core/tripTitle';
 import { useFeedbackSummary, type FeedbackSummary } from '../../data/feedback';
 import { Rating } from '../../parts/rating';
 
@@ -15,13 +16,14 @@ export function DepartureSummary({ departureId }: { departureId: string }) {
 
 function SummaryView({ summary }: { summary: FeedbackSummary }) {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const most = Math.max(1, ...STEPS.map((step) => summary.rating_distribution[step] ?? 0));
   return (
     <Card
       title={
         <AppLink to={`/departures/${summary.departure_id}`}>
           <span dir="ltr">{summary.departure_code}</span>
-          {summary.departure_title ? ` · ${summary.departure_title}` : ''}
+          {summary.departure_title ? ` · ${tripTitle(summary)}` : ''}
         </AppLink>
       }
     >

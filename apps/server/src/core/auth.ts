@@ -5,6 +5,7 @@ import { type AgencySettings, type Locale, type Permission, isPermission, resolv
 import { loadConfig } from './config';
 import { withOwner } from './db';
 import { AppError, tooMany, unauthorized } from './errors';
+import { launchMissing, launchNeeded, newLaunch } from './launch';
 import { newToken, sha256, verifyPassword } from './security';
 
 export const SESSION_COOKIE = 'vsid';
@@ -31,6 +32,8 @@ export interface SessionInfo {
   branchIds: string[] | null;
   /** The session is locked: only the lock's own endpoints answer it (see authenticate). */
   locked: boolean;
+  /** The caller does not hold the key of the launch this session was opened in (core/launch.ts). */
+  relaunched: boolean;
 }
 
 export type LockReason = 'manual' | 'idle';
@@ -46,13 +49,13 @@ const SEEN_EVERY_SECONDS = 30;
 
 export const sessionLocked = () => new AppError(423, 'session_locked', 'This session is locked. Type your password to go on.');
 
+/** No age: the browser drops the cookie when it closes. The session itself ends on the server after SESSION_TTL_HOURS. */
 export function cookieOptions() {
-  const config = loadConfig();
-  return { httpOnly: true, sameSite: 'lax' as const, secure: config.cookieSecure, path: '/', maxAge: config.sessionTtlHours * 3600 };
+  return { httpOnly: true, sameSite: 'lax' as const, secure: loadConfig().cookieSecure, path: '/' };
 }
 
 const SESSION_SQL = `
-  SELECT s.id AS session_id, s.locked_at, extract(epoch FROM now() - s.last_seen_at)::float8 AS quiet_seconds,
+  SELECT s.id AS session_id, s.locked_at, s.launch_hash, extract(epoch FROM now() - s.last_seen_at)::float8 AS quiet_seconds,
          u.id AS user_id, u.email, u.full_name, u.phone, u.locale, u.branch_id, u.must_change_password,
          a.id AS agency_id, a.slug, a.trade_name, a.legal_name, a.status AS agency_status, a.default_currency, a.default_locale, a.timezone, a.settings,
          coalesce((SELECT array_agg(DISTINCT p) FROM user_role ur JOIN role r ON r.id = ur.role_id CROSS JOIN LATERAL unnest(r.permissions) AS p WHERE ur.user_id = u.id), '{}') AS permissions,
@@ -69,13 +72,18 @@ const SESSION_SQL = `
  *
  * A session nobody used for the agency's idle time locks here by itself: this is what closes a tab that was shut,
  * or a laptop that slept, where the browser's own idle watch could not run.
+ *
+ * A session tied to a launch answers only the launch that has its key: the cookie alone meets the password (423).
  */
 export async function authenticate(req: FastifyRequest, options: { allowLocked?: boolean } = {}): Promise<SessionInfo> {
   const token = req.cookies?.[SESSION_COOKIE];
   if (!token) throw unauthorized();
   const row = await withOwner(async (db) => {
     const found = await db.maybeOne(SESSION_SQL, [sha256(token)]);
-    if (!found || found.locked_at) return found;
+    if (!found) return found;
+    found.relaunched = launchMissing(req, found.launch_hash);
+    // Someone without the key is not someone at work: the idle time goes on running.
+    if (found.locked_at || found.relaunched) return found;
     const idleMinutes = resolveSettings(found.settings).idle_lock_minutes;
     if (idleMinutes > 0 && found.quiet_seconds > idleMinutes * 60 + IDLE_GRACE_SECONDS) {
       await db.exec(`UPDATE user_session SET locked_at = now(), lock_reason = 'idle', unlock_failures = 0 WHERE id = $1`, [found.session_id]);
@@ -91,6 +99,7 @@ export async function authenticate(req: FastifyRequest, options: { allowLocked?:
   });
   if (!row) throw unauthorized();
   if (row.locked_at && !options.allowLocked) throw sessionLocked();
+  if (row.relaunched && !options.allowLocked) throw launchNeeded();
   if (row.agency_status === 'suspended') throw new AppError(403, 'agency_suspended', 'This agency account is suspended. Contact BrandHub.');
   if (row.agency_status === 'closed') throw new AppError(403, 'agency_closed', 'This agency account is closed.');
   const permissions = new Set<Permission>((row.permissions as string[]).filter(isPermission));
@@ -113,6 +122,7 @@ export async function authenticate(req: FastifyRequest, options: { allowLocked?:
     permissions,
     branchIds: row.all_branches ? null : (row.branch_ids as string[]),
     locked: row.locked_at !== null,
+    relaunched: row.relaunched,
   };
 }
 
@@ -138,23 +148,30 @@ export async function lockSession(session: SessionInfo, reason: LockReason, ip: 
  * with the sign-in's own count: at UNLOCK_TRIES the session is ended (401 session_ended) and the next try is a full
  * sign-in. The password is asked even when the server does not hold the session as locked: a browser that could not
  * reach the server when it locked shows the lock all the same, and it must not open on any word.
+ * Returns the key of this launch when the caller asked for one; the key of the launch before stops working.
  */
-export async function unlockSession(req: FastifyRequest, reply: FastifyReply, password: string): Promise<void> {
+export async function unlockSession(req: FastifyRequest, reply: FastifyReply, password: string): Promise<string | null> {
   const session = await authenticate(req, { allowLocked: true });
   const ip = clientAddress(req);
   const user = await withOwner((db) => db.one('SELECT password_hash FROM app_user WHERE id = $1', [session.userId]));
   if (await verifyPassword(password, user.password_hash)) {
+    const launch = newLaunch(req);
     await withOwner(async (db) => {
-      await db.exec('UPDATE user_session SET locked_at = NULL, lock_reason = NULL, unlock_failures = 0, last_seen_at = now() WHERE id = $1', [session.sessionId]);
+      await db.exec('UPDATE user_session SET locked_at = NULL, lock_reason = NULL, unlock_failures = 0, last_seen_at = now(), launch_hash = coalesce($2, launch_hash) WHERE id = $1', [
+        session.sessionId,
+        launch?.hash ?? null,
+      ]);
+      const who = [session.agencyId, session.userId, ip];
       if (session.locked) {
-        await db.exec(`INSERT INTO audit_log (agency_id, user_id, action, entity_type, entity_id, summary, ip) VALUES ($1, $2, 'auth.unlocked', 'app_user', $2, 'Session unlocked', $3)`, [
-          session.agencyId,
-          session.userId,
-          ip,
-        ]);
+        await db.exec(`INSERT INTO audit_log (agency_id, user_id, action, entity_type, entity_id, summary, ip) VALUES ($1, $2, 'auth.unlocked', 'app_user', $2, 'Session unlocked', $3)`, who);
+      } else if (session.relaunched) {
+        await db.exec(
+          `INSERT INTO audit_log (agency_id, user_id, action, entity_type, entity_id, summary, ip) VALUES ($1, $2, 'auth.reopened', 'app_user', $2, 'Application opened again with the password', $3)`,
+          who,
+        );
       }
     });
-    return;
+    return launch?.key ?? null;
   }
   await recordAttempt('agency', session.user.email, ip, false);
   const failures = await withOwner(async (db) => {
@@ -199,8 +216,8 @@ export async function recordAttempt(scope: 'agency' | 'console', email: string, 
   await withOwner((db) => db.exec('INSERT INTO login_attempt (scope, email, ip, success) VALUES ($1, $2, $3, $4)', [scope, email, ip, success]));
 }
 
-/** Checks the password and opens a session. Returns the raw token to put in the cookie. */
-export async function login(email: string, password: string, ip: string, userAgent: string | undefined): Promise<string> {
+/** Checks the password and opens a session, tied to a launch when one is given. Returns the raw token to put in the cookie. */
+export async function login(email: string, password: string, ip: string, userAgent: string | undefined, launchHash: string | null = null): Promise<string> {
   const normalized = email.trim().toLowerCase();
   await assertNotThrottled('agency', normalized, ip);
   const user = await withOwner((db) =>
@@ -222,9 +239,9 @@ export async function login(email: string, password: string, ip: string, userAge
   const config = loadConfig();
   await withOwner(async (db) => {
     await db.exec(
-      `INSERT INTO user_session (agency_id, user_id, token_hash, ip, user_agent, expires_at)
-       VALUES ($1, $2, $3, $4, $5, now() + make_interval(hours => $6))`,
-      [user.agency_id, user.id, sha256(token), ip, (userAgent ?? '').slice(0, 300), config.sessionTtlHours],
+      `INSERT INTO user_session (agency_id, user_id, token_hash, ip, user_agent, expires_at, launch_hash)
+       VALUES ($1, $2, $3, $4, $5, now() + make_interval(hours => $6), $7)`,
+      [user.agency_id, user.id, sha256(token), ip, (userAgent ?? '').slice(0, 300), config.sessionTtlHours, launchHash],
     );
     await db.exec('UPDATE app_user SET last_login_at = now(), failed_logins = 0 WHERE id = $1', [user.id]);
     await db.exec(`INSERT INTO audit_log (agency_id, user_id, action, entity_type, entity_id, summary, ip) VALUES ($1, $2, 'auth.login', 'app_user', $2, 'Signed in', $3)`, [user.agency_id, user.id, ip]);

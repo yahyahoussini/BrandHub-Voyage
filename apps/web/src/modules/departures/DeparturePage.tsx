@@ -7,6 +7,7 @@ import { Alert, Button, DateText, Menu, PageHeader, QueryState, Skeleton, Status
 import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { useDeparture, type DepartureDetail } from './data';
 import { NEXT_STATUS, STATUS_ICON, STATUS_TONE, isLocked } from './lib';
 import { DeleteDialog, DuplicateDialog, RescheduleDialog, StatusDialog } from './dialogs';
@@ -37,13 +38,14 @@ type Dialog = { kind: 'status'; to: DepartureStatus } | { kind: 'duplicate' } | 
 
 function Loaded({ departure }: { departure: DepartureDetail }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const { can } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [dialog, setDialog] = useState<Dialog>(null);
   const requested = params.get('tab');
   const tab: DepartureTab = isTab(requested) ? requested : 'overview';
-  usePageTitle(`${departure.code} · ${departure.title}`);
+  usePageTitle(`${departure.code} · ${tripTitle(departure)}`);
 
   const mayWrite = can('departures.write');
   const editable = mayWrite && !isLocked(departure.status);
@@ -93,7 +95,7 @@ function Loaded({ departure }: { departure: DepartureDetail }) {
   return (
     <>
       <PageHeader
-        title={departure.title}
+        title={tripTitle(departure)}
         subtitle={
           <>
             <span dir="ltr">{departure.code}</span> · {t(enumKey('departure_kind', departure.kind))} · <DateText value={departure.departs_on} /> → <DateText value={departure.returns_on} /> ·{' '}

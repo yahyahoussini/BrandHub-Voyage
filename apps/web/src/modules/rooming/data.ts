@@ -10,6 +10,7 @@ export interface RoomingDeparture {
   id: string;
   code: string;
   title: string;
+  title_ar?: string | null;
   status: string;
   departs_on: string;
   returns_on: string;
@@ -257,7 +258,7 @@ export interface ListOccupant {
 
 export interface RoomingList {
   plan: { id: string; version: number; status: RoomingPlanStatus; published_at: string | null; sent_at: string | null; notes: string | null };
-  departure: { id: string; code: string; title: string; departs_on: string; returns_on: string };
+  departure: { id: string; code: string; title: string; title_ar?: string | null; departs_on: string; returns_on: string };
   stay: { id: string; seq: number; city: string; hotel_id: string | null; hotel_name: string | null; check_in: string; check_out: string; nights: number; meal_plan: MealPlan | null };
   rooms: Array<{ room_id: string; label: string; hotel_room_no: string | null; floor: string | null; capacity: number; gender_tag: RoomGenderTag | null; notes: string | null; occupants: ListOccupant[] }>;
   totals: { rooms: number; travellers: number; beds_used: number; men: number; women: number; by_size: Array<{ capacity: number; rooms: number }> };

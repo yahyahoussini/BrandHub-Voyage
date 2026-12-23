@@ -9,7 +9,7 @@ import { withOwner } from './core/db';
 import { notFound } from './core/errors';
 import { installErrorHandler } from './core/http';
 import { installStatic } from './core/static';
-import { consoleModule, modules } from './modules';
+import { consoleModule, modules, osBridgeModule } from './modules';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const config = loadConfig();
@@ -80,6 +80,9 @@ export async function buildApp(): Promise<FastifyInstance> {
     },
     { prefix: '/console-api' },
   );
+
+  // The one back office for every BrandHub product, server to server. Without its key this address does not exist.
+  if (config.osBridgeKey) await app.register(osBridgeModule, { prefix: '/os-api/v1' });
 
   installStatic(app);
   return app;

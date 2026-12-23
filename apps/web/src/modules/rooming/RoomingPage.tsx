@@ -29,6 +29,7 @@ import type { RoomingPlanStatus } from '@voyage/shared';
 import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { BoardView } from './BoardView';
 import { downloadCsv, useBoard, useCreatePlan, useDeletePlan, useOverview, usePlanAction, useSync, type Board, type InventoryLine, type Overview, type PlanAction, type PlanSummary, type StaySummary } from './data';
 import { NewPlanDialog, type CopySource } from './dialogs';
@@ -62,6 +63,7 @@ export function RoomingPage() {
 
 function RoomingOfDeparture({ overview }: { overview: Overview }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const [params, setParams] = useSearchParams();
   const { departure, stays } = overview;
   const chosen = stays.find((s) => s.stay.id === params.get('stay')) ?? stays[0];
@@ -73,7 +75,7 @@ function RoomingOfDeparture({ overview }: { overview: Overview }) {
         title={t('rooming.title_of', { code: departure.code })}
         subtitle={
           <>
-            {departure.title} · <DateText value={departure.departs_on} /> → <DateText value={departure.returns_on} />
+            {tripTitle(departure)} · <DateText value={departure.departs_on} /> → <DateText value={departure.returns_on} />
           </>
         }
         back={{ to: `/departures/${departure.id}`, label: departure.code }}

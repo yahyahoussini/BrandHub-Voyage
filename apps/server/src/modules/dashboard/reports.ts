@@ -235,7 +235,7 @@ export function registerReportRoutes(app: FastifyInstance): void {
         where += ` AND d.kind = $${params.length}`;
       }
       const rows = await ctx.db.query(
-        `SELECT d.id AS departure_id, d.code, d.title, d.kind, d.status, d.branch_id, br.name AS branch_name, d.departs_on, d.returns_on, d.capacity,
+        `SELECT d.id AS departure_id, d.code, d.title, d.title_ar, d.kind, d.status, d.branch_id, br.name AS branch_name, d.departs_on, d.returns_on, d.capacity,
                 v.pax_confirmed, v.pax_option, v.pax_quote, v.beds_confirmed, coalesce(h.beds, 0)::int AS beds_option_held
          FROM departure d
          JOIN v_departure_summary v ON v.departure_id = d.id

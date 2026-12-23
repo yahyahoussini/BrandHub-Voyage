@@ -1,12 +1,14 @@
 // The catalogue screens: what the agency buys and resells — suppliers and their contracts, hotels, and the price list of
 // single services. Server side: apps/server/src/modules/catalogue (contract scans go through the files module).
-import { defineModule } from '../../core/module';
-import { ContractsPage } from './ContractsPage';
-import { HotelsPage } from './HotelsPage';
+import { defineModule, lazyPage } from '../../core/module';
 import { ar, en, fr } from './i18n';
-import { ServicesPage } from './ServicesPage';
-import { SupplierPage } from './SupplierPage';
-import { SuppliersPage } from './SuppliersPage';
+
+// Each page is a file of its own, fetched when it is first opened.
+const ContractsPage = lazyPage(() => import('./ContractsPage'), 'ContractsPage');
+const HotelsPage = lazyPage(() => import('./HotelsPage'), 'HotelsPage');
+const ServicesPage = lazyPage(() => import('./ServicesPage'), 'ServicesPage');
+const SupplierPage = lazyPage(() => import('./SupplierPage'), 'SupplierPage');
+const SuppliersPage = lazyPage(() => import('./SuppliersPage'), 'SuppliersPage');
 
 export default defineModule({
   id: 'catalogue',

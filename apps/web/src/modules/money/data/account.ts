@@ -184,6 +184,7 @@ export interface BookingHit {
   customer_phone: string | null;
   departure_code: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
   paid_minor: number;
   balance_minor: number;
 }

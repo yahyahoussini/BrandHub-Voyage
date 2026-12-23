@@ -6,6 +6,7 @@ import { Alert, Button, DateText, PrintPage, QueryState, enumKey, saveBlob, useT
 import { api } from '../../core/api';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { downloadCsv, useAgencyIdentity, useRoomingList, type AgencyIdentity, type RoomingList } from './data';
 import { roomingErrorText } from './words';
 import './rooming.css';
@@ -41,6 +42,7 @@ export function RoomingPrintPage() {
 
 function RoomingListDocument({ list, agency }: { list: RoomingList; agency: AgencyIdentity }) {
   const { t, has } = useI18n();
+  const tripTitle = useTripTitle();
   const toast = useToast();
   const { plan, stay, departure, rooms, totals } = list;
   const official = plan.status !== 'draft' && plan.status !== 'superseded';
@@ -68,7 +70,7 @@ function RoomingListDocument({ list, agency }: { list: RoomingList; agency: Agen
             {stay.meal_plan ? ` · ${t(enumKey('meal_plan', stay.meal_plan))}` : ''}
           </p>
           <p>
-            {departure.title} · {t(enumKey('rooming_plan_status', plan.status))}
+            {tripTitle(departure)} · {t(enumKey('rooming_plan_status', plan.status))}
             {plan.published_at ? (
               <>
                 {' '}

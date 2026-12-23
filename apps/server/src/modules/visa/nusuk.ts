@@ -101,7 +101,7 @@ export function registerNusukRoutes(app: FastifyInstance): void {
         ]));
       }
       return {
-        departure: { id: departure.id, code: departure.code, title: departure.title, kind: departure.kind, departs_on: departure.departs_on, returns_on: departure.returns_on },
+        departure: { id: departure.id, code: departure.code, title: departure.title, title_ar: departure.title_ar, kind: departure.kind, departs_on: departure.departs_on, returns_on: departure.returns_on },
         items: lines,
         totals: { travellers: lines.length, complete: lines.filter((l) => l.missing.length === 0).length, incomplete: lines.filter((l) => l.missing.length > 0).length },
       };

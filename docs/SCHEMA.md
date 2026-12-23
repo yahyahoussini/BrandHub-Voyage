@@ -3,7 +3,7 @@
 <!-- Written by `npm run schema-doc` from the database itself. Do not edit by hand: change a migration, or the
      descriptions in apps/server/src/tools/schema-doc.ts, then run the command again. -->
 
-PostgreSQL 16. 92 tables in 10 areas, 4 views, 35 migration files (the last one: `0280_offline.sql`).
+PostgreSQL 16. 93 tables in 10 areas, 4 views, 37 migration files (the last one: `0300_launch_and_keys.sql`).
 This file is written by a command from the database itself, so it says what the schema is, not what it was meant to be.
 Why the schema has this shape (how agencies work in Morocco, what was left out on purpose) is in
 [build/SCHEMA-AND-DECISIONS.md](build/SCHEMA-AND-DECISIONS.md); the decisions are in [DECISIONS.md](DECISIONS.md).
@@ -39,7 +39,7 @@ Then run `npm run schema-doc` and commit this file with the migration: a test fa
 
 | Area | Tables | What it settles |
 |---|---|---|
-| [Platform and identity](#platform-and-identity) (20) | plan, agency, agency\_subscription, platform\_admin, platform\_session, platform\_audit\_log, login\_attempt, branch, app\_user, role, user\_role, user\_session, audit\_log, idempotency\_key, outbox\_event, sequence\_counter, attachment, message\_log, work\_item, offline\_device | Who is who, who may do what, what happened, numbering without gaps. |
+| [Platform and identity](#platform-and-identity) (21) | plan, agency, agency\_subscription, platform\_admin, platform\_session, platform\_audit\_log, data\_key\_check, login\_attempt, branch, app\_user, role, user\_role, user\_session, audit\_log, idempotency\_key, outbox\_event, sequence\_counter, attachment, message\_log, work\_item, offline\_device | Who is who, who may do what, what happened, numbering without gaps. |
 | [Customers](#customers) (8) | person, person\_document, person\_relation, organisation, person\_import, import\_mapping, lead, lead\_activity | One record per person, with documents and family. |
 | [Catalogue](#catalogue) (4) | supplier, supplier\_contract, hotel, service\_catalog | Who the agency buys from, including the Saudi Umrah company. |
 | [Departures](#departures) (21) | departure, departure\_tier, departure\_stay, departure\_flight, departure\_price, departure\_extra, departure\_room\_inventory, departure\_cost, departure\_staff, departure\_group, departure\_day, pack\_document, departure\_bus, bus\_seat, bus\_list\_document, departure\_meeting, meeting\_attendance, field\_handover, roll\_call, roll\_call\_entry, nusuk\_permit | The product: dates, hotels, flights, price grid, rooms held, costs. |
@@ -173,7 +173,7 @@ Also enforced by the database:
 
 ### platform_session
 
-A back-office administrator's signed-in session. Only a hash of the cookie is stored.
+A back-office administrator's signed-in session. Only a hash of the cookie, and of the key of its launch, is stored.
 
 No agency wall. The agency side has no access: only the back office and the server itself use this table.
 
@@ -192,6 +192,7 @@ No agency wall. The agency side has no access: only the back office and the serv
 | `locked_at` | timestamp with time zone |  |  |  |
 | `lock_reason` | text |  |  | one of: manual, idle |
 | `unlock_failures` | smallint | yes | `0` |  |
+| `launch_hash` | text |  |  |  |
 
 Also enforced by the database:
 
@@ -213,6 +214,18 @@ No agency wall. The agency side has no access: only the back office and the serv
 | `target_id` | uuid |  |  |  |
 | `detail` | jsonb | yes | `'{}'::jsonb` |  |
 | `ip` | text |  |  |  |
+
+### data_key_check
+
+Which data keys the uploaded files and the stored secrets were sealed with: a sample per key, never the key, so that a server started with the wrong one refuses to run.
+
+No agency wall. The agency side has no access: only the back office and the server itself use this table.
+
+| Column | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `key_id` | text | yes |  | primary key |
+| `sample` | bytea | yes |  |  |
+| `created_at` | timestamp with time zone | yes | `now()` |  |
 
 ### login_attempt
 
@@ -326,7 +339,7 @@ Also enforced by the database:
 
 ### user_session
 
-An agency user's signed-in session. Only a hash of the cookie is stored.
+An agency user's signed-in session. Only a hash of the cookie, and of the key of its launch, is stored.
 
 Agency wall: yes. The agency side may read, add, change and delete rows.
 
@@ -345,6 +358,7 @@ Agency wall: yes. The agency side may read, add, change and delete rows.
 | `locked_at` | timestamp with time zone |  |  |  |
 | `lock_reason` | text |  |  | one of: manual, idle |
 | `unlock_failures` | smallint | yes | `0` |  |
+| `launch_hash` | text |  |  |  |
 
 Also enforced by the database:
 
@@ -528,7 +542,7 @@ Also enforced by the database:
 
 - rule: `((length(label) >= 1) AND (length(label) <= 120))`
 - rule: `(code ~ '^[A-HJ-NP-Z2-9]{5}$')`
-- rule: `(length(data_key) = 32)`
+- rule: `(length(data_key) = ANY (ARRAY[32, 68]))`
 - rule: `(length(revoke_reason) <= 300)`
 - unique: (`agency_id`, `code`)
 
@@ -2144,6 +2158,7 @@ Agency wall: yes. The agency side may read, add and change rows, never delete th
 Also enforced by the database:
 
 - rule: `(amount_minor > 0)`
+- `TRIGGER DEFERRABLE INITIALLY DEFERRED`
 
 ### refund
 

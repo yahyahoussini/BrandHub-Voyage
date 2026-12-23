@@ -139,6 +139,7 @@ describe('dashboard', () => {
           departure_id: dep.departure.id,
           code: dep.departure.code,
           title: 'Omra test',
+          title_ar: null,
           departs_on: agencyDay(20),
           documents_deadline: null,
           visa_deadline: agencyDay(5),

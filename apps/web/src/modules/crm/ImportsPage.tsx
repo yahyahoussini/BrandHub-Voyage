@@ -8,6 +8,7 @@ import { api } from '../../core/api';
 import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { IMPORT_ACCEPT, MAX_IMPORT_BYTES, useImports, useUploadImport, type ImportListItem, type ImportStatus } from './importData';
 import { ImportStatusPill, uploadRefusal } from './importParts';
 import { Ltr } from './parts';
@@ -19,6 +20,7 @@ type StatusFilter = ImportStatus | 'all';
 
 export function ImportsPage() {
   const { t, has } = useI18n();
+  const tripTitle = useTripTitle();
   const { can } = useAuth();
   const say = useErrorText();
   const navigate = useNavigate();
@@ -63,7 +65,7 @@ export function ImportsPage() {
           {item.departure_code ? (
             <span className="bv-muted">
               <Ltr>{item.departure_code}</Ltr>
-              {item.departure_title ? ` · ${item.departure_title}` : ''}
+              {item.departure_title ? ` · ${tripTitle(item)}` : ''}
             </span>
           ) : null}
         </span>

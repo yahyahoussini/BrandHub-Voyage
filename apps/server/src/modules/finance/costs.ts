@@ -115,7 +115,7 @@ export function registerCostRoutes(app: FastifyInstance): void {
     handler: async (ctx, { params }) => {
       const departure = await loadDeparture(ctx, params.id);
       return {
-        departure: { id: departure.id, code: departure.code, title: departure.title, status: departure.status },
+        departure: { id: departure.id, code: departure.code, title: departure.title, title_ar: departure.title_ar, status: departure.status },
         pax_confirmed: await paxConfirmed(ctx.db, departure.id),
         items: await listCosts(ctx.db, departure.id),
         totals: await costSummary(ctx.db, departure.id),

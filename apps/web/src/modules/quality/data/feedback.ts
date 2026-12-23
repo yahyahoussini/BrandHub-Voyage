@@ -21,6 +21,7 @@ export interface Feedback {
   booking_ref: string | null;
   departure_code: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
   first_name: string | null;
   last_name: string | null;
   review_id: string | null;
@@ -52,6 +53,7 @@ export interface FeedbackSummary {
   departure_id: string;
   departure_code: string;
   departure_title: string;
+  departure_title_ar?: string | null;
   count: number;
   averages: { overall: number | null; hotel: number | null; transport: number | null; guide: number | null; organisation: number | null };
   rating_distribution: Record<'1' | '2' | '3' | '4' | '5', number>;

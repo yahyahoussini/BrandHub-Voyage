@@ -35,7 +35,12 @@ voyage.brandhubos.cloud {
 
 	# REPLACE WITH YOUR OWN IP. Several addresses: write them one after the other, separated by spaces.
 	# Keep the same address(es) in CONSOLE_ALLOWED_IPS in /etc/voyage.env: the program checks them a second time.
-	@not_me not remote_ip 203.0.113.10
+	# /os-api/ is the door of the one back office for every BrandHub product: another server calls it, not your browser.
+	# The program guards it by itself (OS_BRIDGE_KEY, OS_BRIDGE_ALLOWED_IPS) and answers 404 while no key is set.
+	@not_me {
+		not remote_ip 203.0.113.10
+		not path /os-api/*
+	}
 	respond @not_me "Forbidden" 403
 
 	reverse_proxy 127.0.0.1:8080 {

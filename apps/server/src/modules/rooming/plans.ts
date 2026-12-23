@@ -73,7 +73,7 @@ async function overview(ctx: Ctx, departure: Row): Promise<Row> {
     });
   }
   return {
-    departure: { id: departure.id, code: departure.code, title: departure.title, status: departure.status, departs_on: departure.departs_on, returns_on: departure.returns_on },
+    departure: { id: departure.id, code: departure.code, title: departure.title, title_ar: departure.title_ar, status: departure.status, departs_on: departure.departs_on, returns_on: departure.returns_on },
     stays: items,
   };
 }

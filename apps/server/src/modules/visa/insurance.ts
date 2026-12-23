@@ -209,7 +209,7 @@ export function registerInsuranceRoutes(app: FastifyInstance): void {
       const rows = await ctx.db.query(`${INSURANCE_SELECT} WHERE b.departure_id = $1 AND ${LIVE_TRAVELLER_SQL} ORDER BY p.last_name, p.first_name, bt.id`, [departure.id]);
       const items = rows.map(lineOut);
       return {
-        departure: { id: departure.id, code: departure.code, title: departure.title, kind: departure.kind, status: departure.status, departs_on: departure.departs_on, returns_on: departure.returns_on },
+        departure: { id: departure.id, code: departure.code, title: departure.title, title_ar: departure.title_ar, kind: departure.kind, status: departure.status, departs_on: departure.departs_on, returns_on: departure.returns_on },
         items,
         totals: {
           travellers: items.length,

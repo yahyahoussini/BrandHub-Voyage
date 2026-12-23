@@ -2,11 +2,13 @@
 // offline (/offline/devices), and the provisional receipt printed from the device (/print/offline-receipts/:id).
 // The engine itself is core/offline: every request of the application goes through it. Server module:
 // apps/server/src/modules/offline.
-import { defineModule } from '../../core/module';
-import { DevicesPage } from './DevicesPage';
+import { defineModule, lazyPage } from '../../core/module';
 import { OFFLINE_DICTIONARY } from './i18n';
-import { OfflinePage } from './OfflinePage';
-import { OfflineReceiptPrintPage } from './OfflineReceiptPrintPage';
+
+// Each page is a file of its own, fetched when it is first opened.
+const DevicesPage = lazyPage(() => import('./DevicesPage'), 'DevicesPage');
+const OfflinePage = lazyPage(() => import('./OfflinePage'), 'OfflinePage');
+const OfflineReceiptPrintPage = lazyPage(() => import('./OfflineReceiptPrintPage'), 'OfflineReceiptPrintPage');
 
 export default defineModule({
   id: 'offline',

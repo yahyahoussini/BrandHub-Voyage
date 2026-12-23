@@ -2,7 +2,8 @@
 // discovered modules and the user's permissions (a side column from 960px, a drawer below), and the page.
 import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
-import { Alert, AppLink, Button, Drawer, Icon, IconButton, LANGS, LANG_NAMES, Menu, Skeleton, formatDate, useConfirm, useI18n, type MenuItem } from '@voyage/ui';
+import { PageLoading } from './PageLoading';
+import { Alert, AppLink, Button, Drawer, Icon, IconButton, LANGS, LANG_NAMES, Menu, formatDate, useConfirm, useI18n, type MenuItem } from '@voyage/ui';
 import { useAuth, useSessionLockActions } from './auth';
 import { BrandMark } from './BrandMark';
 import { useNavSections, type NavSection } from './nav';
@@ -48,18 +49,6 @@ function NavList({ sections, onNavigate }: { sections: NavSection[]; onNavigate?
         );
       })}
     </nav>
-  );
-}
-
-function PageLoading() {
-  const { t } = useI18n();
-  return (
-    <div role="status" aria-label={t('common.loading')}>
-      <Skeleton variant="block" height={40} width="40%" />
-      <div className="app-loading__body">
-        <Skeleton lines={4} />
-      </div>
-    </div>
   );
 }
 

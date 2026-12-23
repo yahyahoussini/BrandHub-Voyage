@@ -39,3 +39,25 @@ export async function unseal<T>(key: CryptoKey, sealed: Sealed): Promise<T> {
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.iv }, key, sealed.data);
   return JSON.parse(new TextDecoder().decode(plain)) as T;
 }
+
+function base64(data: Uint8Array): string {
+  let text = '';
+  for (const byte of data) text += String.fromCharCode(byte);
+  return btoa(text);
+}
+
+/** A key made from a random secret of the page (never from a password: there is no stretching here). */
+export async function keyFromText(secret: string): Promise<CryptoKey> {
+  const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+/** For a storage that only takes text. */
+export function sealedToText(sealed: Sealed): string {
+  return `${base64(sealed.iv)}.${base64(new Uint8Array(sealed.data))}`;
+}
+
+export function sealedFromText(text: string): Sealed {
+  const [iv = '', data = ''] = text.split('.');
+  return { iv: bytes(iv), data: bytes(data).buffer };
+}

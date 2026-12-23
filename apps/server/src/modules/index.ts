@@ -19,6 +19,7 @@ import dashboardModule from './dashboard/index';
 import messagesModule from './messages/index';
 import offlineModule from './offline/index';
 import consoleModuleImpl from './console/index';
+import osBridgeModuleImpl from './os-bridge/index';
 
 export const modules: ((app: FastifyInstance) => Promise<void>)[] = [
   settingsModule,
@@ -42,3 +43,4 @@ export const modules: ((app: FastifyInstance) => Promise<void>)[] = [
 ];
 
 export const consoleModule = consoleModuleImpl;
+export const osBridgeModule = osBridgeModuleImpl;

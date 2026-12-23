@@ -68,6 +68,7 @@ export interface SupplierReview {
   departure_id: string | null;
   departure_code: string | null;
   departure_title: string | null;
+  departure_title_ar?: string | null;
   rating: number;
   comment: string | null;
   user_id: string | null;

@@ -46,7 +46,7 @@ export interface CostTotals {
 }
 
 export interface DepartureCosts {
-  departure: { id: string; code: string; title: string; status: DepartureStatus };
+  departure: { id: string; code: string; title: string; title_ar?: string | null; status: DepartureStatus };
   pax_confirmed: number;
   items: CostLine[];
   totals: CostTotals;

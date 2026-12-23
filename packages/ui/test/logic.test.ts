@@ -238,6 +238,18 @@ describe('quick lock shortcut', () => {
     expect(isLockShortcut(key({ ctrlKey: true, shiftKey: true, code: '', key: 'L' }))).toBe(true);
   });
 
+  it('is also Alt + Space, or Cmd + Space, where the system lets the page see them', () => {
+    expect(isLockShortcut(key({ altKey: true, code: 'Space', key: ' ' }))).toBe(true);
+    expect(isLockShortcut(key({ metaKey: true, code: 'Space', key: ' ' }))).toBe(true);
+    expect(isLockShortcut(key({ altKey: true, code: '', key: ' ' }))).toBe(true);
+    // A space being typed, or another program's combination, locks nothing.
+    expect(isLockShortcut(key({ code: 'Space', key: ' ' }))).toBe(false);
+    expect(isLockShortcut(key({ shiftKey: true, code: 'Space', key: ' ' }))).toBe(false);
+    expect(isLockShortcut(key({ ctrlKey: true, code: 'Space', key: ' ' }))).toBe(false);
+    expect(isLockShortcut(key({ altKey: true, metaKey: true, code: 'Space', key: ' ' }))).toBe(false);
+    expect(isLockShortcut(key({ ctrlKey: true, altKey: true, code: 'Space', key: ' ' }))).toBe(false);
+  });
+
   it('is nothing else', () => {
     expect(isLockShortcut(key({ ctrlKey: true, code: 'KeyL', key: 'l' }))).toBe(false);
     expect(isLockShortcut(key({ shiftKey: true, code: 'KeyL', key: 'L' }))).toBe(false);

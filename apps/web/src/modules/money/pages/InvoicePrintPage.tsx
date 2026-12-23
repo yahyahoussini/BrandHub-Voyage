@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { DateText, Money, PrintPage, formatDate } from '@voyage/ui';
 import { useI18n } from '../../../core/i18n';
 import { usePageTitle } from '../../../core/title';
+import { useTripTitle } from '../../../core/tripTitle';
 import { type InvoiceDetail, useInvoice } from '../data/invoices';
 import { PrintState } from '../parts/PrintState';
 import '../money.css';
@@ -23,11 +24,12 @@ function rateText(rateBp: number, lang: string): string {
 
 function InvoiceDocument({ invoice }: { invoice: InvoiceDetail }) {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const { snapshot, currency } = invoice;
   const { agency, customer, booking, vat, totals } = snapshot;
   const creditNote = invoice.kind === 'credit_note';
   const related = snapshot.related_invoice;
-  const trip = booking ? (booking.departure_title ?? booking.destination_label) : null;
+  const trip = booking ? tripTitle(booking) || booking.destination_label : null;
 
   return (
     <PrintPage

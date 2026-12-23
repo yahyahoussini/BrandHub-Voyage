@@ -1,8 +1,10 @@
 // Commissions: rules for partners (agents, sub-agents), sellers and suppliers; what each one earned, is owed and was paid.
 // Server module: apps/server/src/modules/commissions.
-import { defineModule } from '../../core/module';
-import { CommissionsPage } from './CommissionsPage';
+import { defineModule, lazyPage } from '../../core/module';
 import { COMMISSIONS_DICTIONARY } from './i18n';
+
+// Each page is a file of its own, fetched when it is first opened.
+const CommissionsPage = lazyPage(() => import('./CommissionsPage'), 'CommissionsPage');
 
 const READ = ['commissions.read', 'commissions.manage'] as const;
 

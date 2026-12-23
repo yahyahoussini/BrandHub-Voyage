@@ -72,8 +72,13 @@ export function lockedWhenLastSeen(name: string): boolean {
   return (read(lockKey(name)) ?? '').startsWith('locked:');
 }
 
-/** Ctrl + Shift + L (Cmd + Shift + L on a Mac). The key is read by its place on the keyboard, so every layout has it where L is printed. */
+/**
+ * Ctrl + Shift + L (Cmd + Shift + L on a Mac). The key is read by its place on the keyboard, so every layout has it
+ * where L is printed. Alt + Space and Cmd + Space do the same wherever the system lets the page see them: Windows
+ * may open the window's menu and macOS its search instead, so the first shortcut is the one to rely on.
+ */
 export function isLockShortcut(event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'code' | 'key'>): boolean {
+  if ((event.code === 'Space' || (event.code === '' && event.key === ' ')) && !event.ctrlKey && !event.shiftKey && event.altKey !== event.metaKey) return true;
   if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey) return false;
   return event.code === 'KeyL' || (event.code === '' && event.key.toLowerCase() === 'l');
 }

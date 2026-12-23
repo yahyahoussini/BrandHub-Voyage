@@ -49,6 +49,7 @@ export interface DepartureChoice {
   id: string;
   code: string;
   title: string;
+  title_ar?: string | null;
   kind: DepartureKind;
   status: DepartureStatus;
   departs_on: string;

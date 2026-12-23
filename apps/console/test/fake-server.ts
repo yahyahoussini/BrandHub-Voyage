@@ -132,6 +132,8 @@ export class FakeServer {
   /** The signed-in administrator's id, as the session cookie would say. */
   sessionAdminId: string | null = null;
   totpPassed = false;
+  /** The back office was closed since the password was typed: this browser no longer holds the key of the launch. */
+  launchLost = false;
   /** The session is locked: every address but lock, unlock and logout answers 423. */
   locked = false;
   unlockFailures = 0;
@@ -334,6 +336,7 @@ export class FakeServer {
     const admin = this.admins.find((a) => a.id === this.sessionAdminId && a.is_active);
     if (!admin) return refuse(401, 'unauthorized', 'Sign in first');
     if (admin.totp_enabled && !this.totpPassed) refuse(401, 'totp_required', 'Enter your authenticator code');
+    if (this.launchLost && !allowLocked) refuse(423, 'session_locked', 'Type your password to carry on.', { launch: true });
     if (this.locked && !allowLocked) refuse(423, 'session_locked', 'The session is locked. Type your password to carry on.');
     return admin;
   }
@@ -522,6 +525,7 @@ export class FakeServer {
       }
       const was = this.locked;
       this.locked = false;
+      this.launchLost = false;
       this.unlockFailures = 0;
       if (was) this.log(admin, 'admin.unlocked', 'platform_admin', admin.id);
       return { ok: true };

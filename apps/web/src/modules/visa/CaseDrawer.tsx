@@ -31,6 +31,7 @@ import {
 } from '@voyage/ui';
 import { ApiError } from '../../core/api';
 import { useAuth } from '../../core/auth';
+import { useTripTitle } from '../../core/tripTitle';
 import { useCheckStatus, usePatchCase, useRecordTravel, useTravellerChecklist, useVisaCase, type CasePatch, type ChecklistItem, type VisaCase } from './data';
 import { MoveDialog } from './MoveDialog';
 import { MOVE_ICON, STATUS_ICON, STATUS_TONE, allowedMoves, hintState, passportState, travellerName, travellerNameAr, useSay } from './lib';
@@ -49,6 +50,7 @@ export function CaseDrawer({ caseId, onClose }: { caseId: string | null; onClose
 
 function CaseBody({ visaCase: c }: { visaCase: VisaCase }) {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const { can, settings } = useAuth();
   const mayWrite = can('visa.write');
   const [move, setMove] = useState<VisaStatus | null>(null);
@@ -82,7 +84,7 @@ function CaseBody({ visaCase: c }: { visaCase: VisaCase }) {
         items={[
           { label: t('visa.col.traveller'), value: nameAr ? `${travellerName(c.traveller)} · ${nameAr}` : travellerName(c.traveller) },
           { label: t('visa.col.file'), value: <AppLink to={`/bookings/${c.traveller.booking_id}`}><span dir="ltr">{c.traveller.booking_ref}</span></AppLink> },
-          { label: t('visa.col.departure'), value: c.departure ? <AppLink to={`/visa/${c.departure.id}`}>{c.departure.title}</AppLink> : null },
+          { label: t('visa.col.departure'), value: c.departure ? <AppLink to={`/visa/${c.departure.id}`}>{tripTitle(c.departure)}</AppLink> : null },
           { label: t('visa.case.travel'), value: c.travel_start ? <><DateText value={c.travel_start} /> → <DateText value={c.travel_end} /></> : null },
           { label: t('visa.field.destination_country'), value: c.destination_country ? <span dir="ltr">{c.destination_country}</span> : null },
           { label: t('visa.field.supplier'), value: c.supplier_name },

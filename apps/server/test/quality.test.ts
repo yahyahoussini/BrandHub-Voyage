@@ -324,6 +324,7 @@ describe('feedback by one-time link', () => {
       departure_id: dep.departure.id,
       departure_code: dep.departure.code,
       departure_title: dep.departure.title,
+      departure_title_ar: null,
       count: 2,
       averages: { overall: 3.5, hotel: 3, transport: 1, guide: null, organisation: null },
       rating_distribution: { 1: 0, 2: 1, 3: 0, 4: 0, 5: 1 },

@@ -7,6 +7,7 @@ import { BOOKING_KINDS, BOOKING_STATUSES, type BookingKind, type BookingStatus }
 import { AppLink, AsyncSelect, Button, Card, Checkbox, DateInput, DateText, EmptyState, Field, FormGrid, Money, PageHeader, Pagination, QueryState, SearchInput, Segmented, Select, StatusPill, Table, enumKey, formatDate, useI18n, type Column } from '@voyage/ui';
 import { useAuth } from '../../core/auth';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import './bookings.css';
 import { searchDepartures, useBookings, useDeparture, useSellers, useTicketSearch, type ListFilters } from './data';
 import { STATUS_ICON, STATUS_TONE, TICKET_TONE } from './lib';
@@ -25,6 +26,7 @@ function isDay(value: string | null): value is string {
 
 export default function BookingsPage() {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const { can } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -129,7 +131,7 @@ export default function BookingsPage() {
           <span>
             {row.departure_code ? (
               <>
-                <span dir="ltr">{row.departure_code}</span> — {row.departure_title}
+                <span dir="ltr">{row.departure_code}</span> — {tripTitle(row)}
               </>
             ) : (
               (row.destination_label ?? '—')
@@ -248,7 +250,7 @@ export default function BookingsPage() {
                   }}
                   load={(query, signal) => searchDepartures(query, filters.kind === 'umrah' || filters.kind === 'organised_tour' ? filters.kind : undefined, signal, false)}
                   getKey={(departure) => departure.id}
-                  getLabel={(departure) => `${departure.code} — ${lang === 'ar' && departure.title_ar ? departure.title_ar : departure.title}`}
+                  getLabel={(departure) => `${departure.code} — ${tripTitle(departure)}`}
                   placeholder={t('bookings.list.any_departure')}
                   clearable
                   minChars={0}

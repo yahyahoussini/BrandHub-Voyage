@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # BrandHub Voyage with Docker Compose: one backup = the database + the uploaded files, as two dated archives.
 #
-#   voyage-db-<date>.dump         the whole database (PostgreSQL "custom" format, restored with pg_restore)
-#   voyage-files-<date>.tar.gz    the uploaded files (the volume "voyage-files")
+#   voyage-db-<date>.dump.enc         the whole database (PostgreSQL "custom" format, restored with pg_restore)
+#   voyage-files-<date>.tar.gz.enc    the uploaded files (the volume "voyage-files")
+#
+# Both are encrypted with the server's data key (DATA_KEY) on their way to the disk; keep a copy of the key outside
+# this server. On an installation without a DATA_KEY they are written in clear, without ".enc", and the log says so.
 #
 # The same two files as the backup of the installation without Docker (../server-config/backup.sh), taken through
 # the running containers "db" and "app". Run it as root or as a member of the group "docker":
@@ -41,24 +44,35 @@ for service in db app; do
   grep -qx "$service" <<<"$running" || die "the container \"$service\" is not running: start the program first (docker compose ... up -d)"
 done
 
+if compose exec -T app sh -c '[ -n "$DATA_KEY" ]'; then
+  suffix=.enc
+  seal() { compose exec -T app node server.js seal-file - -; }
+  unseal() { compose exec -T app node server.js open-file - - < "$1"; }
+else
+  log "WARNING: DATA_KEY is not set: this backup is written in clear"
+  suffix=
+  seal() { cat; }
+  unseal() { cat -- "$1"; }
+fi
+
 stamp=$(date -u +%Y%m%d-%H%M%SZ)
-db_final=$BACKUP_DIR/voyage-db-$stamp.dump
-files_final=$BACKUP_DIR/voyage-files-$stamp.tar.gz
+db_final=$BACKUP_DIR/voyage-db-$stamp.dump$suffix
+files_final=$BACKUP_DIR/voyage-files-$stamp.tar.gz$suffix
 db_partial=$db_final.partial
 files_partial=$files_final.partial
 trap 'rm -f -- "$db_partial" "$files_partial"' EXIT
 
 log "database -> $db_final"
-compose exec -T db pg_dump -U voyage --format=custom voyage > "$db_partial" || die "pg_dump did not finish"
-# A dump that cannot list its own contents is not a backup.
-compose exec -T db pg_restore --list < "$db_partial" >/dev/null || die "the dump was written but cannot be read back"
+compose exec -T db pg_dump -U voyage --format=custom voyage < /dev/null | seal > "$db_partial" || die "pg_dump did not finish"
+# Read back to the end: a dump that cannot be opened, or cannot list its own contents, is not a backup.
+unseal "$db_partial" | compose exec -T db sh -c 'pg_restore --list >/dev/null && cat >/dev/null' || die "the dump was written but cannot be read back"
 mv -- "$db_partial" "$db_final"
 
 log "uploaded files -> $files_final"
-compose exec -T app tar -czf - -C /data . > "$files_partial" || die "tar did not finish (was a file being written at that moment? run the backup again)"
-gzip -t "$files_partial" || die "the files archive was written but cannot be read back"
+compose exec -T app tar -czf - -C /data . < /dev/null | seal > "$files_partial" || die "tar did not finish (was a file being written at that moment? run the backup again)"
+unseal "$files_partial" | gzip -t || die "the files archive was written but cannot be read back"
 mv -- "$files_partial" "$files_final"
 
 # Old archives go only now, after a good backup: a backup that keeps failing never eats the last good ones.
-find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'voyage-db-*.dump' -o -name 'voyage-files-*.tar.gz' \) -mtime +"$KEEP_DAYS" -print -delete | sed 's/^/[backup] removed old archive /'
+find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'voyage-db-*.dump' -o -name 'voyage-files-*.tar.gz' -o -name 'voyage-db-*.dump.enc' -o -name 'voyage-files-*.tar.gz.enc' \) -mtime +"$KEEP_DAYS" -print -delete | sed 's/^/[backup] removed old archive /'
 log "done: $(du -h "$db_final" | cut -f1) database, $(du -h "$files_final" | cut -f1) files"

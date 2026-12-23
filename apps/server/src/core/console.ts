@@ -7,7 +7,9 @@ import { loadConfig } from './config';
 import { type Db, withOwner } from './db';
 import { AppError, badRequest, conflict, notFound, unauthorized } from './errors';
 import { assertSameSite, clientIp } from './http';
+import { launchMissing, launchNeeded, newLaunch } from './launch';
 import { hashPassword, newToken, newTotpSecret, passwordProblem, sha256, totpUri, verifyPassword, verifyTotp } from './security';
+import { totpSecret } from './vault';
 
 export const CONSOLE_COOKIE = 'vcsid';
 
@@ -45,9 +47,10 @@ function decoy(): Promise<string> {
   return decoyHash;
 }
 
+/** No age: the browser drops the cookie when it closes. The session itself ends on the server after 8 hours. */
 function consoleCookieOptions() {
   const config = loadConfig();
-  return { httpOnly: true, sameSite: 'strict' as const, secure: config.cookieSecure, path: '/', maxAge: 8 * 3600 };
+  return { httpOnly: true, sameSite: 'strict' as const, secure: config.cookieSecure, path: '/' };
 }
 
 interface ConsoleSession {
@@ -55,6 +58,8 @@ interface ConsoleSession {
   totpPassed: boolean;
   /** The session is locked: only the lock's own endpoints answer it. */
   locked: boolean;
+  /** The caller does not hold the key of the launch this session was opened in (core/launch.ts). */
+  relaunched: boolean;
   admin: ConsoleCtx['admin'];
 }
 
@@ -78,13 +83,15 @@ async function consoleAuthenticate(req: FastifyRequest, options: { allowLocked?:
   if (!token) throw unauthorized();
   const row = await withOwner(async (db) => {
     const found = await db.maybeOne(
-      `SELECT s.id AS session_id, s.totp_passed, s.locked_at, extract(epoch FROM now() - s.last_seen_at)::float8 AS quiet_seconds,
+      `SELECT s.id AS session_id, s.totp_passed, s.locked_at, s.launch_hash, extract(epoch FROM now() - s.last_seen_at)::float8 AS quiet_seconds,
               a.id, a.email, a.full_name, a.totp_enabled
        FROM platform_session s JOIN platform_admin a ON a.id = s.admin_id
        WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND a.is_active`,
       [sha256(token)],
     );
-    if (!found || found.locked_at) return found;
+    if (!found) return found;
+    found.relaunched = launchMissing(req, found.launch_hash);
+    if (found.locked_at || found.relaunched) return found;
     if (found.quiet_seconds > CONSOLE_IDLE_LOCK_MINUTES * 60 + IDLE_GRACE_SECONDS) {
       await db.exec(`UPDATE platform_session SET locked_at = now(), lock_reason = 'idle', unlock_failures = 0 WHERE id = $1`, [found.session_id]);
       await db.exec(`INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, detail, ip) VALUES ($1, 'admin.locked', 'platform_admin', $1, $2, $3)`, [
@@ -100,10 +107,12 @@ async function consoleAuthenticate(req: FastifyRequest, options: { allowLocked?:
   });
   if (!row) throw unauthorized();
   if (row.locked_at && !options.allowLocked) throw new AppError(423, 'session_locked', 'This session is locked. Type your password to go on.');
+  if (row.relaunched && !options.allowLocked) throw launchNeeded();
   return {
     sessionId: row.session_id,
     totpPassed: row.totp_passed,
     locked: row.locked_at !== null,
+    relaunched: row.relaunched,
     admin: { id: row.id, email: row.email, full_name: row.full_name, totp_enabled: row.totp_enabled },
   };
 }
@@ -216,27 +225,29 @@ export function registerConsoleAuthRoutes(app: FastifyInstance): void {
     let totpPassed = false;
     if (admin.totp_enabled) {
       if (!body.totp) throw new AppError(401, 'totp_required', 'Enter your authenticator code');
-      if (!verifyTotp(admin.totp_secret, body.totp)) {
+      if (!verifyTotp(totpSecret.open(admin.id, admin.totp_secret), body.totp)) {
         await recordAttempt('console', email, ip, false);
         throw new AppError(401, 'bad_totp', 'The authenticator code is not right');
       }
       totpPassed = true;
     }
     const token = newToken();
+    const launch = newLaunch(req);
     await withOwner(async (db) => {
-      await db.exec(`INSERT INTO platform_session (admin_id, token_hash, totp_passed, ip, user_agent, expires_at) VALUES ($1, $2, $3, $4, $5, now() + interval '8 hours')`, [
+      await db.exec(`INSERT INTO platform_session (admin_id, token_hash, totp_passed, ip, user_agent, expires_at, launch_hash) VALUES ($1, $2, $3, $4, $5, now() + interval '8 hours', $6)`, [
         admin.id,
         sha256(token),
         totpPassed,
         ip,
         String(req.headers['user-agent'] ?? '').slice(0, 300),
+        launch?.hash ?? null,
       ]);
       await db.exec('UPDATE platform_admin SET last_login_at = now() WHERE id = $1', [admin.id]);
       await db.exec(`INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, ip) VALUES ($1, 'admin.login', 'platform_admin', $1, $2)`, [admin.id, ip]);
     });
     await recordAttempt('console', email, ip, true);
     reply.setCookie(CONSOLE_COOKIE, token, consoleCookieOptions());
-    return { ok: true };
+    return launch ? { ok: true, launch_key: launch.key } : { ok: true };
   });
 
   app.post('/auth/logout', async (req, reply) => {
@@ -275,11 +286,14 @@ export function registerConsoleAuthRoutes(app: FastifyInstance): void {
     const ip = clientIp(req);
     const admin = await withOwner((db) => db.one('SELECT password_hash FROM platform_admin WHERE id = $1', [s.admin.id]));
     if (await verifyPassword(body.password, admin.password_hash)) {
+      const launch = newLaunch(req);
       await withOwner(async (db) => {
-        await db.exec('UPDATE platform_session SET locked_at = NULL, lock_reason = NULL, unlock_failures = 0, last_seen_at = now() WHERE id = $1', [s.sessionId]);
-        if (s.locked) await db.exec(`INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, ip) VALUES ($1, 'admin.unlocked', 'platform_admin', $1, $2)`, [s.admin.id, ip]);
+        await db.exec('UPDATE platform_session SET locked_at = NULL, lock_reason = NULL, unlock_failures = 0, last_seen_at = now(), launch_hash = coalesce($2, launch_hash) WHERE id = $1', [s.sessionId, launch?.hash ?? null]);
+        if (s.locked || s.relaunched) {
+          await db.exec(`INSERT INTO platform_audit_log (admin_id, action, target_type, target_id, ip) VALUES ($1, $3, 'platform_admin', $1, $2)`, [s.admin.id, ip, s.locked ? 'admin.unlocked' : 'admin.reopened']);
+        }
       });
-      return { ok: true };
+      return launch ? { ok: true, launch_key: launch.key } : { ok: true };
     }
     await recordAttempt('console', s.admin.email, ip, false);
     const failures = await withOwner(async (db) => {
@@ -328,7 +342,7 @@ export function registerConsoleAuthRoutes(app: FastifyInstance): void {
     handler: async (ctx) => {
       if (ctx.admin.totp_enabled) throw conflict('An authenticator is already linked');
       const secret = newTotpSecret();
-      await ctx.db.exec('UPDATE platform_admin SET totp_secret = $2 WHERE id = $1', [ctx.admin.id, secret]);
+      await ctx.db.exec('UPDATE platform_admin SET totp_secret = $2 WHERE id = $1', [ctx.admin.id, totpSecret.seal(ctx.admin.id, secret)]);
       return { secret, uri: totpUri(secret, ctx.admin.email) };
     },
   });
@@ -341,7 +355,7 @@ export function registerConsoleAuthRoutes(app: FastifyInstance): void {
     handler: async (ctx, { body }, { req }) => {
       const admin = await ctx.db.one('SELECT totp_secret, totp_enabled FROM platform_admin WHERE id = $1', [ctx.admin.id]);
       if (admin.totp_enabled) throw conflict('An authenticator is already linked');
-      if (!admin.totp_secret || !verifyTotp(admin.totp_secret, body.code)) throw new AppError(400, 'bad_totp', 'The authenticator code is not right');
+      if (!admin.totp_secret || !verifyTotp(totpSecret.open(ctx.admin.id, admin.totp_secret), body.code)) throw new AppError(400, 'bad_totp', 'The authenticator code is not right');
       await ctx.db.exec('UPDATE platform_admin SET totp_enabled = true WHERE id = $1', [ctx.admin.id]);
       const token = req.cookies?.[CONSOLE_COOKIE];
       if (token) await ctx.db.exec('UPDATE platform_session SET totp_passed = true WHERE token_hash = $1', [sha256(token)]);

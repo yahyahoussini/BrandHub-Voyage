@@ -41,14 +41,13 @@ async function loadPack(ctx: Ctx, id: string): Promise<Row> {
 
 /** Everything a pack is built from, read now. */
 async function gather(db: Db, departureId: string) {
-  const [travellers, groups, days, staff, stays, flights] = await Promise.all([
-    listPackTravellers(db, departureId),
-    listGroups(db, departureId),
-    listDays(db, departureId),
-    listPackStaff(db, departureId),
-    listPackStays(db, departureId),
-    listPackFlights(db, departureId),
-  ]);
+  // One after the other: they share the transaction's one connection, which answers one query at a time.
+  const travellers = await listPackTravellers(db, departureId);
+  const groups = await listGroups(db, departureId);
+  const days = await listDays(db, departureId);
+  const staff = await listPackStaff(db, departureId);
+  const stays = await listPackStays(db, departureId);
+  const flights = await listPackFlights(db, departureId);
   return { travellers, groups, days, staff, stays, flights };
 }
 

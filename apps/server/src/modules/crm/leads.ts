@@ -58,7 +58,7 @@ const convertBody = z.strictObject({
 
 const LEAD_SQL = `
   SELECT l.*, u.full_name AS assigned_to_name,
-         d.code AS departure_code, d.title AS departure_title, d.departs_on AS departure_departs_on,
+         d.code AS departure_code, d.title AS departure_title, d.title_ar AS departure_title_ar, d.departs_on AS departure_departs_on,
          b.ref AS booking_ref,
          (l.person_id IS NOT NULL AND l.status IN ('new', 'contacted', 'quoted')) AS ready_for_booking,
          (SELECT max(a.at) FROM lead_activity a WHERE a.lead_id = l.id) AS last_activity_at

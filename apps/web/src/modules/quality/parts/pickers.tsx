@@ -2,6 +2,7 @@
 import { AsyncSelect, enumKey, formatDate } from '@voyage/ui';
 import { useI18n } from '../../../core/i18n';
 import { loadBookings, loadDepartures, loadSuppliers, useDepartureName, type BookingChoice, type DepartureChoice, type SupplierChoice } from '../data/common';
+import { useTripTitle } from '../../../core/tripTitle';
 
 interface PickerProps<T> {
   value: T | null;
@@ -40,18 +41,19 @@ export function SupplierPicker({ value, onChange, invalid, disabled, placeholder
 
 export function DeparturePicker({ value, onChange, invalid, disabled, placeholder, 'aria-label': ariaLabel }: PickerProps<DepartureChoice>) {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   return (
     <AsyncSelect<DepartureChoice>
       value={value}
       onChange={onChange}
       load={loadDepartures}
       getKey={(option) => option.id}
-      getLabel={(option) => (option.title ? `${option.code} · ${option.title}` : option.code)}
+      getLabel={(option) => (option.title ? `${option.code} · ${tripTitle(option)}` : option.code)}
       renderOption={(option) => (
         <span className="quality-option">
           <span>
             <span dir="ltr">{option.code}</span>
-            {option.title ? ` · ${option.title}` : ''}
+            {option.title ? ` · ${tripTitle(option)}` : ''}
           </span>
           <span className="bv-muted">
             {formatDate(option.departs_on, lang)} · {t(enumKey('departure_status', option.status))}
@@ -74,7 +76,7 @@ export function DepartureFilter({ departureId, onChange }: { departureId: string
   const value: DepartureChoice | null =
     departureId === ''
       ? null
-      : { id: departureId, code: chosen.data?.code ?? '…', title: chosen.data?.title ?? '', status: chosen.data?.status ?? 'open', departs_on: chosen.data?.departs_on ?? '', returns_on: null };
+      : { id: departureId, code: chosen.data?.code ?? '…', title: chosen.data?.title ?? '', title_ar: chosen.data?.title_ar ?? null, status: chosen.data?.status ?? 'open', departs_on: chosen.data?.departs_on ?? '', returns_on: null };
   return <DeparturePicker value={value} onChange={(departure) => onChange(departure?.id ?? '')} placeholder={t('quality.all_departures')} aria-label={t('quality.departure')} />;
 }
 

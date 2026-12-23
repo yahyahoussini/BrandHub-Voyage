@@ -301,6 +301,8 @@ async function main() {
   if (migrations.length === 0) fail('db/migrations has no .sql file.');
   for (const file of migrations) fs.copyFileSync(path.join(migrationsDir, file), path.join(folder, 'migrations', file));
   copyFolder(configDir, path.join(folder, 'server-config'));
+  // The command `voyage`, to hand to the people who use the application (step 19 of the guide).
+  copyFolder(path.join(root, 'deploy', 'launcher'), path.join(folder, 'launcher'));
   fs.copyFileSync(guide, path.join(folder, 'HOSTING-STEPS.md'));
 
   const { manifest, lock } = releaseDependencies(version);

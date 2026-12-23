@@ -2,6 +2,7 @@
 import { AsyncSelect, enumKey, formatDate } from '@voyage/ui';
 import { useI18n } from '../../../core/i18n';
 import { loadDepartures, loadFreeBookings, loadSuppliers, useSupplierName, type BookingChoice, type DepartureChoice, type SupplierChoice } from '../data/common';
+import { useTripTitle } from '../../../core/tripTitle';
 
 interface PickerProps<T> {
   value: T | null;
@@ -56,17 +57,18 @@ export function SupplierFilter({ supplierId, onChange }: { supplierId: string; o
 
 export function DeparturePicker({ value, onChange, invalid, disabled, placeholder, 'aria-label': ariaLabel }: PickerProps<DepartureChoice>) {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   return (
     <AsyncSelect<DepartureChoice>
       value={value}
       onChange={onChange}
       load={loadDepartures}
       getKey={(option) => option.id}
-      getLabel={(option) => (option.title ? `${option.code} · ${option.title}` : option.code)}
+      getLabel={(option) => (option.title ? `${option.code} · ${tripTitle(option)}` : option.code)}
       renderOption={(option) => (
         <span className="finance-option">
           <span>
-            <span dir="ltr">{option.code}</span> · {option.title}
+            <span dir="ltr">{option.code}</span> · {tripTitle(option)}
           </span>
           <span className="bv-muted">
             {formatDate(option.departs_on, lang)} · {t(enumKey('departure_status', option.status))}

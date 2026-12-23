@@ -39,7 +39,7 @@ export interface SeatWish {
 }
 
 export interface DepartureLook {
-  departure: { id: string; code: string; title: string; kind: string; status: string; departs_on: string; returns_on: string | null; currency: string; capacity: number | null };
+  departure: { id: string; code: string; title: string; title_ar?: string | null; kind: string; status: string; departs_on: string; returns_on: string | null; currency: string; capacity: number | null };
   /** New files are opened only while the departure is open for sale. */
   sellable: boolean;
   tiers: { id: string; code: string; name: string }[];

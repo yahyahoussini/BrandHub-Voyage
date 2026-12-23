@@ -6,6 +6,7 @@ import { Button, Card, DateInput, DateText, EmptyState, Field, Money, PageHeader
 import { useAuth } from '../../core/auth';
 import { useI18n } from '../../core/i18n';
 import { usePageTitle } from '../../core/title';
+import { useTripTitle } from '../../core/tripTitle';
 import { useDepartures, type DepartureFilters, type DepartureListItem } from './data';
 import { STATUS_ICON, STATUS_TONE, seatsTaken } from './lib';
 import './departures.css';
@@ -58,6 +59,7 @@ export function SeatsCell({ row }: { row: Pick<DepartureListItem, 'capacity' | '
 
 export function DeparturesPage() {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const { can, branches } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -87,7 +89,7 @@ export function DeparturesPage() {
       primary: true,
       render: (row) => (
         <span className="departures-name">
-          <span className="departures-name__title">{row.title}</span>
+          <span className="departures-name__title">{tripTitle(row)}</span>
           <span className="departures-name__meta">
             <span dir="ltr">{row.code}</span> · {t(enumKey('departure_kind', row.kind))}
           </span>

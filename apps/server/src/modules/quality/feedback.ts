@@ -92,7 +92,7 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
       const total = await ctx.db.scalar<number>(`SELECT count(*)::int ${from} ${where}`, params);
       params.push(query.limit, query.offset);
       const items = await ctx.db.query(
-        `SELECT f.*, b.ref AS booking_ref, d.code AS departure_code, d.title AS departure_title, p.first_name, p.last_name,
+        `SELECT f.*, b.ref AS booking_ref, d.code AS departure_code, d.title AS departure_title, d.title_ar AS departure_title_ar, p.first_name, p.last_name,
                 pr.id AS review_id, pr.status AS review_status
          ${from} ${where}
          ORDER BY f.submitted_at DESC, f.id LIMIT $${params.length - 1} OFFSET $${params.length}`,
@@ -109,7 +109,7 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
     params: zIdParams,
     handler: async (ctx, { params }) => {
       const depParams: unknown[] = [params.id];
-      const departure = await ctx.db.maybeOne(`SELECT d.id, d.code, d.title FROM departure d WHERE d.id = $1${branchClause(ctx, 'd.branch_id', depParams)}`, depParams);
+      const departure = await ctx.db.maybeOne(`SELECT d.id, d.code, d.title, d.title_ar FROM departure d WHERE d.id = $1${branchClause(ctx, 'd.branch_id', depParams)}`, depParams);
       if (!departure) throw notFound('Departure');
       const s = await ctx.db.one(
         `SELECT count(*)::int AS count,
@@ -134,6 +134,7 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
         departure_id: departure.id,
         departure_code: departure.code,
         departure_title: departure.title,
+        departure_title_ar: departure.title_ar,
         count: s.count,
         averages: { overall: s.overall, hotel: s.hotel, transport: s.transport, guide: s.guide, organisation: s.organisation },
         rating_distribution: { 1: s.r1, 2: s.r2, 3: s.r3, 4: s.r4, 5: s.r5 },

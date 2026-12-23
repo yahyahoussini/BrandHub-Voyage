@@ -194,7 +194,7 @@ const PASSWORD_CHANGE_OPEN = new Set(['POST /auth/change-password', 'PATCH /auth
 /** response_status stored for an answer whose body held a temporary password and was therefore not kept. */
 const SECRET_WITHHELD = 299;
 
-const SECRET_KEYS = new Set(['temporary_password', 'password', 'one_time_password', 'data_key']);
+const SECRET_KEYS = new Set(['temporary_password', 'password', 'one_time_password', 'data_key', 'launch_key']);
 export function carriesSecret(value: unknown, depth = 0): boolean {
   if (depth > 4 || value === null || typeof value !== 'object') return false;
   if (Array.isArray(value)) return value.some((v) => carriesSecret(v, depth + 1));

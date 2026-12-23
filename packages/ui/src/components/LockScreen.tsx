@@ -11,14 +11,16 @@ export interface LockScreenProps {
   /** Asks the server to open the session. Rejects with the server's refusal: `bad_credentials` carries `tries_left`. */
   onUnlock: (password: string) => Promise<void>;
   onSignOut: () => void;
+  /** The application has just been opened, nobody locked it: the box is there to see at once, not after a key. */
+  launched?: boolean;
 }
 
 /** The box fades after this long without a key or a click, when nothing is typed in it. */
 export const LOCK_FADE_MS = 30_000;
 
-export function LockScreen({ onUnlock, onSignOut }: LockScreenProps) {
+export function LockScreen({ onUnlock, onSignOut, launched = false }: LockScreenProps) {
   const { t } = useI18n();
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(launched);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

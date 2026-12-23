@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Alert, Button, Card, DateText, DescriptionList, EmptyState, KpiTile, Money, Pagination, QueryState, Segmented, Select, Skeleton, StatusPill, Table, enumKey, useConfirm, useErrorText, useToast, type Column } from '@voyage/ui';
 import { useI18n } from '../../core/i18n';
+import { useTripTitle } from '../../core/tripTitle';
 import { personName, personNameAr } from './format';
 import { useConfirmImport, usePreview, type Decision, type LineCandidate, type PersonImport, type Preview, type PreviewFilter, type PreviewLine, type Suggestion } from './importData';
 import { Figures, ProblemPill, confirmRefusal } from './importParts';
@@ -44,6 +45,7 @@ function nameOfLine(line: PreviewLine): { latin: string; arabic: string | null }
 
 export function ImportCheck({ imp, mayWrite, onBack }: { imp: PersonImport; mayWrite: boolean; onBack: () => void }) {
   const { t, has } = useI18n();
+  const tripTitle = useTripTitle();
   const toast = useToast();
   const say = useErrorText();
   const ask = useConfirm();
@@ -239,7 +241,7 @@ export function ImportCheck({ imp, mayWrite, onBack }: { imp: PersonImport; mayW
             </Figures>
 
             {data.departure && departure ? (
-              <Card title={t('crm.import.departure_for', { code: departure.code, title: departure.title })}>
+              <Card title={t('crm.import.departure_for', { code: departure.code, title: tripTitle(departure) })}>
                 <DescriptionList
                   columns={2}
                   items={[

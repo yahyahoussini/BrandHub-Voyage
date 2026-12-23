@@ -3,6 +3,7 @@
 import type { LeadStatus } from '@voyage/shared';
 import { AsyncSelect, DateInput, DateText, Input, Money, Select, StatusPill, enumKey } from '@voyage/ui';
 import { useI18n } from '../../core/i18n';
+import { useTripTitle } from '../../core/tripTitle';
 import { OPEN_LEAD_STATUSES, searchBookings, searchDepartures, useColleagues, type BookingOption, type DepartureOption, type Lead } from './leadsData';
 import { Ltr } from './parts';
 import { BOOKING_STATUS_TONE, LEAD_STATUS_TONE } from './tones';
@@ -52,6 +53,7 @@ export function ColleagueSelect({ value, onChange, placeholder, 'aria-label': ar
 
 export function DeparturePicker({ value, onChange }: { value: DepartureOption | null; onChange: (departure: DepartureOption | null) => void }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   return (
     <AsyncSelect<DepartureOption>
       value={value}
@@ -59,11 +61,11 @@ export function DeparturePicker({ value, onChange }: { value: DepartureOption | 
       leadingIcon="departure"
       placeholder={t('crm.lead.departure_placeholder')}
       getKey={(departure) => departure.id}
-      getLabel={(departure) => `${departure.code} · ${departure.title}`}
+      getLabel={(departure) => `${departure.code} · ${tripTitle(departure)}`}
       load={searchDepartures}
       renderOption={(departure) => (
         <span className="crm-option">
-          <span>{departure.title}</span>
+          <span>{tripTitle(departure)}</span>
           <span className="bv-muted crm-option__facts">
             <Ltr>{departure.code}</Ltr>
             {departure.departs_on ? <DateText value={departure.departs_on} format="short" /> : null}
@@ -76,6 +78,7 @@ export function DeparturePicker({ value, onChange }: { value: DepartureOption | 
 
 export function BookingPicker({ value, onChange }: { value: BookingOption | null; onChange: (booking: BookingOption | null) => void }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   return (
     <AsyncSelect<BookingOption>
       value={value}
@@ -94,7 +97,7 @@ export function BookingPicker({ value, onChange }: { value: BookingOption | null
           </span>
           <span className="bv-muted crm-option__facts">
             {booking.customer_name ? <span>{booking.customer_name}</span> : null}
-            {booking.departure_title ? <span>{booking.departure_title}</span> : null}
+            {booking.departure_title ? <span>{tripTitle(booking)}</span> : null}
             <Money minor={booking.total_minor} currency={booking.currency} />
           </span>
         </span>

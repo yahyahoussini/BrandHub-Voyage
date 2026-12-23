@@ -773,7 +773,7 @@ export function registerImportRoutes(app: FastifyInstance): void {
       if (!ctx.can('bookings.read')) where += ` AND i.purpose = 'customers'`;
       const total = await ctx.db.scalar<number>(`SELECT count(*)::int FROM person_import i ${where}`, params);
       const items = await ctx.db.query(
-        `SELECT i.id, i.status, i.purpose, i.departure_id, d.code AS departure_code, d.title AS departure_title, i.file_name, i.file_kind, i.attachment_id,
+        `SELECT i.id, i.status, i.purpose, i.departure_id, d.code AS departure_code, d.title AS departure_title, d.title_ar AS departure_title_ar, i.file_name, i.file_kind, i.attachment_id,
                 i.created_at, i.created_by, u.full_name AS created_by_name, i.confirmed_at, i.result->'counts' AS counts
          FROM person_import i LEFT JOIN app_user u ON u.id = i.created_by LEFT JOIN departure d ON d.id = i.departure_id
          ${where} ORDER BY i.created_at DESC, i.id LIMIT ${add(query.limit)} OFFSET ${add(query.offset)}`,

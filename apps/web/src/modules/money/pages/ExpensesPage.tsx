@@ -35,6 +35,7 @@ import {
 import { useAuth } from '../../../core/auth';
 import { useI18n } from '../../../core/i18n';
 import { usePageTitle } from '../../../core/title';
+import { useTripTitle } from '../../../core/tripTitle';
 import { bankAccountName, useBankAccounts } from '../data/bank';
 import { useCurrentSession } from '../data/cash';
 import { type Expense, type ExpenseFilters, type ExpensePatch, type ExpenseState, useCreateExpense, useExpenses, useUpdateExpense, useVoidExpense } from '../data/expenses';
@@ -192,6 +193,7 @@ export function ExpensesPage() {
 
 function ExpenseDrawer({ expense, onClose, onEdit }: { expense: Expense | null; onClose: () => void; onEdit: (expense: Expense) => void }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const { can } = useAuth();
   const toast = useToast();
   const say = useSay(expense?.currency);
@@ -222,7 +224,7 @@ function ExpenseDrawer({ expense, onClose, onEdit }: { expense: Expense | null; 
               { label: t('money.bank_account'), value: expense.bank_account_label, hidden: !expense.bank_account_label },
               { label: t('common.branch'), value: expense.branch_name, hidden: !expense.branch_name },
               { label: t('money.expenses.supplier'), value: expense.supplier_name, hidden: !expense.supplier_name },
-              { label: t('money.expenses.departure'), value: expense.departure_title ?? expense.departure_code, hidden: !expense.departure_code && !expense.departure_title },
+              { label: t('money.expenses.departure'), value: tripTitle(expense) || expense.departure_code, hidden: !expense.departure_code && !expense.departure_title },
               { label: t('money.expenses.entered_by'), value: expense.user_name },
               { label: t('common.notes'), value: expense.notes, wide: true, hidden: !expense.notes },
             ]}

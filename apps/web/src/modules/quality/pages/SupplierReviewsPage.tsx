@@ -9,6 +9,7 @@ import { Button, Card, DateText, Drawer, EmptyState, Field, KpiTile, PageHeader,
 import { useAuth } from '../../../core/auth';
 import { useI18n } from '../../../core/i18n';
 import { usePageTitle } from '../../../core/title';
+import { useTripTitle } from '../../../core/tripTitle';
 import type { SupplierChoice } from '../data/common';
 import { useSupplierRanking, useSupplierReviews, type RankedSupplier, type SupplierReview } from '../data/supplier-reviews';
 import { Rating } from '../parts/rating';
@@ -163,6 +164,7 @@ export function SupplierReviewsPage() {
 
 function SupplierDrawer({ id, onClose, onRate }: { id: string | null; onClose: () => void; onRate?: (supplier: SupplierChoice) => void }) {
   const { t, lang } = useI18n();
+  const tripTitle = useTripTitle();
   const [offset, setOffset] = useState(0);
   const [shownFor, setShownFor] = useState(id);
   if (shownFor !== id) {
@@ -182,7 +184,7 @@ function SupplierDrawer({ id, onClose, onRate }: { id: string | null; onClose: (
         <>
           {review.comment ?? <span className="bv-muted">—</span>}
           <span className="quality-sub">
-            {[review.user_name, review.departure_code ? `${review.departure_code}${review.departure_title ? ` · ${review.departure_title}` : ''}` : null].filter(Boolean).join(' · ')}
+            {[review.user_name, review.departure_code ? `${review.departure_code}${review.departure_title ? ` · ${tripTitle(review)}` : ''}` : null].filter(Boolean).join(' · ')}
           </span>
         </>
       ),

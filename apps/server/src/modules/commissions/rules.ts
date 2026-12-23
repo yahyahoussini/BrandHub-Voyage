@@ -69,7 +69,7 @@ const patchBody = z.strictObject({
   is_active: fields.is_active.optional(),
 });
 
-const RULE_SELECT = `SELECT r.*, p.name AS partner_name, u.full_name AS user_name, s.name AS supplier_name, d.code AS departure_code, d.title AS departure_title
+const RULE_SELECT = `SELECT r.*, p.name AS partner_name, u.full_name AS user_name, s.name AS supplier_name, d.code AS departure_code, d.title AS departure_title, d.title_ar AS departure_title_ar
   FROM commission_rule r
   LEFT JOIN partner p ON p.id = r.partner_id
   LEFT JOIN app_user u ON u.id = r.user_id

@@ -18,6 +18,7 @@ import { mrzCheckDigit } from '../src/modules/crm/mrz';
 import { blobUrl, cropPixels, loadImage, picturePixels, releaseUrl, renderCrop } from '../src/modules/crm/photo-image';
 import { readStripFromImage } from '../src/modules/crm/strip-photo';
 import { DRAWN, grayPng, rgbaOf } from './fixtures/strip/png';
+import { pageLoaded } from './page-loaded';
 
 vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
 vi.mock('../src/modules/crm/photo-image', () => ({ loadImage: vi.fn(), cropPixels: vi.fn(), picturePixels: vi.fn(), renderCrop: vi.fn(), blobUrl: vi.fn(), releaseUrl: vi.fn() }));
@@ -239,6 +240,7 @@ describe('the passport strip on /customers/new', () => {
   it('shows what the two typed lines say, fills the person and the passport, and sends both', async () => {
     const calls = serve({ 'POST /persons': { ...AMINA, documents: [], relations: [], counts: COUNTS }, ...customerFile(AMINA, []) });
     const { user, router } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
 
     // Nothing is read from half a strip.
     await user.click(field('Ligne MRZ 1'));
@@ -284,6 +286,7 @@ describe('the passport strip on /customers/new', () => {
   it('keeps a CIN already typed, and takes off a civility the passport contradicts', async () => {
     serve({});
     const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
     await user.selectOptions(field('Civilité'), 'M');
     await user.type(field(/^CIN/), 'T998877');
     await typeStrip(user, SALMA_1, SALMA_2);
@@ -296,6 +299,7 @@ describe('the passport strip on /customers/new', () => {
   it('says which part to read again when a character is mistyped, and fills nothing', async () => {
     const calls = serve({});
     const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
     // The first "1" of the passport number typed as "7".
     await typeStrip(user, SALMA_1, `AB7${SALMA_2.slice(3)}`);
 
@@ -312,6 +316,7 @@ describe('the passport strip on /customers/new', () => {
   it('says so when the two lines are not a passport’s, and refuses a line that is not 44 characters', async () => {
     const calls = serve({});
     const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
     await typeStrip(user, `I${SALMA_1.slice(1)}`, SALMA_2);
     expect(await screen.findByText("Ces deux lignes ne sont pas celles d'un passeport : la première commence par « P ».")).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Lu sur la bande du passeport' })).toBeNull();
@@ -328,6 +333,7 @@ describe('the passport strip on /customers/new', () => {
   it('reads the strip in Arabic and in English', async () => {
     serve({});
     const arabic = open('/customers/new', ['crm.read', 'crm.write'], 'ar');
+    await pageLoaded();
     await arabic.user.click(field('سطر MRZ الأول'));
     await arabic.user.paste(SALMA_1);
     await arabic.user.click(field('سطر MRZ الثاني'));
@@ -338,6 +344,7 @@ describe('the passport strip on /customers/new', () => {
     cleanup();
 
     const english = open('/customers/new', ['crm.read', 'crm.write'], 'en');
+    await pageLoaded();
     await english.user.click(field('MRZ line 1'));
     await english.user.paste(SALMA_1);
     await english.user.click(field('MRZ line 2'));
@@ -676,6 +683,7 @@ describe('the passport strip read from a photo', () => {
   it('copies the two lines read on the new customer form, then fills the form only when the user asks', async () => {
     const calls = serve({});
     const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
     expect(await screen.findByRole('button', { name: 'Lire la bande sur une photo' })).toBeTruthy();
     expect(screen.getByText(/Elle reste sur cet appareil : elle n'est ni envoyée ni enregistrée\./)).toBeTruthy();
     // Any picture, from the camera or from a file; the phone offers both.
@@ -730,6 +738,7 @@ describe('the passport strip read from a photo', () => {
     if (truth.status !== 'read') throw new Error('the drawn picture should be read');
     vi.mocked(readStripFromImage).mockReturnValueOnce({ ...truth, doubts: [{ line: 2, place: 4, read: '5', other: 'S' }, { line: 1, place: 20, read: 'E', other: 'F' }] });
     const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
     await screen.findByRole('button', { name: 'Lire la bande sur une photo' });
     await user.upload(stripPicker(), passportPhoto());
 
@@ -744,6 +753,7 @@ describe('the passport strip read from a photo', () => {
     serve({});
     vi.mocked(readStripFromImage).mockReturnValueOnce({ status: 'unsure', line1: drawn('scan-flat.png').line1, line2: drawn('scan-flat.png').line2.replace('9002155', '9002165') });
     const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
     await screen.findByRole('button', { name: 'Lire la bande sur une photo' });
     await user.upload(stripPicker(), passportPhoto());
 
@@ -756,6 +766,7 @@ describe('the passport strip read from a photo', () => {
   it('says so when the photo has no strip, is too small, cannot be opened or is too heavy', async () => {
     serve({});
     const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
     await screen.findByRole('button', { name: 'Lire la bande sur une photo' });
 
     vi.mocked(picturePixels).mockReturnValue(rgbaOf(grayPng('no-strip.png')));
@@ -785,6 +796,7 @@ describe('the passport strip read from a photo', () => {
   it('speaks Arabic and English', async () => {
     serve({});
     const arabic = open('/customers/new', ['crm.read', 'crm.write'], 'ar');
+    await pageLoaded();
     await screen.findByRole('button', { name: 'قراءة الشريط من صورة' });
     await arabic.user.upload(stripPicker(), passportPhoto());
     expect(await screen.findByText('تمت قراءة الشريط من الصورة')).toBeTruthy();
@@ -792,6 +804,7 @@ describe('the passport strip read from a photo', () => {
     cleanup();
 
     const english = open('/customers/new', ['crm.read', 'crm.write'], 'en');
+    await pageLoaded();
     await screen.findByRole('button', { name: 'Read the strip from a photo' });
     vi.mocked(picturePixels).mockReturnValue(rgbaOf(grayPng('no-strip.png')));
     await english.user.upload(stripPicker(), passportPhoto());

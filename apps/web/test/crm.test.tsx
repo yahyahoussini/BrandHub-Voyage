@@ -12,6 +12,7 @@ import { AuthContext, type AuthContextValue, type Me } from '../src/core/auth';
 import { guardRoutes } from '../src/core/guards';
 import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 import crm from '../src/modules/crm';
+import { pageLoaded } from './page-loaded';
 
 // The real registry loads every module of the application; these tests draw this one alone.
 vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
@@ -293,6 +294,7 @@ describe('/customers/new', () => {
   it('refuses a form with mistakes without asking the server', async () => {
     const calls = serve({});
     const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
 
     await user.type(screen.getByLabelText('Téléphone'), 'abc');
     await user.type(screen.getByLabelText(/^CIN/), 'C-48');
@@ -307,6 +309,7 @@ describe('/customers/new', () => {
   it('sends the person as the server expects it, once, and opens the new file', async () => {
     const calls = serve({ 'POST /persons': { ...AMINA_FILE, documents: [], relations: [] }, ...customerFile() });
     const { user, router } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
 
     await user.selectOptions(screen.getByLabelText('Civilité'), 'MME');
     await user.type(screen.getByLabelText(/^Prénom\b(?! en)/), ' Amina ');
@@ -351,6 +354,7 @@ describe('/customers/new', () => {
       'GET /persons/p-new/passport-check': { ...CHECK_OK, ok: false, passport: null, expires_on: null, reason: 'no_passport' },
     });
     const { user, router } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
 
     await user.type(screen.getByLabelText(/^Prénom\b(?! en)/), 'Amina');
     await user.type(screen.getByLabelText(/^Nom\b(?! en)/), 'Fassi');
@@ -374,6 +378,7 @@ describe('/customers/new', () => {
     const holder = { id: 'p-youssef', civility: 'M', sex: 'M', first_name: 'Youssef', last_name: 'El Fassi', first_name_ar: null, last_name_ar: null, birth_date: '1995-07-21', cin: 'C771204', phone: null, city: 'Fès', is_archived: false, created_at: '2026-11-02T09:15:00.000Z', reasons: ['cin'] };
     serve({ 'POST /persons': refuse(409, 'possible_duplicate', 'This person may already be recorded', { candidates: [holder] }) });
     const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
 
     await user.type(screen.getByLabelText(/^Prénom\b(?! en)/), 'Yassine');
     await user.type(screen.getByLabelText(/^Nom\b(?! en)/), 'El Fassi');
@@ -390,6 +395,7 @@ describe('/customers/new', () => {
     let answer: Reply = refuse(422, 'civility_sex_mismatch', 'The civility and the sex do not agree');
     serve({ 'POST /persons': () => answer });
     const { user } = open('/customers/new', ['crm.read', 'crm.write']);
+    await pageLoaded();
 
     await user.type(screen.getByLabelText(/^Prénom\b(?! en)/), 'Amina');
     await user.type(screen.getByLabelText(/^Nom\b(?! en)/), 'El Fassi');

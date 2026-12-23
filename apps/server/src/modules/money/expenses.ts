@@ -43,7 +43,7 @@ const patchBody = z.strictObject({
 });
 
 const EXPENSE_SELECT = `SELECT e.*, (e.voided_at IS NOT NULL) AS is_voided, u.full_name AS user_name, vu.full_name AS voided_by_name,
-    br.name AS branch_name, sp.name AS supplier_name, dp.code AS departure_code, dp.title AS departure_title,
+    br.name AS branch_name, sp.name AS supplier_name, dp.code AS departure_code, dp.title AS departure_title, dp.title_ar AS departure_title_ar,
     ba.label AS bank_account_label, k.name AS cash_desk_name, s.status AS cash_session_status
   FROM expense e
   LEFT JOIN app_user u ON u.id = e.user_id

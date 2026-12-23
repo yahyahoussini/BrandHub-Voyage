@@ -97,7 +97,7 @@ async function departures(ctx: Ctx, q: string, today: string) {
   const where = `WHERE (${any.map((clause) => `(${clause})`).join(' OR ')})${branchClause(ctx, 'd.branch_id', p.values)}`;
   // Coming departures first, the nearest on top; then past ones, the most recent on top.
   return ctx.db.query(
-    `SELECT d.id, d.code, d.title, d.kind, d.status, d.branch_id, d.departs_on, d.returns_on
+    `SELECT d.id, d.code, d.title, d.title_ar, d.kind, d.status, d.branch_id, d.departs_on, d.returns_on
      FROM departure d
      ${where}
      ORDER BY (d.departs_on < ${day}::date), abs(d.departs_on - ${day}::date), d.code

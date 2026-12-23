@@ -5,6 +5,7 @@ import { type DepartureStatus, formatMoney } from '@voyage/shared';
 import { Button, Card, DateText, DescriptionList, Icon, KpiTile, Modal, Money, StatusPill, enumKey } from '@voyage/ui';
 import { useAuth } from '../../../core/auth';
 import { useI18n } from '../../../core/i18n';
+import { useTripTitle } from '../../../core/tripTitle';
 import type { DepartureDetail } from '../data';
 import { DepartureForm } from '../DepartureForm';
 import { NEXT_STATUS, STATUS_ICON, STATUS_TONE, seatsTaken } from '../lib';
@@ -24,6 +25,7 @@ const FORWARD: Partial<Record<DepartureStatus, DepartureStatus>> = { draft: 'ope
 
 export function OverviewTab({ departure, mayWrite, editable, onOpenTab, onMove }: OverviewTabProps) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const { can, branches } = useAuth();
   const [editing, setEditing] = useState(false);
   const { summary, readiness } = departure;
@@ -212,7 +214,7 @@ export function OverviewTab({ departure, mayWrite, editable, onOpenTab, onMove }
       </div>
 
       {editing ? (
-        <Modal open onClose={() => setEditing(false)} size="xl" title={t('departures.form.edit_title')} description={`${departure.code} · ${departure.title}`}>
+        <Modal open onClose={() => setEditing(false)} size="xl" title={t('departures.form.edit_title')} description={`${departure.code} · ${tripTitle(departure)}`}>
           <DepartureForm initial={departure} layout="dialog" onSaved={() => setEditing(false)} onCancel={() => setEditing(false)} />
         </Modal>
       ) : null}

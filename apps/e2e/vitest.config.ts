@@ -20,7 +20,7 @@ export default defineConfig({
     globalSetup: ['src/global-setup.ts'],
     setupFiles: ['src/setup.ts'],
     pool: 'forks',
-    poolOptions: { forks: { singleFork: true } },
+    maxWorkers: 1,
     fileParallelism: false,
     testTimeout: 60_000,
     hookTimeout: 120_000,

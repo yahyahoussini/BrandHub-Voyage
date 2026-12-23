@@ -15,6 +15,7 @@ import { AuthContext, type AuthContextValue, type AuthState } from '../src/core/
 import { guardRoutes } from '../src/core/guards';
 import { SHELL_DICTIONARY } from '../src/core/shell-dictionary';
 import departuresModule from '../src/modules/departures';
+import { pageLoaded } from './page-loaded';
 
 // The shell finds every module on disk; these tests draw this module alone.
 vi.mock('../src/core/registry', () => ({ modules: [], moduleDictionaries: [], moduleNavItems: [], homeModule: undefined, shellRoutes: [], hasModuleHome: false, printRoutes: [], publicRoutes: [], isPublicAddress: () => false }));
@@ -252,6 +253,7 @@ describe('new departure', () => {
       return undefined;
     });
     const { user, router } = open('/departures/new');
+    await pageLoaded();
 
     await user.click(screen.getByRole('button', { name: 'Créer le départ' }));
     expect(screen.getAllByText('Ce champ est obligatoire').length).toBeGreaterThanOrEqual(4);
@@ -292,6 +294,7 @@ describe('new departure', () => {
       return { body: { items: [], total: 0 } };
     });
     const { user } = open('/departures/new');
+    await pageLoaded();
     await user.type(screen.getByLabelText(/^Code/), 'OMRA-1');
     await user.type(screen.getByLabelText(/^Titre\*?$/), 'Omra');
     fireEvent.change(screen.getByLabelText(/^Départ/), { target: { value: '2027-01-20' } });
@@ -311,6 +314,7 @@ describe('new departure', () => {
   it('is closed to a user who may only read', async () => {
     serve(() => undefined);
     open('/departures/new', ['departures.read']);
+    await pageLoaded();
     expect(await screen.findByText(/Accès refusé/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Créer le départ' })).toBeNull();
   });

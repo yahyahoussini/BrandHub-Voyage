@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, AppLink, Button, ConfirmDialog, DateText, DescriptionList, Drawer, Field, Money, QueryState, Textarea, enumKey, useToast } from '@voyage/ui';
 import { useAuth } from '../../../../core/auth';
 import { useI18n } from '../../../../core/i18n';
+import { useTripTitle } from '../../../../core/tripTitle';
 import { NEXT_STATUSES, useIncident, useMoveIncident, type Incident, type IncidentStatus } from '../../data/incidents';
 import { useSay } from '../../lib';
 import { IncidentMoment } from '../../parts/moment';
@@ -18,6 +19,7 @@ function moveLabel(from: IncidentStatus, to: IncidentStatus): string {
 
 export function IncidentDrawer({ id, onClose, onEdit }: { id: string | null; onClose: () => void; onEdit: (incident: Incident) => void }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const { can } = useAuth();
   const incident = useIncident(id);
   const mayWrite = can('quality.write');
@@ -53,7 +55,7 @@ export function IncidentDrawer({ id, onClose, onEdit }: { id: string | null; onC
                     value: loaded.departure_id ? (
                       <AppLink to={`/departures/${loaded.departure_id}`}>
                         <span dir="ltr">{loaded.departure_code}</span>
-                        {loaded.departure_title ? ` · ${loaded.departure_title}` : ''}
+                        {loaded.departure_title ? ` · ${tripTitle(loaded)}` : ''}
                       </AppLink>
                     ) : null,
                     hidden: !loaded.departure_id,

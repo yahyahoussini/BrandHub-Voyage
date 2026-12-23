@@ -2,12 +2,14 @@
 // The server leaves bookings and payments out (null) for a user who may not read them.
 import { Alert, AppLink, Card, DateText, EmptyState, Money, QueryState, StatusPill, Table, enumKey, type Column } from '@voyage/ui';
 import { useI18n } from '../../core/i18n';
+import { useTripTitle } from '../../core/tripTitle';
 import { usePersonHistory, type HistoryBooking, type HistoryLead, type HistoryPayment, type PersonDetail } from './data';
 import { Ltr } from './parts';
 import { BOOKING_STATUS_TONE, LEAD_STATUS_TONE } from './tones';
 
 export function CustomerHistory({ person }: { person: PersonDetail }) {
   const { t } = useI18n();
+  const tripTitle = useTripTitle();
   const history = usePersonHistory(person.id, true);
 
   const bookingColumns: Column<HistoryBooking>[] = [
@@ -26,7 +28,7 @@ export function CustomerHistory({ person }: { person: PersonDetail }) {
       header: t('crm.history.trip'),
       render: (booking) => (
         <span className="crm-cell-stack">
-          <span>{booking.departure_title ?? t(enumKey('booking_kind', booking.kind))}</span>
+          <span>{tripTitle(booking) || t(enumKey('booking_kind', booking.kind))}</span>
           {booking.departure_code ? (
             <span className="bv-muted">
               <Ltr>{booking.departure_code}</Ltr>

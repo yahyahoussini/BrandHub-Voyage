@@ -6,7 +6,8 @@
 // People are invented.
 import { fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { makePerson, openApp, refusedByServer, signInAs, type AgencyUser, type OpenedApp } from '../src/harness';
+import { launch } from '../../web/src/core/api';
+import { createAgency, field, makePerson, openApp, refusedByServer, signInAs, type AgencyUser, type OpenedApp } from '../src/harness';
 
 const LOCK_BUTTON = 'Verrouiller l’écran (Ctrl + Maj + L)';
 
@@ -36,8 +37,9 @@ async function typePassword(app: OpenedApp, password: string): Promise<void> {
   await app.user.type(box, `${password}{Enter}`);
 }
 
+/** Straight to the server, as the open page would: with the key this launch holds in memory, if it holds one. */
 function askServer(path: string): Promise<Response> {
-  return fetch(`/api${path}`, { headers: { 'X-Requested-With': 'VoyageApp' } });
+  return launch.fetch(`/api${path}`, { headers: { 'X-Requested-With': 'VoyageApp' } });
 }
 
 describe('the quick lock', () => {
@@ -155,5 +157,53 @@ describe('the quick lock', () => {
     await app.user.click(await app.findByRole('button', { name: 'Se déconnecter' }));
     await app.findByRole('heading', { name: 'Connexion' });
     expect((await askServer('/auth/me')).status).toBe(401);
+  });
+});
+
+describe('a password at each launch', () => {
+  /** Closing every window: the memory of the pages is gone, the cookie and the browser's storage stay. */
+  const closeEveryWindow = (app: OpenedApp): void => {
+    app.close();
+    delete (globalThis as { __bvLaunch?: unknown }).__bvLaunch;
+  };
+
+  it('asks it again when the application was closed, shows nothing before, and does not ask at a reload', async () => {
+    const agency = await createAgency();
+    const user = agency.owner;
+    const person = await makePerson(agency, { first_name: 'Imane', last_name: 'Bennani', phone: '0661000001' });
+
+    let app = await openApp(`/customers/${person.id}`);
+    await app.findByRole('heading', { name: 'Connexion' });
+    await app.user.type(field(app, 'Adresse e-mail'), user.email);
+    await app.user.type(field(app, 'Mot de passe'), `${user.password}{Enter}`);
+    await app.findByRole('heading', { level: 1, name: 'Imane Bennani' });
+
+    await app.reload();
+    await app.findByRole('heading', { level: 1, name: 'Imane Bennani' });
+
+    closeEveryWindow(app);
+    expect((await askServer(`/persons/${person.id}`)).status).toBe(423);
+    app = await openApp(`/customers/${person.id}`);
+    // A launch starts with the product's own title; it goes with the page once the server has asked for the password.
+    await waitFor(() => expect(document.title).toBe('Nouvel onglet'));
+    await expectBlank(app, ['Imane', 'Bennani', 'Agence Atlas Essai', user.fullName]);
+    await typePassword(app, user.password);
+    await app.findByRole('heading', { level: 1, name: 'Imane Bennani' });
+
+    // The key is new at each password: the one of a launch that is over opens nothing.
+    const old = launch.current()?.key as string;
+    closeEveryWindow(app);
+    app = await openApp('/');
+    await waitFor(() => expect(document.title).toBe('Nouvel onglet'));
+    await expectBlank(app, [user.fullName]);
+    await typePassword(app, user.password);
+    await shellFor(app, user);
+    expect(launch.current()?.key).toMatch(/\S{20,}/);
+    expect(launch.current()?.key).not.toBe(old);
+    expect((await fetch('/api/persons', { headers: { 'X-Requested-With': 'VoyageApp', 'X-Voyage-Launch': old } })).status).toBe(423);
+    // Nothing of it was written where it would survive the window.
+    for (const storage of [window.localStorage, window.sessionStorage]) {
+      for (let i = 0; i < storage.length; i += 1) expect(storage.getItem(storage.key(i) as string)).not.toContain(launch.current()?.key as string);
+    }
   });
 });

@@ -1,11 +1,13 @@
 // The quality module: what travellers say after the trip, what went wrong during it, how suppliers performed.
-import { defineModule } from '../../core/module';
+import { defineModule, lazyPage } from '../../core/module';
 import { ar, en, fr } from './i18n';
-import { FeedbackPage } from './pages/FeedbackPage';
-import { IncidentsPage } from './pages/IncidentsPage';
-import { AgencyReviewsPage } from './pages/public/AgencyReviewsPage';
-import { FeedbackFormPage } from './pages/public/FeedbackFormPage';
-import { SupplierReviewsPage } from './pages/SupplierReviewsPage';
+
+// Each page is a file of its own, fetched when it is first opened.
+const FeedbackPage = lazyPage(() => import('./pages/FeedbackPage'), 'FeedbackPage');
+const IncidentsPage = lazyPage(() => import('./pages/IncidentsPage'), 'IncidentsPage');
+const AgencyReviewsPage = lazyPage(() => import('./pages/public/AgencyReviewsPage'), 'AgencyReviewsPage');
+const FeedbackFormPage = lazyPage(() => import('./pages/public/FeedbackFormPage'), 'FeedbackFormPage');
+const SupplierReviewsPage = lazyPage(() => import('./pages/SupplierReviewsPage'), 'SupplierReviewsPage');
 
 export default defineModule({
   id: 'quality',
