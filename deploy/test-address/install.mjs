@@ -50,8 +50,8 @@ import { fileURLToPath } from 'node:url';
 
 // ── What is installed, and where. These names are the ones of docs/HOSTING.md.
 const REPO_URL = 'https://github.com/yahyahoussini/BrandHub-Voyage.git';
-// The commit whose 1,434 tests, build and release were checked on 2026-12-22.
-const CHECKED_COMMIT = '9f6770ff84b46b4c8e43535631b5756c00890614';
+// The commit whose 1,469 tests, build and release were checked on 2026-12-23.
+const CHECKED_COMMIT = '4d99b8b09ec2f1ed858c2192f7560f1642ff3fa4';
 const ROOT_DIR = '/opt/voyage';
 const APP_DIR = '/opt/voyage/app';
 const PREVIOUS_DIR = '/opt/voyage/app-previous';
@@ -669,7 +669,7 @@ async function buildProgram(options, state) {
   await build('Taking that version', 'git', ['checkout', '-q', '--detach', 'FETCH_HEAD']);
   const commit = (await build('Reading the commit', 'git', ['rev-parse', 'HEAD'])).trim();
   if (/^[0-9a-f]{40}$/.test(options.ref) && commit !== options.ref) throw new Stop(`The repository answered with commit ${commit}, not the one asked for (${options.ref}). Nothing was installed.`);
-  ok(`source fetched: commit ${commit.slice(0, 12)}${commit === CHECKED_COMMIT ? ' (the checked version)' : ' (NOT the version that was checked on 2026-12-22)'}`);
+  ok(`source fetched: commit ${commit.slice(0, 12)}${commit === CHECKED_COMMIT ? ' (the checked version)' : ' (NOT the version that was checked on 2026-12-23)'}`);
 
   say('      installing the build tools and building (2 to 5 minutes on a small server)');
   await build('Installing the build tools (npm ci)', 'npm', ['ci', '--no-audit', '--no-fund'], true);
@@ -978,7 +978,7 @@ function showPlan(options, state) {
   say('');
   say(`  Address        https://${options.domain}`);
   say(`  Back office    ${options.consoleHost ? `https://${options.consoleHost} (for ${options.consoleIps.join(', ')} only)` : 'not served by this test copy'}`);
-  say(`  Version        commit ${options.ref.slice(0, 12)}${options.ref === CHECKED_COMMIT ? ' (the one checked on 2026-12-22)' : ' (not the checked one)'}`);
+  say(`  Version        commit ${options.ref.slice(0, 12)}${options.ref === CHECKED_COMMIT ? ' (the one checked on 2026-12-23)' : ' (not the checked one)'}`);
   say(`  Demo agency    ${options.demo ? 'loaded (fictional data)' : 'not loaded'}`);
   say('');
   say(state ? '  A test copy made by this installer is already here: it is brought up to date. The database is kept.' : '  This installs, on this server: git, PostgreSQL 16, Caddy; the program in /opt/voyage/app; its settings in');

@@ -20,7 +20,8 @@ reach Let's Encrypt. A stand-in started the same programs systemd would start, w
 
 | Rehearsed on that machine | Result |
 |---|---|
-| The whole installer on an empty machine, with the checked version (commit `9f6770ff84b4`) | worked: database and its user, build from the public repository (about 1 minute; the build used about 800 MB of memory), `/opt/voyage/app`, settings, the program answering on `127.0.0.1:8080` as the user `voyage`, Caddy's file accepted by `caddy validate`, demonstration agency loaded |
+| The whole installer on an empty machine, with the version of 2026-12-15 (commit `9f6770ff84b4`) | worked: database and its user, build from the public repository (about 1 minute; the build used about 800 MB of memory), `/opt/voyage/app`, settings, the program answering on `127.0.0.1:8080` as the user `voyage`, Caddy's file accepted by `caddy validate`, demonstration agency loaded |
+| The version it installs now (commit `4d99b8b09ec2`, 2026-12-23): fresh copy from the public repository, build, the settings the installer writes (with the server's data key, kept by a second run), start, demonstration agency | worked. The other lines of this table were not run again with it |
 | The same command a second time | worked: database and password kept, program not built again, demonstration agency untouched |
 | The installer cut off in the middle of the build, then run again | carried on to the end |
 | With `--console-host` and `--console-ip` | worked: Caddy answers 403 on the back office name to another address, also with an invented `X-Forwarded-For`; the program itself answers 404 to an address that is not listed |
@@ -128,7 +129,7 @@ All names, customers and amounts in the demonstration agency are invented.
 | Place | What |
 |---|---|
 | packages | `git`, PostgreSQL 16, Caddy (and Node 22 from step 3) |
-| `/opt/voyage/app` | the program, built from commit `9f6770ff84b4`, owned by root |
+| `/opt/voyage/app` | the program, built from commit `4d99b8b09ec2`, owned by root |
 | `/etc/voyage.env` | its settings, readable by root only. The database password is made on the server and never shown |
 | PostgreSQL database `voyage` | the data; its user `voyage` may create neither databases nor roles |
 | system user `voyage` | what the program runs as: no password, cannot sign in |
