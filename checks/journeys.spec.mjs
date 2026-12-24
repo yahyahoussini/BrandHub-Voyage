@@ -111,6 +111,9 @@ test('a sale, from the new customer to the printed receipt', async ({ browser })
   await expect(page.getByRole('heading', { name: 'Prix calculé par le serveur' })).toBeVisible();
   await settled(page);
   await page.getByRole('button', { name: 'Continuer' }).click();
+  // The demonstration departure sells extras: a step of its own, passed without choosing any.
+  await expect(page.getByRole('heading', { name: 'Options du départ' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continuer' }).click();
   await expect(page.getByRole('heading', { name: 'Récapitulatif' })).toBeVisible();
   await page.getByRole('button', { name: 'Créer le devis' }).click();
   await expect(page).toHaveURL(new RegExp(`/bookings/${UUID.source}$`));

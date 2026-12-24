@@ -154,8 +154,12 @@ try {
   release();
   server.closeAllConnections();
   server.close();
-  fs.rmSync(command, { force: true });
-  fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  try {
+    fs.rmSync(command, { force: true });
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  } catch {
+    console.error('(the browser still holds its profile: the machine is thrown away with it)');
+  }
 }
 console.log(failed ? 'FAILED' : `${done} checks passed on ${process.platform} ${os.release()}`);
 process.exit(failed ? 1 : 0);

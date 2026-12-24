@@ -306,6 +306,13 @@
     border: 0;
   }
 
+  /* A long state ("Passeport à renouveler : ...") goes to a second line instead of pushing the page sideways. */
+  .bv-pill {
+    border-radius: 12px;
+    white-space: normal;
+    text-align: start;
+  }
+
   /* A card that only frames a table gives its frame up: the rows are the cards now. */
   .bv-card--pad-none:has(> .bv-card__body > .bv-table-wrap) {
     overflow: visible;

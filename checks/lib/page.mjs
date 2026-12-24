@@ -52,6 +52,10 @@ export async function looksWrong(page, { lang }) {
     ({ lang }) => {
       const wrong = [];
       const root = document.documentElement;
+      const named = (el) => {
+        const words = el.innerText?.replace(/\s+/g, ' ').trim().slice(0, 40);
+        return `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''}${words ? ` "${words}"` : ''}`;
+      };
       const text = (document.querySelector('main') ?? document.body).innerText.replace(/\s+/g, ' ').trim();
       if (text.length < 20) wrong.push(`blank page (${text.length} characters)`);
       if (/Page introuvable|الصفحة غير موجودة|Page not found/.test(text)) wrong.push('the application says this page does not exist');
@@ -68,9 +72,60 @@ export async function looksWrong(page, { lang }) {
           const box = el.getBoundingClientRect();
           return box.width > 0 && (box.right > root.clientWidth + 1 || box.left < -1) && !framed(el);
         });
-        const names = out.filter((el) => !out.some((other) => other !== el && el.contains(other))).map((el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''}`);
+        const names = out.filter((el) => !out.some((other) => other !== el && el.contains(other))).map(named);
         wrong.push(`${over}px wider than the screen: ${[...new Set(names)].slice(0, 4).join(', ') || 'no single element found'}`);
       }
+
+      // What an eye would see at once: words printed over other words, and a button under something else.
+      const cut = (el, box) => {
+        // The part of a box that is really shown, or null: hidden for screen readers only, floating, scrolled away.
+        let { left, top, right, bottom } = box;
+        for (let up = el; up && up !== document.documentElement; up = up.parentElement) {
+          const style = getComputedStyle(up);
+          if (style.clipPath !== 'none' || style.clip !== 'auto' || style.position === 'fixed' || style.position === 'sticky' || Number(style.opacity) === 0) return null;
+          if (style.overflowX !== 'visible' && up !== document.body) {
+            const frame = up.getBoundingClientRect();
+            [left, top, right, bottom] = [Math.max(left, frame.left), Math.max(top, frame.top), Math.min(right, frame.right), Math.min(bottom, frame.bottom)];
+          }
+        }
+        return right - left > 2 && bottom - top > 2 ? { left, top, right, bottom } : null;
+      };
+      const pieces = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        const el = node.parentElement;
+        if (node.data.trim() === '' || !el.checkVisibility({ visibilityProperty: true }) || el.closest('option, svg, script, style')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const box of range.getClientRects()) {
+          // Letters are lower than their line: tight lines may touch.
+          const inset = box.height * 0.28;
+          const shown = cut(el, { left: box.left, right: box.right, top: box.top + inset, bottom: box.bottom - inset });
+          if (shown) pieces.push({ node, el, ...shown });
+        }
+      }
+      const printed = new Set();
+      for (let i = 0; i < pieces.length && printed.size < 4; i += 1) {
+        for (let j = i + 1; j < pieces.length; j += 1) {
+          const [a, b] = [pieces[i], pieces[j]];
+          if (a.node === b.node) continue;
+          const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (width > 3 && height > 2) printed.add(`${named(a.el)} on ${named(b.el)}`);
+        }
+      }
+      if (printed.size > 0) wrong.push(`words over words: ${[...printed].slice(0, 4).join('; ')}`);
+      const under = [...document.querySelectorAll('button, a[href]')].filter((el) => {
+        const box = el.getBoundingClientRect();
+        const [x, y] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+        if (box.width < 8 || box.height < 8 || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight || !el.checkVisibility({ visibilityProperty: true }) || cut(el, box) === null) return false;
+        const hit = document.elementFromPoint(x, y);
+        if (hit === null || el.contains(hit) || hit.contains(el)) return false;
+        for (let up = hit; up; up = up.parentElement) if (['fixed', 'sticky'].includes(getComputedStyle(up).position)) return false; // a bar the page slides under
+        return true;
+      });
+      if (under.length > 0) wrong.push(`covered by something else: ${under.slice(0, 4).map(named).join('; ')}`);
       return wrong;
     },
     { lang },
@@ -95,7 +150,7 @@ export async function signInOffice(page, world) {
   const code = page.locator('input[autocomplete="one-time-code"]');
   await code.fill(totpCode(world.admin.totp));
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('navigation').first()).toBeAttached();
+  await expect(page.locator('header.con-header')).toBeVisible();
   await expect(code).toHaveCount(0);
   await settled(page);
 }

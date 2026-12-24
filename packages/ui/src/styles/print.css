@@ -171,6 +171,12 @@
     max-inline-size: none;
     text-align: start;
   }
+
+  /* The document keeps the width it has on paper and slides under the finger: the page itself does not move. */
+  .bv-print__content {
+    min-inline-size: 0;
+    overflow-x: auto;
+  }
 }
 
 @page {

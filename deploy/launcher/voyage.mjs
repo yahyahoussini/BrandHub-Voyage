@@ -118,7 +118,7 @@ function setup(text) {
   fs.writeFileSync(SETTINGS, `${JSON.stringify({ address }, null, 2)}\n`, { mode: 0o600 });
   fs.mkdirSync(path.dirname(COMMAND), { recursive: true });
   // One line, ended by exit: Windows reads such a file line by line while it runs, and `voyage remove` deletes it.
-  if (windows) fs.writeFileSync(COMMAND, `@node "${PROGRAM}" %* & exit /b\r\n`);
+  if (windows) fs.writeFileSync(COMMAND, `@node "${PROGRAM}" %* && exit /b 0 || exit /b 1\r\n`);
   else fs.writeFileSync(COMMAND, `#!/bin/sh\nexec node '${PROGRAM.replaceAll("'", `'\\''`)}' "$@"\n`, { mode: 0o755 });
   console.log(`Ready: type  voyage  in a terminal to open ${address}`);
   if (!onPath(path.dirname(COMMAND))) {

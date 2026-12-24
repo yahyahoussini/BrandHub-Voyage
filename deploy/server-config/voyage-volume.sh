@@ -51,7 +51,9 @@ start_services() {
 
 stop_services() {
   systemctl stop voyage-backup.timer voyage-backup.service voyage 2>/dev/null || true
-  systemctl stop postgresql
+  # "postgresql" is only an umbrella on Debian and Ubuntu: stopping it alone comes back while the database itself
+  # (postgresql@16-main) is still writing its last pages. Named here, systemctl waits for it.
+  systemctl stop 'postgresql@*.service' postgresql
 }
 
 bind_folders() {
@@ -104,11 +106,12 @@ create() {
 
   say "stopping the program and moving the data in"
   stop_services
+  [[ -z $(find "${FOLDERS[0]%%:*}" -maxdepth 3 -name postmaster.pid -print -quit) ]] || { say "PostgreSQL did not stop"; undo_create; }
   for pair in "${FOLDERS[@]}"; do
     place=${pair%%:*}
     [[ -d $place ]] || continue
     cp -a "$place" "$MOUNT/${pair#*:}"
-    diff -rq --no-dereference "$place" "$MOUNT/${pair#*:}" >/dev/null || { say "the copy of $place is not identical"; undo_create; }
+    diff -rq --no-dereference "$place" "$MOUNT/${pair#*:}" | head -5 || { say "the copy of $place is not identical"; undo_create; }
   done
   cp -a "$ENV_FILE" "$MOUNT/voyage.env"
   cmp -s "$ENV_FILE" "$MOUNT/voyage.env" || { say "the copy of $ENV_FILE is not identical"; undo_create; }
