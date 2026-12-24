@@ -117,7 +117,8 @@ function setup(text) {
   if (path.resolve(self) !== path.resolve(PROGRAM)) fs.copyFileSync(self, PROGRAM);
   fs.writeFileSync(SETTINGS, `${JSON.stringify({ address }, null, 2)}\n`, { mode: 0o600 });
   fs.mkdirSync(path.dirname(COMMAND), { recursive: true });
-  if (windows) fs.writeFileSync(COMMAND, `@echo off\r\nnode "${PROGRAM}" %*\r\n`);
+  // One line, ended by exit: Windows reads such a file line by line while it runs, and `voyage remove` deletes it.
+  if (windows) fs.writeFileSync(COMMAND, `@node "${PROGRAM}" %* & exit /b\r\n`);
   else fs.writeFileSync(COMMAND, `#!/bin/sh\nexec node '${PROGRAM.replaceAll("'", `'\\''`)}' "$@"\n`, { mode: 0o755 });
   console.log(`Ready: type  voyage  in a terminal to open ${address}`);
   if (!onPath(path.dirname(COMMAND))) {
@@ -127,6 +128,12 @@ function setup(text) {
 }
 
 function remove() {
+  // The profile first: while its window is open it cannot go (Windows), and the command must stay to try again.
+  try {
+    fs.rmSync(PROFILE, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    throw new Stop('Close the Voyage window first, then type  voyage remove  again.');
+  }
   if (fs.existsSync(COMMAND) && fs.readFileSync(COMMAND, 'utf8').includes('voyage.mjs')) fs.rmSync(COMMAND);
   fs.rmSync(FOLDER, { recursive: true, force: true, maxRetries: 3 });
   console.log('The command and its browser profile are gone from this computer. Nothing changed on the server.');

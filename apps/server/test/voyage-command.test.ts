@@ -47,3 +47,38 @@ describe.skipIf(process.platform !== 'linux')('voyage', () => {
     await expect(fs.access(path.join(home, '.local', 'share', 'voyage'))).rejects.toThrow();
   });
 });
+
+// Windows itself is checked by checks/voyage-command.mjs. Here: the same program told that it runs there.
+describe.skipIf(process.platform !== 'linux')('voyage on Windows', () => {
+  let local: string;
+  const command = () => path.join(local, 'Microsoft', 'WindowsApps', 'voyage.cmd');
+  const windows = (more: string, ...args: string[]) => {
+    const pretend = `data:text/javascript,${encodeURIComponent(`Object.defineProperty(process, 'platform', { value: 'win32' });${more}`)}`;
+    return new Promise<{ code: number; out: string }>((resolve) =>
+      execFile(process.execPath, ['--import', pretend, SCRIPT, ...args], { env: { LOCALAPPDATA: local, PATH: '' } }, (error, stdout, stderr) => resolve({ code: error ? Number(error.code ?? 1) : 0, out: stdout + stderr })),
+    );
+  };
+
+  beforeAll(async () => {
+    local = path.join(home, 'Local');
+    expect((await windows('', 'setup', 'voyage.example.test')).code).toBe(0);
+    await fs.mkdir(path.join(local, 'Voyage', 'browser'), { recursive: true });
+  });
+
+  it('is one line that ends by itself: Windows would otherwise complain once the file has removed itself', async () => {
+    const line = await fs.readFile(command(), 'utf8');
+    expect(line).toMatch(/^@node "[^"]+voyage\.mjs" %\* & exit \/b\r\n$/);
+  });
+
+  it('keeps the command while the window is open, so that remove can be typed again', async () => {
+    // Windows does not let the files of a running browser be deleted.
+    const open = `import fs from 'node:fs'; const rm = fs.rmSync; fs.rmSync = (p, o) => { if (String(p).endsWith('browser')) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return rm(p, o); };`;
+    const refused = await windows(open, 'remove');
+    expect(refused.code).toBe(1);
+    expect(refused.out).toContain('Close the Voyage window first');
+    await fs.access(command());
+    expect((await windows('', 'remove')).code).toBe(0);
+    await expect(fs.access(command())).rejects.toThrow();
+    await expect(fs.access(path.join(local, 'Voyage'))).rejects.toThrow();
+  });
+});
