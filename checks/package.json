@@ -1,0 +1,14 @@
+{
+  "name": "voyage-checks",
+  "private": true,
+  "description": "Checks that need a real browser or a real machine. Kept apart from the workspaces: the program and its release never depend on them.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "world": "node lib/world.mjs",
+    "browser": "playwright test"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

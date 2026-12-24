@@ -1,0 +1,142 @@
+# The checks that need a real browser, a real Windows, a real Mac or a real encrypted disk (checks/README.md).
+#
+# Started by hand only: Actions > Real checks > Run workflow. It has no secret, may only read this repository, and
+# publishes nothing. The repository is public, so its log and its pictures can be seen by others: they hold the
+# demonstration agency, whose people are invented, on machines that GitHub deletes at the end of the run.
+name: Real checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: What to run
+        type: choice
+        default: all
+        options: [all, browser, command, volume]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-checks
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Playwright drives the Google Chrome that is on the machine: it downloads no browser of its own.
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+jobs:
+  release:
+    name: Build the release
+    if: inputs.only != 'command'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run release -- --no-archive --release-dir "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/brandhub-voyage
+          retention-days: 1
+          if-no-files-found: error
+
+  browser:
+    name: Every screen and the journeys in Chrome
+    needs: release
+    if: inputs.only == 'all' || inputs.only == 'browser'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release-under-test
+      - name: The packages the program needs
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+        working-directory: release-under-test
+      - name: The browser driver
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: checks
+      - name: PostgreSQL, already on the machine, with an empty database
+        run: |
+          sudo systemctl start postgresql
+          PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$PASSWORD"
+          sudo -u postgres psql -q -v ON_ERROR_STOP=1 <<SQL
+          CREATE ROLE voyage LOGIN PASSWORD '$PASSWORD';
+          CREATE ROLE voyage_tenant NOLOGIN;
+          GRANT voyage_tenant TO voyage;
+          CREATE DATABASE voyage OWNER voyage;
+          SQL
+          echo "DATABASE_URL=postgres://voyage:$PASSWORD@127.0.0.1:5432/voyage" >> "$GITHUB_ENV"
+          google-chrome --version
+      - name: Every screen, then the journeys
+        run: npx --no-install playwright test
+        working-directory: checks
+        env:
+          RELEASE_DIR: ${{ github.workspace }}/release-under-test
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: screens
+          path: |
+            checks/results/screens
+            checks/results/journeys
+          retention-days: 7
+          if-no-files-found: ignore
+
+  command:
+    name: The command voyage (${{ matrix.os }})
+    if: inputs.only == 'all' || inputs.only == 'command'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: node checks/voyage-command.mjs
+
+  volume:
+    name: The service and the encrypted volume
+    needs: release
+    if: inputs.only == 'all' || inputs.only == 'volume'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release-under-test
+      - name: cryptsetup, unless it is there already
+        run: command -v cryptsetup || (sudo apt-get update && sudo apt-get install -y --no-install-recommends cryptsetup)
+      - run: sudo env "PATH=$PATH" VOYAGE_THROWAWAY_MACHINE=yes RELEASE_DIR="$GITHUB_WORKSPACE/release-under-test" bash checks/server-and-volume.sh
