@@ -537,6 +537,7 @@
 /* ── Segmented ── */
 .bv-seg {
   display: inline-flex;
+  flex-wrap: wrap; /* choices that do not fit go to a second line, never over each other */
   gap: 2px;
   max-inline-size: 100%;
   padding: 3px;
@@ -558,14 +559,14 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-inline-size: 0;
+  min-inline-size: min-content;
   min-block-size: 38px;
   padding-inline: 14px;
   border-radius: 8px;
   color: var(--bv-ink-2);
   font-size: var(--bv-text-sm);
   font-weight: var(--bv-weight-medium);
-  white-space: nowrap;
+  text-align: center;
   cursor: pointer;
   transition:
     background-color var(--bv-duration) var(--bv-ease),

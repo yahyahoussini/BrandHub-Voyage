@@ -117,8 +117,9 @@ function setup(text) {
   if (path.resolve(self) !== path.resolve(PROGRAM)) fs.copyFileSync(self, PROGRAM);
   fs.writeFileSync(SETTINGS, `${JSON.stringify({ address }, null, 2)}\n`, { mode: 0o600 });
   fs.mkdirSync(path.dirname(COMMAND), { recursive: true });
-  // One line, ended by exit: Windows reads such a file line by line while it runs, and `voyage remove` deletes it.
-  if (windows) fs.writeFileSync(COMMAND, `@node "${PROGRAM}" %* && exit /b 0 || exit /b 1\r\n`);
+  // Windows reads such a file line by line while it runs, and `voyage remove` deletes it: the jump to nowhere closes the
+  // file first, then runs the rest of the line, whose result the terminal gets. npm's own commands do the same.
+  if (windows) fs.writeFileSync(COMMAND, `@goto #_undefined_# 2>NUL || title %COMSPEC% & node "${PROGRAM}" %*\r\n`);
   else fs.writeFileSync(COMMAND, `#!/bin/sh\nexec node '${PROGRAM.replaceAll("'", `'\\''`)}' "$@"\n`, { mode: 0o755 });
   console.log(`Ready: type  voyage  in a terminal to open ${address}`);
   if (!onPath(path.dirname(COMMAND))) {

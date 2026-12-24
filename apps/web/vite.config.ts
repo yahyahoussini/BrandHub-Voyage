@@ -26,11 +26,17 @@ function buildFileList(): Plugin {
   return {
     name: 'voyage-build-file-list',
     apply: 'build',
-    generateBundle(_options, bundle) {
-      const files = Object.keys(bundle)
-        .filter((file) => file.startsWith('assets/') && !file.endsWith('.map'))
-        .sort();
-      this.emitFile({ type: 'asset', fileName: 'build-files.json', source: JSON.stringify(files.map((file) => `/${file}`)) });
+    // Last of all: Vite itself takes files out of the bundle here (a script that only carried styles), and a file that
+    // does not exist must not be on the list.
+    enforce: 'post',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const files = Object.keys(bundle)
+          .filter((file) => file.startsWith('assets/') && !file.endsWith('.map'))
+          .sort();
+        this.emitFile({ type: 'asset', fileName: 'build-files.json', source: JSON.stringify(files.map((file) => `/${file}`)) });
+      },
     },
   };
 }

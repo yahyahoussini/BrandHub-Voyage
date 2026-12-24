@@ -67,7 +67,7 @@ describe.skipIf(process.platform !== 'linux')('voyage on Windows', () => {
 
   it('is one line that ends by itself: Windows would otherwise complain once the file has removed itself', async () => {
     const line = await fs.readFile(command(), 'utf8');
-    expect(line).toMatch(/^@node "[^"]+voyage\.mjs" %\* && exit \/b 0 \|\| exit \/b 1\r\n$/);
+    expect(line).toMatch(/^@goto #_undefined_# 2>NUL \|\| title %COMSPEC% & node "[^"]+voyage\.mjs" %\*\r\n$/);
   });
 
   it('keeps the command while the window is open, so that remove can be typed again', async () => {
