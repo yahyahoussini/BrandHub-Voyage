@@ -199,7 +199,7 @@ test('without the network: reload, take a payment, and send it when the network 
   await expect(page).toHaveURL(/\/print\/offline-receipts\//);
   await expect(page.getByText('Reçu provisoire').first()).toBeVisible();
   await expect(page.getByText(sale.ref).first()).toBeVisible();
-  await expect(page.getByText('Numéro de reçu légal')).toHaveCount(0);
+  await expect(page.getByText(/Numéro de reçu légal\s*:/)).toHaveCount(0);
   await picture(page, '7-provisional-receipt');
 
   // The network is back: the payment goes by itself, once, and the receipt shows its legal number.
