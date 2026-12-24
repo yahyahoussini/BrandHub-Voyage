@@ -21,7 +21,7 @@ reach Let's Encrypt. A stand-in started the same programs systemd would start, w
 | Rehearsed on that machine | Result |
 |---|---|
 | The whole installer on an empty machine, with the version of 2026-12-15 (commit `9f6770ff84b4`) | worked: database and its user, build from the public repository (about 1 minute; the build used about 800 MB of memory), `/opt/voyage/app`, settings, the program answering on `127.0.0.1:8080` as the user `voyage`, Caddy's file accepted by `caddy validate`, demonstration agency loaded |
-| The version it installs now (commit `4d99b8b09ec2`, 2026-12-23): fresh copy from the public repository, build, the settings the installer writes (with the server's data key, kept by a second run), start, demonstration agency | worked. The other lines of this table were not run again with it |
+| The version of 2026-12-23 (commit `4d99b8b09ec2`): fresh copy from the public repository, build, the settings the installer writes (with the server's data key, kept by a second run), start, demonstration agency | worked. The other lines of this table were not run again with it. The version it installs now (commit `031c0c329b9a`, 2026-12-24) has the same installer, settings and database; its release was built and run as a systemd service on GitHub's machine, not through this installer |
 | The same command a second time | worked: database and password kept, program not built again, demonstration agency untouched |
 | The installer cut off in the middle of the build, then run again | carried on to the end |
 | With `--console-host` and `--console-ip` | worked: Caddy answers 403 on the back office name to another address, also with an invented `X-Forwarded-For`; the program itself answers 404 to an address that is not listed |
@@ -35,7 +35,7 @@ reach Let's Encrypt. A stand-in started the same programs systemd would start, w
 | NOT tried anywhere | What it means for you |
 |---|---|
 | A real VPS, real DNS, a real Let's Encrypt certificate | The first real run is yours. The installer checks the DNS before it changes anything and says plainly when the certificate does not come |
-| systemd really starting the program with the protection settings of `voyage.service`, and a reboot | If the program does not start and the message shows a line with `status=2xx`, run the same command again with `--plain-service` added and report the line: it matters for the real installation |
+| systemd starting the program through this installer, and a reboot (`voyage.service` itself ran with its protections on GitHub's Ubuntu 24.04 on 2026-12-24) | If the program does not start and the message shows a line with `status=2xx`, run the same command again with `--plain-service` added and report the line: it matters for the real installation |
 | The Node 22 lines of step 3 (NodeSource), Caddy's own package source, PostgreSQL's package source (used on Ubuntu 22.04 only) | That machine's network refuses these three sites. The lines are the ones their own documentation gives today. If Caddy's source does not answer, the installer takes Ubuntu's own Caddy package instead (this is the path that was rehearsed: Caddy 2.6.2) |
 | PostgreSQL installed from nothing by the installer | The installer fetched and unpacked the package; its last set-up step could not finish on a machine without systemd and was finished by hand |
 | A real firewall (`ufw`) that is switched on | The installer then opens ports 80 and 443 in it, before Caddy asks for the certificate. Against a stand-in that said "active" it sent exactly `ufw allow 80/tcp` and `ufw allow 443/tcp`; a real `ufw` was not there. It never switches a firewall on |
@@ -129,7 +129,7 @@ All names, customers and amounts in the demonstration agency are invented.
 | Place | What |
 |---|---|
 | packages | `git`, PostgreSQL 16, Caddy (and Node 22 from step 3) |
-| `/opt/voyage/app` | the program, built from commit `4d99b8b09ec2`, owned by root |
+| `/opt/voyage/app` | the program, built from commit `031c0c329b9a`, owned by root |
 | `/etc/voyage.env` | its settings, readable by root only. The database password is made on the server and never shown |
 | PostgreSQL database `voyage` | the data; its user `voyage` may create neither databases nor roles |
 | system user `voyage` | what the program runs as: no password, cannot sign in |

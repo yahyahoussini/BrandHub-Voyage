@@ -272,3 +272,11 @@ Taken on 2026-12-23, after the owner asked for the whole build to be finished wi
 |---|---|---|---|
 | [SCHEMA.md](SCHEMA.md) is written by a command (`npm run schema-doc`) from a migrated database. Only the one-line purpose of each table is written by hand. A test fails while the file and the database disagree | A hand-written description of 75 tables goes stale at the first migration. This way the file says what the schema is, and a new table cannot be added without saying what it is for | Delete the test and edit the file by hand | 2026-12-14 |
 | The overall percent in [build/PROGRESS.md](build/PROGRESS.md) leaves out the eight features added on 2026-12-13 and says beside it how many of the eight are done | The owner has been given the figure on that basis since 87%; changing the base in the middle would make two figures that cannot be compared | Say so, and the figure is counted over everything | 2026-12-14 |
+
+## Checks on real machines
+
+| Decision | Why | To overrule | When |
+|---|---|---|---|
+| The checks in a real browser, on Windows, on macOS and on a real encrypted volume run on GitHub's free machines, started by hand, never at each change | The build machine can do none of the four. The repository is public, so the log and the pictures can be read by others: they hold only the invented demonstration agency, and the run has no secret and may only read | Add a `push:` trigger to `.github/workflows/real-checks.yml` | 2026-12-24 |
+| Playwright drives the Google Chrome that is already on GitHub's machine, from `checks/` with its own lock file, outside the workspaces | No browser is downloaded, and nothing of it reaches the program or its release | Install another browser in the workflow and add it to `checks/playwright.config.mjs` | 2026-12-24 |
+| On a phone, a printed document keeps its paper width and slides sideways inside the page | Squeezing a rooming list or a badge into 390 points makes it unreadable, and the paper must not change | The `overflow-x` rule in `packages/ui/src/styles/print.css` | 2026-12-24 |

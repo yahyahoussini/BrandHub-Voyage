@@ -50,8 +50,8 @@ import { fileURLToPath } from 'node:url';
 
 // ── What is installed, and where. These names are the ones of docs/HOSTING.md.
 const REPO_URL = 'https://github.com/yahyahoussini/BrandHub-Voyage.git';
-// The commit whose 1,469 tests, build and release were checked on 2026-12-23.
-const CHECKED_COMMIT = '4d99b8b09ec2f1ed858c2192f7560f1642ff3fa4';
+// The commit whose 1,471 tests, release, screens in Chrome and encrypted volume were checked on 2026-12-24.
+const CHECKED_COMMIT = '031c0c329b9a215aa1616e0f81314ea6992915f5';
 const ROOT_DIR = '/opt/voyage';
 const APP_DIR = '/opt/voyage/app';
 const PREVIOUS_DIR = '/opt/voyage/app-previous';

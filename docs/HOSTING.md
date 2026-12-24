@@ -37,15 +37,15 @@ Nothing was deployed, registered or bought for you. The tables say exactly what 
 | NOT tried anywhere | What it means for you |
 |---|---|
 | A real VPS, DNS, the firewall (`ufw`), real certificates (certbot, Caddy's automatic ones) | Steps 3, 4, the certificate parts of step 9 and checks 8 and 9 of step 13 are written from how these tools work, not from a run. The certificates of the rehearsal were test ones made on the machine |
-| systemd actually starting the program, the backup timer, a reboot | The build machine does not run systemd. The service files were only read for mistakes: the protection settings in `voyage.service` have never run with Node. Every `systemctl` and `journalctl` line is the tools' usual command, not a line that was run |
+| The backup timer firing at night, a reboot | On 2026-12-24 the program ran as a systemd service with the protections of `voyage.service` on GitHub's Ubuntu 24.04, came back after it was killed, and the backup service wrote its archive. The machine was not restarted, and the timer was switched on but its hour did not come |
 | Caddy from its own repository (step 9, path A) | The rehearsal used Ubuntu's older Caddy (2.6.2). The repository lines of path A install a newer one and were not run |
 | The NodeSource and PostgreSQL package sources (steps 4 and 5), `scp`, `sudo` itself | The build machine already had Node and PostgreSQL, and the work there is done as root |
 | `\password voyage` typed by hand (step 5.3) | Replaced in the rehearsal by `ALTER ROLE voyage PASSWORD`, which does the same thing without asking |
 | Docker with real certificates, visitors from the internet, a reboot, the cron line of the nightly backup | Caddy in Docker made test certificates, as in the rehearsal without Docker. The only visitor was the build machine itself, which the containers saw as `172.18.0.1`: that Docker passes a real visitor's address on to Caddy is how Docker's usual installation on Linux works, not something that was watched. Check 6 of step 13 is your proof |
 | `docker compose ... up -d --build` in one line | The build machine reaches the internet through a filter with its own certificate, so the image was built by `docker build` from a copy of the Dockerfile with that certificate added to its two build stages, and `up -d` then started it. The stage that makes the final image was not changed |
-| Of what was added on 2026-12-23: a real encrypted volume (step 18), the command `voyage` on Windows and macOS (step 19), the shared back office over the internet (step 20) | See each step for what was rehearsed. The encrypted backup and its restore were run on the build machine from the release folder (same customers, identical file), without `sudo` and `voyage-cli`: do the restore drill of step 14.3 on your server before you rely on a backup |
+| Of what was added on 2026-12-23: the shared back office over the internet (step 20) | See each step for what was rehearsed. The encrypted backup and its restore were run on the build machine from the release folder (same customers, identical file), without `sudo` and `voyage-cli`: do the restore drill of step 14.3 on your server before you rely on a backup |
 | A server reached over IPv6 | The build machine has none. The nginx files listen on IPv4 only, on purpose (step 3 adds no AAAA record) |
-| The screens in a browser, through the web server | Only the server's answers were checked, with `curl`. The screens themselves are covered by the project's automated tests, not by a person clicking through them on this installation |
+| The screens in a browser, through the web server | Only the server's answers were checked, with `curl`. On 2026-12-24 all 82 screens were opened in Google Chrome by a program (French and Arabic, computer and phone size), straight from the server, not through nginx or Caddy; no person has looked at them on a real phone |
 | Ubuntu 22.04 | Everything above was on 24.04 |
 
 **The rule for every key and password:** it lives in `/etc/voyage.env` on your server and nowhere else.
@@ -707,8 +707,11 @@ passphrase is written nowhere on the server. If you lose it, the data is lost.
 4. After each restart: `sudo voyage-volume open`. To shut everything at once: `sudo voyage-volume close`.
 
 Rehearsed on the build machine on 2026-12-23 with stand-ins for `cryptsetup` and `systemctl`: moving the data,
-undoing after a failure, refusing to delete while the program does not answer, closing and opening. **Not tried: a
-real encrypted volume**, which the build machine cannot open. With Docker the volume script does not apply: use a
+undoing after a failure, refusing to delete while the program does not answer, closing and opening. Run for real on
+2026-12-24 on GitHub's Ubuntu 24.04 (`checks/server-and-volume.sh`): created, finished, closed, refused with a wrong
+passphrase, opened again with the same data. A volume script taken before that day cannot create the volume: it stops
+and undoes everything, because it copied the database before PostgreSQL had finished stopping. The script says so when
+the server has swap: switch the swap off, since memory written there is in clear. With Docker the volume script does not apply: use a
 server whose disk was encrypted when it was installed.
 
 ## Step 19. The command `voyage` on a computer
@@ -724,8 +727,8 @@ node voyage.mjs setup https://voyage.brandhub.ma
 Then `voyage` opens it, and `voyage remove` takes the command and its browser profile away. Ctrl + Shift + L (Cmd +
 Shift + L on a Mac) empties the screen at once. Alt + Space and Cmd + Space do the same only where the system does not
 keep them for itself: Windows and macOS usually do. The command does not hide the program from somebody who examines
-the computer. What protects the data is the password and the encryption. Run on Linux with a stand-in browser; not
-tried on Windows or macOS.
+the computer. What protects the data is the password and the encryption. Run on
+2026-12-24 on GitHub's Windows Server and macOS machines with their real Chrome; not tried on Windows 10 or 11 at home.
 
 ## Step 20. The one back office for HRI, Voyage and Mida
 
